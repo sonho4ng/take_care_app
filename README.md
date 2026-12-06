@@ -101,6 +101,7 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
   - Giữ nút 👁 để so với ảnh gốc; **Dùng ảnh gốc** để bỏ qua.
 - Khách: cây mục lục luôn hiện bên trái trên màn hình rộng; trên điện thoại bấm ☰ để mở.
 - Thanh dưới: **Hỏi đáp · Trang chủ · Yêu cầu**. Tab Hỏi đáp gom mọi câu hỏi theo khu vực, có ô tìm, nút *Xem trên ảnh* và *Hỏi chủ nhà*. Host bấm ☆ cạnh câu hỏi để đưa nó lên đầu tab.
+- Host soạn FAQ ở mục **❓ Hỏi đáp** (cột trái): tạo câu hỏi riêng, rồi tùy chọn **Gán vào** một khu vực/đồ vật. Câu đã gán có nút *Xem trên ảnh* dẫn tới đúng đồ vật; câu không gán nằm ở nhóm *Chung*. Vẫn thêm được câu hỏi ngay trong từng đồ vật như trước.
 
 ## Giao diện khách
 - Một bộ biểu tượng nét đơn (Lucide, giấy phép ISC) thay cho emoji, nên trông giống nhau trên mọi máy. Nút yêu cầu do host tự thêm vẫn dùng emoji host chọn.

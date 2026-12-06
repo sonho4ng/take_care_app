@@ -133,6 +133,10 @@ export const HOST_VI: Record<string, string> = {
   'Keep as is': 'Giữ nguyên',
   'Show at the top of the guest FAQ': 'Hiện ở đầu tab Hỏi đáp của khách',
   'Questions & answers': 'Hỏi & đáp',
+  'Attach to': 'Gán vào',
+  'Not attached (general question)': 'Không gán (câu hỏi chung)',
+  'Questions guests often ask: Wi-Fi password, check-out time, hot water… Attach a question to a place or object so guests can tap "Show on the photo".':
+    'Những câu khách hay hỏi: mật khẩu Wi-Fi, giờ trả phòng, nước nóng… Gán câu hỏi vào một khu vực hoặc đồ vật để khách bấm được "Xem trên ảnh".',
   Answer: 'Câu trả lời',
   '+ Question': '+ Câu hỏi',
   '+ Common questions': '+ Câu hỏi thường gặp',

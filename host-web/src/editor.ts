@@ -2,7 +2,7 @@
 // plus description and FAQ. Saved to Supabase automatically, so web and app stay in sync.
 import QRCode from 'qrcode';
 
-import type { Entity, EntityType, Property, View } from '../../shared/types';
+import type { Entity, EntityType, Faq, Property, View } from '../../shared/types';
 import { MAX_VIEWS } from '../../shared/types';
 import { DEFAULT_PRESETS } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
@@ -98,6 +98,7 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
   selId = keepSelId && index.has(keepSelId) ? keepSelId : property.root.id;
   viewIdx = 0;
   if (!keepSelId) settingsOpen = null;
+  faqMode = false;
   dirty = false;
   status(t('All changes saved ✓'), 'ok');
   setTab('view');
@@ -118,6 +119,7 @@ export function resizeViewer() {
 
 function select(id: string, tab?: 'view' | 'right') {
   selId = id;
+  faqMode = false;
   viewIdx = 0;
   // make sure it is visible in the tree
   let p = parentOf(id);
@@ -221,6 +223,7 @@ function renderLeft() {
              </div>`
       }
     </details>
+    <button type="button" class="settings faq-open${faqMode ? ' cur' : ''}" id="faq-open">❓ ${t('FAQ')}<span class="badge">${faqCount()}</span></button>
     ${requestSettingsHtml()}
     ${translationsHtml()}
     <h3>${t('Everything in this stay')}</h3>
@@ -256,6 +259,12 @@ function renderLeft() {
   el.querySelectorAll<HTMLElement>('[data-accent]').forEach((b) => (b.onclick = () => setAccent(b.dataset.accent!)));
   const custom = el.querySelector<HTMLInputElement>('#accent-custom');
   if (custom) custom.onchange = () => setAccent(custom.value.toLowerCase());
+  el.querySelector<HTMLElement>('#faq-open')!.onclick = () => {
+    faqMode = true;
+    setTab('right');
+    renderLeft();
+    renderRight();
+  };
   const st = el.querySelector<HTMLDetailsElement>('#stay-settings')!;
   st.ontoggle = () => (settingsOpen = st.open);
   bindRequestSettings(el);
@@ -624,6 +633,7 @@ function openPinPopover(photo: HTMLElement, e: Entity, view: View, childId: stri
 
 // ---------- right: details ----------
 function renderRight() {
+  if (faqMode) return renderFaqPanel();
   const e = sel();
   const isRoot = e.id === property.root.id;
   const parent = parentOf(e.id);
@@ -647,13 +657,7 @@ function renderRight() {
     <p class="muted small keep-tip">${t('Put text that must not be translated in `backticks`, e.g. `sunshine2026`.')} <button type="button" class="small" data-keep>${t('Keep as is')}</button></p>
 
     <h3>${esc(t('Questions & answers'))}</h3>
-    ${e.faqs
-      .map(
-        (f) => `<div class="faq" data-faq="${f.id}">
-          <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small star ${f.pinned ? 'on' : ''}" data-star title="${esc(t('Show at the top of the guest FAQ'))}">${f.pinned ? '⭐' : '☆'}</button><button class="small danger" data-del title="${esc(t('Delete'))}">✕</button></div>
-          <textarea data-a placeholder="${esc(t('Answer'))}">${esc(f.answer)}</textarea></div>`,
-      )
-      .join('')}
+    ${e.faqs.map((f) => faqBox(f, e)).join('')}
     <div class="row wrap">
       <button id="faq-add" class="small">${t('+ Question')}</button>
       ${ENTITY_TEMPLATES[e.type].questions.length ? `<button id="faq-tpl" class="small">${t('+ Common questions')}</button>` : ''}
@@ -728,25 +732,7 @@ function renderRight() {
     e.description = (ev.target as HTMLTextAreaElement).value;
     save();
   };
-  el.querySelectorAll<HTMLElement>('[data-faq]').forEach((box) => {
-    const f = e.faqs.find((x) => x.id === box.dataset.faq)!;
-    box.querySelector<HTMLInputElement>('[data-q]')!.oninput = (ev) => {
-      f.question = (ev.target as HTMLInputElement).value;
-      save();
-    };
-    box.querySelector<HTMLTextAreaElement>('[data-a]')!.oninput = (ev) => {
-      f.answer = (ev.target as HTMLTextAreaElement).value;
-      save();
-    };
-    box.querySelector<HTMLElement>('[data-star]')!.onclick = () => {
-      f.pinned = !f.pinned;
-      changed();
-    };
-    box.querySelector<HTMLElement>('[data-del]')!.onclick = () => {
-      e.faqs = e.faqs.filter((x) => x !== f);
-      changed();
-    };
-  });
+  bindFaqBoxes(el);
   $('faq-add').onclick = () => {
     e.faqs.push({ id: newId('f'), question: '', answer: '' });
     changed();
@@ -761,22 +747,7 @@ function renderRight() {
       e.faqs.push(...add.map((q) => ({ id: newId('f'), ...q })));
       changed();
     });
-  // "Keep as is": wrap the selected text of the last text box in backticks
-  el.querySelector<HTMLElement>('[data-keep]')!.onmousedown = (ev) => ev.preventDefault();
-  el.querySelector<HTMLElement>('[data-keep]')!.onclick = () => {
-    const box = lastTextBox && el.contains(lastTextBox) ? lastTextBox : $<HTMLTextAreaElement>('e-desc');
-    const a = box.selectionStart ?? box.value.length;
-    const b = box.selectionEnd ?? a;
-    const picked = box.value.slice(a, b).replace(/`/g, '');
-    const inner = picked || '…';
-    box.setRangeText('`' + inner + '`', a, b, 'end');
-    box.focus();
-    box.setSelectionRange(a + 1, a + 1 + inner.length); // typing replaces the text inside the backticks
-    box.dispatchEvent(new Event('input'));
-  };
-  el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type]), textarea').forEach((x) => {
-    x.addEventListener('focus', () => (lastTextBox = x));
-  });
+  bindKeep(el, () => $<HTMLTextAreaElement>('e-desc'));
   el.querySelectorAll<HTMLElement>('[data-open]').forEach((r) => {
     r.onclick = () => select(r.dataset.open!, 'view');
   });
@@ -796,6 +767,123 @@ function renderRight() {
 }
 
 let lastTextBox: HTMLInputElement | HTMLTextAreaElement | null = null;
+
+/** "Keep as is": wrap the selected text of the last text box in backticks. */
+function bindKeep(el: HTMLElement, fallback: () => HTMLTextAreaElement | null) {
+  const btn = el.querySelector<HTMLElement>('[data-keep]');
+  if (btn) {
+    btn.onmousedown = (ev) => ev.preventDefault();
+    btn.onclick = () => {
+      const box = lastTextBox && el.contains(lastTextBox) ? lastTextBox : fallback();
+      if (!box) return;
+      const a = box.selectionStart ?? box.value.length;
+      const b = box.selectionEnd ?? a;
+      const picked = box.value.slice(a, b).replace(/`/g, '');
+      const inner = picked || '…';
+      box.setRangeText('`' + inner + '`', a, b, 'end');
+      box.focus();
+      box.setSelectionRange(a + 1, a + 1 + inner.length); // typing replaces the text inside the backticks
+      box.dispatchEvent(new Event('input'));
+    };
+  }
+  el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type]), textarea').forEach((x) => {
+    x.addEventListener('focus', () => (lastTextBox = x));
+  });
+}
+
+// ---------------- FAQ: every question in one list ----------------
+// A question is either general (kept on the house itself) or attached to a place / object;
+// guests get "Show on the photo" only for attached ones.
+let faqMode = false; // right panel shows all questions
+
+const faqCount = () => {
+  let n = 0;
+  walk(property.root, (x) => (n += x.faqs.length));
+  return n;
+};
+
+function attachOptions(ownerId: string): string {
+  const root = property.root;
+  const out = [`<option value="${root.id}"${ownerId === root.id ? ' selected' : ''}>— ${esc(t('Not attached (general question)'))} —</option>`];
+  walk(root, (x, _p, depth) => {
+    if (depth) out.push(`<option value="${x.id}"${x.id === ownerId ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(depth - 1)}${iconOf(x.type)} ${esc(x.name)}</option>`);
+  });
+  return out.join('');
+}
+
+function faqBox(f: Faq, owner: Entity): string {
+  return `<div class="faq" data-faq="${f.id}">
+    <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small star ${f.pinned ? 'on' : ''}" data-star title="${esc(t('Show at the top of the guest FAQ'))}">${f.pinned ? '⭐' : '☆'}</button><button class="small danger" data-del title="${esc(t('Delete'))}">✕</button></div>
+    <textarea data-a placeholder="${esc(t('Answer'))}">${esc(f.answer)}</textarea>
+    <label class="attach"><span>📍 ${esc(t('Attach to'))}</span><select data-attach>${attachOptions(owner.id)}</select></label>
+  </div>`;
+}
+
+function bindFaqBoxes(el: HTMLElement) {
+  const owners = new Map<string, Entity>();
+  walk(property.root, (x) => x.faqs.forEach((f) => owners.set(f.id, x)));
+  el.querySelectorAll<HTMLElement>('[data-faq]').forEach((box) => {
+    const owner = owners.get(box.dataset.faq!);
+    const f = owner?.faqs.find((x) => x.id === box.dataset.faq);
+    if (!owner || !f) return;
+    box.querySelector<HTMLInputElement>('[data-q]')!.oninput = (ev) => {
+      f.question = (ev.target as HTMLInputElement).value;
+      save();
+    };
+    box.querySelector<HTMLTextAreaElement>('[data-a]')!.oninput = (ev) => {
+      f.answer = (ev.target as HTMLTextAreaElement).value;
+      save();
+    };
+    box.querySelector<HTMLElement>('[data-star]')!.onclick = () => {
+      f.pinned = !f.pinned;
+      changed();
+    };
+    box.querySelector<HTMLElement>('[data-del]')!.onclick = () => {
+      owner.faqs = owner.faqs.filter((x) => x !== f);
+      changed();
+    };
+    box.querySelector<HTMLSelectElement>('[data-attach]')!.onchange = (ev) => {
+      const target = index.get((ev.target as HTMLSelectElement).value)?.e;
+      if (!target || target === owner) return;
+      owner.faqs = owner.faqs.filter((x) => x !== f);
+      target.faqs.push(f);
+      changed();
+    };
+  });
+}
+
+function renderFaqPanel() {
+  const el = $('right');
+  const cur = sel();
+  const root = property.root;
+  const groups: string[] = [];
+  walk(root, (x) => {
+    if (!x.faqs.length) return;
+    const title = x.id === root.id ? `🌐 ${t('General')}` : `${iconOf(x.type)} ${esc(x.name)}`;
+    groups.push(`<h4 class="faq-group">${title} <span class="muted">(${x.faqs.length})</span></h4>${x.faqs.map((f) => faqBox(f, x)).join('')}`);
+  });
+  el.innerHTML = `
+    <button class="small" id="faq-back">← ${esc(cur.id === root.id ? t('House overview') : cur.name)}</button>
+    <h3 style="margin-top:12px">❓ ${t('FAQ')}</h3>
+    <p class="muted">${t('Questions guests often ask: Wi-Fi password, check-out time, hot water… Attach a question to a place or object so guests can tap "Show on the photo".')}</p>
+    <p class="muted small keep-tip">${t('Put text that must not be translated in `backticks`, e.g. `sunshine2026`.')} <button type="button" class="small" data-keep>${t('Keep as is')}</button></p>
+    <button id="faq-new" class="primary wide">${t('+ Question')}</button>
+    ${groups.join('') || `<p class="muted">${t('No questions yet.')}</p>`}
+  `;
+  $('faq-back').onclick = () => {
+    faqMode = false;
+    renderLeft();
+    renderRight();
+  };
+  $('faq-new').onclick = () => {
+    const f: Faq = { id: newId('f'), question: '', answer: '' };
+    root.faqs.push(f);
+    changed();
+    el.querySelector<HTMLInputElement>(`[data-faq="${f.id}"] [data-q]`)?.focus();
+  };
+  bindFaqBoxes(el);
+  bindKeep(el, () => el.querySelector<HTMLTextAreaElement>('[data-a]'));
+}
 
 // ---------------- preview (guest view in an iframe) ----------------
 let previewLang = '';
