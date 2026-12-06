@@ -1,6 +1,7 @@
 // Data format v2: a tree of entities (house → rooms → objects → points…), normal photos.
 // Shared by the host editor and the guest viewer.
 import type { RequestSettings } from './requests';
+import type { HostLang } from './i18n';
 
 export type EntityType =
   | 'house'
@@ -71,6 +72,8 @@ export interface WayInVideo {
 
 export interface Property {
   version: 2;
+  /** language the host writes in (guests get machine translations of it) */
+  lang: HostLang;
   code: string;
   name: string;
   address: string;

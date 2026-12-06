@@ -1,6 +1,7 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
 import { defaultRequestSettings } from './requests';
 import type { Entity, Img, Property } from './types';
+import type { HostLang } from './i18n';
 
 export function newId(prefix: string): string {
   return prefix + Math.random().toString(36).slice(2, 10);
@@ -10,9 +11,10 @@ export function newEntity(partial: Partial<Entity> & Pick<Entity, 'name' | 'type
   return { id: newId('e'), description: '', faqs: [], views: [], children: [], ...partial };
 }
 
-export function emptyProperty(name = '', code = ''): Property {
+export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Property {
   return {
     version: 2,
+    lang,
     code,
     name,
     address: '',
@@ -70,6 +72,7 @@ export function normalizeProperty(raw: any): Property {
   if (!raw || typeof raw !== 'object') throw new Error('Not a Take Care stay.');
   if (raw.version === 1 && Array.isArray(raw.scenes)) return upgradeV1(raw);
   if (raw.version !== 2 || !raw.root) throw new Error('Not a Take Care stay.');
+  raw.lang = raw.lang === 'vi' ? 'vi' : 'en';
   raw.wayInVideo ??= null;
   if (!raw.requests || !Array.isArray(raw.requests.presets)) raw.requests = defaultRequestSettings();
   raw.requests.enabled = raw.requests.enabled !== false;

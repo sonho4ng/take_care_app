@@ -75,6 +75,7 @@ root.views = [
 
 export const SAMPLE_PROPERTY: Property = {
   version: 2,
+  lang: 'en',
   code: 'DEMO',
   name: 'Seaside Villa (demo)',
   address: '12 Palm Road',

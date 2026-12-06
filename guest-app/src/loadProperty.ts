@@ -1,4 +1,5 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
+import { t } from './appText';
 
 export const DEMO_CODE = 'DEMO';
 
@@ -9,7 +10,7 @@ export function extractCode(input: string): string {
     const m = value.match(/[?&]code=([^&#]+)/i);
     if (m) return decodeURIComponent(m[1]).toUpperCase();
     if (/[?&]demo\b/i.test(value)) return DEMO_CODE;
-    throw new Error('This QR code is not a Take Care stay.');
+    throw new Error(t('This QR code is not a Take Care stay.'));
   }
   return value.toUpperCase().replace(/\s+/g, '');
 }
@@ -19,10 +20,10 @@ export function extractCode(input: string): string {
  * The stay itself is shown by the hosted guest page, which caches photos and data.
  */
 export async function findStay(input: string): Promise<string> {
-  if (!input.trim()) throw new Error('Enter your stay code.');
+  if (!input.trim()) throw new Error(t('Enter your stay code.'));
   const code = extractCode(input);
   if (code === DEMO_CODE) return code;
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('The app is not connected to a server yet.');
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error(t('The app is not connected to a server yet.'));
 
   let res: Response;
   try {
@@ -36,10 +37,10 @@ export async function findStay(input: string): Promise<string> {
       body: JSON.stringify({ p_code: code }),
     });
   } catch {
-    throw new Error('Could not reach the server. Check your internet connection.');
+    throw new Error(t('Could not reach the server. Check your internet connection.'));
   }
-  if (!res.ok) throw new Error(`Server error (${res.status}). Please try again.`);
+  if (!res.ok) throw new Error(t('Server error ({n}). Please try again.', { n: res.status }));
   const p = await res.json();
-  if (!p || typeof p !== 'object') throw new Error(`No stay found for code "${code}". Check the code from your host.`);
+  if (!p || typeof p !== 'object') throw new Error(t('No stay found for code "{code}". Check the code from your host.', { code }));
   return code;
 }

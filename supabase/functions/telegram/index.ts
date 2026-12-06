@@ -63,7 +63,7 @@ async function isLinked(chatId: number, owner: string) {
 async function notify(messageId: number) {
   const { data: m } = await db
     .from('request_messages')
-    .select('id, body, sender, request_id, requests(id, owner, title, icon, status, properties(code, data->>name))')
+    .select('id, body, translated, sender, request_id, requests(id, owner, title, icon, status, properties(code, data->>name))')
     .eq('id', messageId)
     .maybeSingle();
   // deno-lint-ignore no-explicit-any
@@ -73,7 +73,13 @@ async function notify(messageId: number) {
   const first = (count ?? 1) <= 1;
   const stay = r.properties?.name || r.properties?.code || 'your stay';
   const head = first ? `🛎 <b>New request</b> · ${esc(stay)}` : `💬 <b>Guest message</b> · ${esc(stay)}`;
-  const quote = m.body === r.title ? '' : `\n“${esc(m.body)}”`;
+  // a translated message: the translation, then the original in small print
+  const quote =
+    m.body === r.title
+      ? ''
+      : m.translated && m.translated !== m.body
+        ? `\n“${esc(m.translated)}”\n<i>Original: ${esc(m.body)}</i>`
+        : `\n“${esc(m.body)}”`;
   const text = `${head}\n${esc(r.icon)} <b>${esc(r.title)}</b>${quote}\n\n<i>Reply to this message to answer the guest.</i>`;
 
   for (const chatId of await chatsOf(r.owner)) {

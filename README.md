@@ -19,6 +19,7 @@ take_care_app/
    - `20261206000000_init.sql` (bảng, quyền truy cập)
    - `20261207000000_v2_media.sql` (nơi lưu ảnh thường và video cho bản v2)
    - `20261208000000_requests.sql` (yêu cầu của khách, chat, Telegram)
+   - `20261209000000_i18n.sql` (nhiều ngôn ngữ: bản dịch, bộ nhớ dịch, dịch chat)
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.
@@ -68,6 +69,30 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
   ```
   Báo Telegram gửi tin tới function: mở `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<địa chỉ function>&secret_token=<TELEGRAM_WEBHOOK_SECRET>`.
 - Token bot và các secret **không** để trong git.
+
+## Nhiều ngôn ngữ
+- Host chọn **English / Tiếng Việt** ở lần đăng nhập đầu (nút 🌐 ở My stays để đổi). Trang host theo ngôn ngữ đó; nhà mới được soạn bằng ngôn ngữ đó.
+- Khách chọn 1 trong 6 thứ tiếng khi mở lần đầu (🌐 để đổi): Tiếng Việt, English, 中文, 한국어, 日本語, Français.
+- Chữ cố định của app được dịch sẵn trong code (`shared/guestText.ts`, `host-web/src/hostText.ts`); nên nhờ người bản xứ đọc lại.
+- Chữ host viết được dịch máy (Google Cloud Translation) **một lần rồi lưu** (bảng `translation_cache`, dùng chung cho mọi nhà). Khách không bao giờ làm phát sinh lượt dịch.
+  - Chỉ câu mới hoặc vừa sửa mới được dịch, khoảng 30 giây sau khi host ngừng gõ, khi rời trình chỉnh sửa, hoặc khi bấm **Dịch ngay**.
+  - Trình chỉnh sửa có bảng **🌐 Translations**: xem thử từng thứ tiếng, sửa tay bản dịch.
+  - Chữ trong dấu `` ` `` (mật khẩu, mã khóa) không bị dịch; khách thấy ô có nút Copy.
+- Chat: mỗi tin dịch một lần sang tiếng của người đọc, hiện cả bản dịch và bản gốc (cả trong Telegram).
+- **Chưa có key Google**: mọi thứ vẫn chạy, khách thấy nguyên văn host viết. Có key thì những câu chưa dịch sẽ được dịch ở lần sửa kế tiếp (hoặc bấm Dịch ngay).
+- Đưa phần dịch lên Supabase (một lần):
+  ```
+  npx supabase functions deploy translate --project-ref <project-ref> --no-verify-jwt
+  ```
+  Trong SQL Editor:
+  ```sql
+  insert into private.settings values ('translate_function_url', 'https://<project-ref>.supabase.co/functions/v1/translate');
+  ```
+  Khi có key Google:
+  ```
+  npx supabase secrets set --project-ref <project-ref> GOOGLE_TRANSLATE_KEY=…
+  ```
+  Giới hạn mặc định 450.000 ký tự/tháng (dưới mức miễn phí 500.000). Đổi bằng secret `TRANSLATE_MONTHLY_LIMIT`.
 
 ## Đồng bộ web ↔ app
 - Tự lưu sau mỗi lần sửa (khoảng 1 giây).

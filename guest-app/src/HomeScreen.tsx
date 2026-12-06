@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { t } from './appText';
 
 interface Props {
   loading: boolean;
@@ -27,19 +28,19 @@ export function HomeScreen({ loading, error, onOpen, onScan, onHost }: Props) {
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Text style={styles.logo}>🏠</Text>
         <Text style={styles.title}>Take Care</Text>
-        <Text style={styles.subtitle}>Find your way in and get answers about your stay.</Text>
+        <Text style={styles.subtitle}>{t('Find your way in and get answers about your stay.')}</Text>
 
         <Pressable style={[styles.button, styles.primary]} onPress={onScan} disabled={loading}>
-          <Text style={styles.primaryText}>📷  Scan the QR code</Text>
+          <Text style={styles.primaryText}>📷  {t('Scan the QR code')}</Text>
         </Pressable>
 
-        <Text style={styles.or}>or enter the code from your host</Text>
+        <Text style={styles.or}>{t('or enter the code from your host')}</Text>
         <View style={styles.row}>
           <TextInput
             style={styles.input}
             value={code}
             onChangeText={setCode}
-            placeholder="Stay code"
+            placeholder={t('Stay code')}
             autoCapitalize="characters"
             autoCorrect={false}
             returnKeyType="go"
@@ -47,7 +48,7 @@ export function HomeScreen({ loading, error, onOpen, onScan, onHost }: Props) {
             editable={!loading}
           />
           <Pressable style={[styles.button, styles.open]} onPress={() => onOpen(code)} disabled={loading}>
-            <Text style={styles.primaryText}>Open</Text>
+            <Text style={styles.primaryText}>{t('Open')}</Text>
           </Pressable>
         </View>
 
@@ -55,11 +56,11 @@ export function HomeScreen({ loading, error, onOpen, onScan, onHost }: Props) {
         {error && <Text style={styles.error}>{error}</Text>}
 
         <Pressable onPress={() => onOpen('DEMO')} disabled={loading}>
-          <Text style={styles.demo}>Try the demo stay</Text>
+          <Text style={styles.demo}>{t('Try the demo stay')}</Text>
         </Pressable>
 
         <Pressable style={styles.hostButton} onPress={onHost} disabled={loading}>
-          <Text style={styles.hostText}>🔑  I'm a host</Text>
+          <Text style={styles.hostText}>🔑  {t("I'm a host")}</Text>
         </Pressable>
       </KeyboardAvoidingView>
     </SafeAreaView>

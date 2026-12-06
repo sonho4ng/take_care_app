@@ -180,3 +180,127 @@ Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lư�
 ### Thứ tự làm
 - **A.** Bảng và hàm Supabase, trang Requests của khách, hộp yêu cầu của host (cập nhật ngay, chuông), mục cài đặt mẫu.
 - **B.** Telegram: kết nối bot, gửi thông báo, nút trạng thái và trả lời ngay trong Telegram.
+
+## 12. Nhiều ngôn ngữ và tự động dịch (đã làm, chờ key Google)
+
+### Đã chốt
+- Host soạn nội dung bằng **tiếng Anh hoặc tiếng Việt**. Giao diện trang host cũng theo lựa chọn này.
+- Khách xem bằng 6 thứ tiếng: **Tiếng Việt, English, 中文 (giản thể), 한국어, 日本語, Français**.
+- Dịch máy bằng **Google Cloud Translation** (Google Translate bản dành cho app; dịch vụ dùng AI để dịch, bạn đã đồng ý ngoại lệ này).
+- Chat yêu cầu được **tự dịch hai chiều**, hiện **cả bản dịch và bản gốc**.
+- Khách được **hỏi chọn ngôn ngữ khi mở lần đầu**; máy nhớ lựa chọn, và có nút 🌐 để đổi sau.
+
+### Có 2 loại chữ, xử lý khác nhau
+1. **Chữ cố định của app** (nút, menu, "Search", "Requests", trạng thái "In progress"…):
+   - Tôi viết sẵn bản dịch 6 thứ tiếng trong code, không gọi dịch máy, nên không tốn tiền và hiện ngay.
+   - Nên nhờ người bản xứ đọc lại một lượt.
+2. **Chữ host gõ** (tên phòng, đồ vật, mô tả, FAQ, nhãn ảnh, lời chào, chú thích video, nút yêu cầu): dịch máy tự động.
+   - Các câu hỏi FAQ mẫu, loại đồ vật và nút yêu cầu mẫu cũng được dịch sẵn trong code, nên không tốn lượt dịch.
+
+### Host
+- **Lần đăng nhập đầu**: chọn **English / Tiếng Việt**. Đổi lại được trong tài khoản.
+- Nhà mới tạo mang ngôn ngữ gốc đó. Nhà cũ coi như tiếng Anh.
+- **Tự dịch sau khi sửa**: hệ thống chỉ dịch những câu **mới hoặc vừa sửa**, vào một trong các lúc:
+  - host ngừng sửa khoảng **30 giây**;
+  - host rời trình chỉnh sửa;
+  - host bấm **Dịch ngay**.
+  Chờ như vậy để không dịch những câu đang gõ dở.
+- Bảng **🌐 Translations** trong trình chỉnh sửa:
+  - trạng thái từng thứ tiếng (✓ Đã dịch hết / ⏳ Đang dịch / ⚠ Hết lượt dịch tháng này);
+  - nút **Xem thử bằng tiếng…** để mở Preview đúng thứ tiếng đó;
+  - **sửa tay** một bản dịch chưa ưng. Bản sửa tay được giữ nguyên cho tới khi host đổi câu gốc.
+- **Giữ nguyên, không dịch**: chữ đặt trong dấu `` ` `` (ví dụ mật khẩu Wi-Fi `sunshine2026`, mã khóa `4821`) không bị dịch.
+  - Khách thấy chữ đó trong ô riêng, có nút **Copy**.
+  - Trình chỉnh sửa có nút **Keep as is** để bọc phần đang chọn.
+
+### Khách
+- Lần đầu mở hiện màn hình chọn ngôn ngữ (6 nút, ghi đúng chữ của từng thứ tiếng).
+- Toàn bộ trang (Home, cây, tìm kiếm, Requests) hiện bằng thứ tiếng đã chọn.
+- Câu nào chưa kịp dịch thì hiện bản gốc, không bỏ trống.
+- Tìm kiếm tìm được cả bằng tiếng của khách và tiếng gốc.
+
+### Không tốn lượt dịch lặp lại (mọi thứ trừ chat)
+- **Mỗi câu chỉ dịch một lần, rồi lưu vĩnh viễn** trong database (bộ nhớ dịch `translation_cache`).
+  - Mỗi câu được nhận diện theo: tiếng gốc + tiếng đích + mã của câu.
+  - Câu giống hệt nhau ở bất kỳ nhà nào, của bất kỳ host nào, chỉ dịch đúng 1 lần.
+- **Khách mở trang không bao giờ gọi Google.** Khách chỉ đọc bản dịch đã lưu.
+  - Bản dịch được lưu thêm trên máy khách, nên mở lại không tải lại.
+  - Có 1.000 hay 100.000 lượt khách xem thì số lượt dịch vẫn như nhau.
+- **Google chỉ được gọi khi host đổi chữ**, và chỉ cho đúng câu đổi.
+- Host sửa rồi đổi lại câu cũ: lấy lại từ bộ nhớ, không tốn.
+- Đổi thứ tự mục, di chuyển ghim, thêm ảnh, đổi trạng thái: không tốn gì.
+- Chữ trong dấu ` (mật khẩu, mã) không gửi đi dịch.
+- Chữ cố định của app, FAQ mẫu, loại đồ vật, nút yêu cầu mẫu: dịch sẵn trong code, tốn 0.
+- Bản host sửa tay được lưu riêng và luôn được ưu tiên.
+
+### Chat dịch hai chiều
+- Khách gõ tiếng của mình (ví dụ tiếng Hàn); host đọc **bản dịch sang tiếng của host**, có dòng nhỏ **Original:** bên dưới.
+- Host trả lời tiếng Việt; khách đọc bản tiếng Hàn kèm bản gốc.
+- Tin nhắn Telegram gửi host có cả bản dịch và bản gốc.
+- Trong lúc đang dịch (thường dưới 1 giây), tin nhắn hiện bản gốc trước.
+- Chat là phần duy nhất dịch theo từng tin. Mỗi tin vẫn chỉ dịch **1 lần**, sang **1 thứ tiếng** của người đọc, rồi lưu cùng tin nhắn; xem lại không tốn thêm.
+
+### Kỹ thuật
+- **Một function trên Supabase (`translate`)** gọi Google Cloud Translation. API key của Google chỉ nằm trong Supabase, không bao giờ xuống máy khách.
+- **Bộ nhớ dịch dùng chung** (bảng `translation_cache`, mỗi dòng gồm ngôn ngữ, mã của câu gốc, bản dịch):
+  - câu nào dịch rồi thì không gửi đi dịch lại, kể cả ở nhà của host khác;
+  - nhờ vậy, sửa 1 câu chỉ tốn đúng câu đó.
+- **Bảng `property_translations`**: bản dịch của mỗi nhà theo từng thứ tiếng, cùng các bản host sửa tay.
+  - `get_stay(code, lang)` trả về nội dung nhà kèm bản dịch đúng thứ tiếng khách chọn.
+  - Bản đã tải được lưu trên máy khách như hiện nay.
+- **Tin nhắn chat** có thêm ngôn ngữ người gửi và các bản dịch. Thứ tự: khách gửi → function dịch → rồi mới báo Telegram, để host nhận ngay bản đã dịch.
+- **Chặn vượt mức miễn phí** (Google không tự dừng như gói miễn phí của Microsoft, nên phải tự chặn ở 3 lớp):
+  - function tự đếm số ký tự đã dịch trong tháng (bảng `translation_usage`) và **dừng ở 450.000 ký tự**, dưới mức miễn phí 500.000;
+  - đặt **giới hạn ký tự mỗi ngày** (quota) ngay trong Google Cloud;
+  - đặt **cảnh báo ngân sách** gửi email nếu phát sinh tiền.
+  - Hết lượt thì dừng dịch tới tháng sau; khách thấy bản gốc với những câu mới.
+- **App Expo**: màn hình mở đầu (nhập mã, quét QR) cũng theo ngôn ngữ khách chọn.
+
+### Chi phí (Google Cloud Translation)
+- **Miễn phí 500.000 ký tự/tháng** (bản Basic).
+- Một nhà trung bình khoảng 20.000–40.000 ký tự; dịch sang 5 thứ tiếng là khoảng 100.000–200.000 ký tự cho lần đầu. Sau đó chỉ tốn phần sửa.
+  - Tức là khoảng **2–4 nhà mới mỗi tháng** vẫn miễn phí (ít hơn Microsoft, vốn cho 2 triệu ký tự/tháng).
+  - Chat tốn rất ít: một tin khoảng 50–100 ký tự.
+- Vượt mức thì **20 USD cho mỗi 1 triệu ký tự** (Microsoft khoảng 10 USD). Muốn dùng quá mức miễn phí thì bạn nâng mức chặn 450.000 lên.
+
+### Bạn cần làm cho Google Cloud Translation (khoảng 10 phút)
+1. Vào https://console.cloud.google.com, tạo project mới (ví dụ `take-care`).
+2. **Billing** → gắn tài khoản thanh toán (Google bắt buộc có thẻ, kể cả khi chỉ dùng phần miễn phí).
+3. **APIs & Services → Library** → bật **Cloud Translation API**.
+4. **APIs & Services → Credentials → Create credentials → API key**. Sửa key: **API restrictions → Restrict key → Cloud Translation API**.
+5. Gửi tôi **API key**. Tôi lưu vào Supabase, không đưa lên GitHub.
+6. (Tôi sẽ hướng dẫn thêm cách đặt quota mỗi ngày và cảnh báo ngân sách khi tới phần B.)
+
+### Thứ tự làm
+- **A. Nền đa ngôn ngữ, chưa cần Google:**
+  - host chọn EN/VI;
+  - giao diện host bằng 2 thứ tiếng;
+  - giao diện khách bằng 6 thứ tiếng;
+  - màn hình chọn ngôn ngữ;
+  - nhà lưu ngôn ngữ gốc.
+- **B. Tự dịch nội dung:** function `translate`, bộ nhớ dịch, tự dịch sau khi sửa, bảng Translations, sửa tay, dấu `` ` `` giữ nguyên.
+- **C. Dịch chat hai chiều:** hiện bản dịch và bản gốc, Telegram có cả hai.
+
+## 13. Bộ lọc ảnh cho host + Cây mục lục và tab FAQ cho khách (chờ duyệt)
+
+### Bộ lọc ảnh (host, lúc tải ảnh lên)
+- Sau khi chọn ảnh, host thấy màn hình **Chỉnh ảnh** với ảnh xem trước, trước khi tải lên. Có 2 tầng, bật/tắt và kéo mức độ:
+  1. **Tầng 1 – Trông rộng hơn** (bộ lọc của Take Care):
+     - **Nắn thẳng** các đường dọc bị nghiêng (tường, cửa) và sửa méo ống kính. Phòng trông vuông vức và rộng hơn.
+     - **Làm thoáng**: nâng vùng tối ở góc phòng, giảm tối viền ảnh. Phòng trông sâu và rộng hơn.
+     - Không dùng AI và không vẽ thêm phần nhà không có thật, để khách không thấy khác thực tế.
+  2. **Tầng 2 – Ánh sáng**: độ sáng, độ tương phản, độ ấm (trắng/vàng), có nút **Tự động**.
+- Mọi xử lý chạy ngay trên máy host, không tốn tiền. Bản đã chỉnh mới được tải lên (vẫn 3 cỡ như hiện nay).
+- Có nút **Xem ảnh gốc** để so sánh, và nút **Bỏ qua** để tải ảnh gốc.
+
+### Phía khách
+- **Cây mục lục bên cạnh**: hiện toàn bộ cây (nhà → phòng → đồ vật → chi tiết), bấm vào là tới mục đó.
+  - Máy tính và máy tính bảng: luôn hiện ở bên trái.
+  - Điện thoại: bấm ☰ thì cây trượt ra từ bên trái.
+  - Mục đang xem được tô đậm; nhánh có thể mở/đóng.
+- **Thanh dưới có 3 phần: FAQ · Home · Requests** (FAQ ở bên trái).
+  - **FAQ**: gom mọi câu hỏi của căn nhà vào một chỗ, chia nhóm theo phòng hoặc đồ vật, có ô tìm kiếm ở trên.
+  - Mỗi câu có nút **Xem trên ảnh**, dẫn tới đúng đồ vật.
+  - Nếu không thấy câu trả lời: có nút **Hỏi chủ nhà**, mở tab Requests.
+  - Host có thể **ghim** vài câu hay hỏi (ví dụ mật khẩu Wi-Fi, cách dùng bình nóng lạnh) lên đầu tab FAQ.
+- Cả 2 phần đều theo ngôn ngữ khách chọn.

@@ -39,12 +39,27 @@
     </form>
   </div>
 
+  <!-- first sign-in: language of the host site and of the stays this host writes -->
+  <div id="screen-lang" class="screen center" hidden>
+    <div class="card lang-card">
+      <div class="brand big">🏠 Take Care</div>
+      <h2>Which language do you write in?</h2>
+      <p class="muted">Ngôn ngữ bạn dùng để soạn nội dung?</p>
+      <div class="lang-choice">
+        <button data-host-lang="en"><b>English</b><small>Write in English</small></button>
+        <button data-host-lang="vi"><b>Tiếng Việt</b><small>Soạn bằng tiếng Việt</small></button>
+      </div>
+      <p class="muted small">Guests read your stays in their own language (Tiếng Việt, English, 中文, 한국어, 日本語, Français): they are translated automatically.</p>
+    </div>
+  </div>
+
   <!-- my stays -->
   <div id="screen-home" class="screen" hidden>
     <header>
       <div class="brand">🏠 Take Care <span>Host</span></div>
       <div class="actions">
         <button data-open-requests class="req-btn">🛎 Requests<b class="req-badge" hidden></b></button>
+        <button id="btn-lang" title="Language">🌐 EN</button>
         <span id="home-email" class="muted"></span>
         <button id="btn-signout">Sign out</button>
       </div>
@@ -100,7 +115,7 @@
     <div id="req-layout">
       <aside id="req-side">
         <div id="req-filter" class="seg">
-          <button data-f="open" class="active">Open <b id="req-count-open"></b></button>
+          <button data-f="open" class="active">Active <b id="req-count-open"></b></button>
           <button data-f="closed">Done</button>
         </div>
         <div id="req-list"></div>

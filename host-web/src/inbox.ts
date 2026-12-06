@@ -15,6 +15,25 @@ import {
   type HostRequest,
 } from './cloud';
 import { $, esc, inApp, showScreen, type ScreenId } from './ui';
+import { hostLang, t } from './i18n';
+import { LANGS } from '../../shared/i18n';
+import type { RequestMessage } from '../../shared/requests';
+
+const locale = () => (hostLang() === 'vi' ? 'vi-VN' : undefined);
+/** A message as the host reads it: guest messages translated into the stay's language, with the original. */
+function shownMsg(r: HostRequest, m: RequestMessage) {
+  const reader = r.properties?.lang ?? 'en';
+  return m.sender === 'guest' && m.translated && m.tr_lang === reader && m.translated !== m.body
+    ? { text: m.translated, original: m.body }
+    : { text: m.body, original: '' };
+}
+const langName = (code?: string) => LANGS.find((l) => l.code === code)?.name ?? '';
+
+/** Redraw in the new language. */
+export function rerenderInbox() {
+  updateBadges();
+  if (visible()) render();
+}
 
 let rows: HostRequest[] = [];
 let filter: 'open' | 'closed' = 'open';
@@ -89,7 +108,7 @@ function onGuestMessage(m: { request_id: string; body: string }) {
   const reading = visible() && selected === m.request_id && document.visibilityState === 'visible';
   if (!reading && 'Notification' in window && Notification.permission === 'granted') {
     try {
-      const n = new Notification('🛎 Guest request', { body: m.body, tag: m.request_id });
+      const n = new Notification('🛎 ' + t('Guest request'), { body: m.body, tag: m.request_id });
       n.onclick = () => {
         window.focus();
         openInbox(m.request_id);
@@ -166,13 +185,13 @@ function render() {
             <span class="tx">
               <b>${esc(r.title)}</b>
               <small>${esc(stayName(r))}</small>
-              <small class="last">${last ? (last.sender === 'host' ? 'You: ' : '') + esc(last.body) : ''}</small>
+              <small class="last">${last ? (last.sender === 'host' ? esc(t('You')) + ': ' : '') + esc(shownMsg(r, last).text) : ''}</small>
             </span>
-            <span class="side"><span class="req-chip s-${r.status}">${HOST_STATUS_LABEL[r.status]}</span><em>${ago(r.updated_at)}</em></span>
+            <span class="side"><span class="req-chip s-${r.status}">${esc(t(HOST_STATUS_LABEL[r.status]))}</span><em>${ago(r.updated_at)}</em></span>
           </button>`;
         })
         .join('')
-    : `<div class="empty-state">${filter === 'open' ? 'No open requests. New guest requests appear here right away.' : 'Nothing finished in the last 30 days.'}</div>`;
+    : `<div class="empty-state">${t(filter === 'open' ? 'No open requests. New guest requests appear here right away.' : 'Nothing finished in the last 30 days.')}</div>`;
   $('req-list')
     .querySelectorAll<HTMLElement>('.req-item')
     .forEach((el) => (el.onclick = () => openThread(el.dataset.id!)));
@@ -180,15 +199,15 @@ function render() {
 }
 
 function stayName(r: HostRequest) {
-  return r.properties ? `${r.properties.name || 'Stay'} · ${r.properties.code}` : '';
+  return r.properties ? `${r.properties.name || t('Stay')} · ${r.properties.code}` : '';
 }
 
 function ago(iso: string) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return 'now';
+  if (s < 60) return t('now');
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString(locale());
 }
 
 function openThread(id: string) {
@@ -215,7 +234,7 @@ function renderThread() {
   const el = $('req-thread');
   const r = rows.find((x) => x.id === selected);
   if (!r) {
-    el.innerHTML = `<div class="req-empty">Choose a request on the left.</div>`;
+    el.innerHTML = `<div class="req-empty">${t('Choose a request on the left.')}</div>`;
     return;
   }
   const draft = el.querySelector<HTMLTextAreaElement>('#req-text')?.value ?? '';
@@ -225,31 +244,32 @@ function renderThread() {
     <div class="req-thead">
       <button class="mobile-only" id="req-list-back">←</button>
       <span class="ic">${esc(r.icon || '💬')}</span>
-      <div class="tt"><b>${esc(r.title)}</b><small>${esc(stayName(r))} · ${new Date(r.created_at).toLocaleString()}</small></div>
-      <span class="req-chip s-${r.status}">${HOST_STATUS_LABEL[r.status]}</span>
+      <div class="tt"><b>${esc(r.title)}</b><small>${esc(stayName(r))} · ${new Date(r.created_at).toLocaleString(locale())}${r.guest_lang && r.guest_lang !== (r.properties?.lang ?? 'en') ? ` · 🌐 ${esc(t('Guest reads {lang}', { lang: langName(r.guest_lang) }))}` : ''}</small></div>
+      <span class="req-chip s-${r.status}">${esc(t(HOST_STATUS_LABEL[r.status]))}</span>
     </div>
     <div class="req-status-row">
-      ${statusBtn('in_progress', '🔧 In progress')}
-      ${statusBtn('done', '✅ Done')}
-      <span class="muted">The guest sees the status right away.</span>
+      ${statusBtn('in_progress', '🔧 ' + esc(t('In progress')))}
+      ${statusBtn('done', '✅ ' + esc(t('Done')))}
+      <span class="muted">${t('The guest sees the status right away.')}</span>
     </div>
     <div class="req-msgs" id="req-msgs">
       ${r.request_messages
-        .map(
-          (m) => `<div class="req-msg ${m.sender}">
-            <div class="bubble">${esc(m.body)}</div>
-            <small>${m.sender === 'guest' ? 'Guest' : 'You' + (m.via === 'telegram' ? ' (Telegram)' : '')} · ${new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>
-          </div>`,
-        )
+        .map((m) => {
+          const x = shownMsg(r, m);
+          return `<div class="req-msg ${m.sender}">
+            <div class="bubble">${esc(x.text)}${x.original ? `<span class="orig">${esc(t('Original'))}: ${esc(x.original)}</span>` : ''}</div>
+            <small>${m.sender === 'guest' ? esc(t('Guest')) : esc(t('You')) + (m.via === 'telegram' ? ' (Telegram)' : '')} · ${new Date(m.created_at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</small>
+          </div>`;
+        })
         .join('')}
-      ${r.status === 'cancelled' ? '<p class="muted center">The guest cancelled this request.</p>' : ''}
+      ${r.status === 'cancelled' ? `<p class="muted center">${t('The guest cancelled this request.')}</p>` : ''}
     </div>
-    <div class="req-quick">${QUICK_REPLIES.map((q) => `<button data-quick="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <div class="req-quick">${QUICK_REPLIES.map((q) => `<button data-quick="${esc(t(q))}">${esc(t(q))}</button>`).join('')}</div>
     <form class="req-reply" id="req-reply">
-      <textarea id="req-text" rows="2" maxlength="1000" placeholder="Reply to the guest…"></textarea>
-      <button class="primary">Send</button>
+      <textarea id="req-text" rows="2" maxlength="1000" placeholder="${esc(t(r.guest_lang && r.guest_lang !== (r.properties?.lang ?? 'en') ? 'Reply to the guest… (translated for them automatically)' : 'Reply to the guest…'))}"></textarea>
+      <button class="primary">${t('Send')}</button>
     </form>
-    <button class="link-danger" id="req-delete">Delete this request</button>`;
+    <button class="link-danger" id="req-delete">${t('Delete this request')}</button>`;
   const ta = $<HTMLTextAreaElement>('req-text');
   ta.value = draft;
   const msgs = $('req-msgs');
@@ -297,7 +317,7 @@ function renderThread() {
     }
   };
   $('req-delete').onclick = async () => {
-    if (!confirm('Delete this request and its messages?')) return;
+    if (!confirm(t('Delete this request and its messages?'))) return;
     try {
       await deleteRequest(r.id);
       selected = null;
@@ -316,20 +336,20 @@ async function openAlerts() {
   const sound = localStorage.getItem(SOUND_KEY) !== 'off';
   $('alerts-body').innerHTML = `
     <h3>📱 Telegram</h3>
-    <p class="muted">Get every guest request on your phone, even when this page is closed. Tap <b>In progress</b> / <b>Done</b> or reply right in Telegram.</p>
-    <div id="tg-chats"><p class="muted">Loading…</p></div>
-    ${TELEGRAM_BOT ? '<button class="primary" id="tg-connect">Connect Telegram</button>' : '<p class="msg err">Telegram bot is not set up on this site.</p>'}
-    <p class="muted small" id="tg-hint" hidden>Telegram opened in a new tab: tap <b>Start</b> there. This list updates by itself.</p>
-    <h3>💻 On this computer</h3>
-    <label class="check"><input type="checkbox" id="al-sound" ${sound ? 'checked' : ''}> Play a sound for new requests</label>
+    <p class="muted">${t('Get every guest request on your phone, even when this page is closed. Tap <b>In progress</b> / <b>Done</b> or reply right in Telegram.')}</p>
+    <div id="tg-chats"><p class="muted">${t('Loading…')}</p></div>
+    ${TELEGRAM_BOT ? `<button class="primary" id="tg-connect">${t('Connect Telegram')}</button>` : `<p class="msg err">${t('Telegram bot is not set up on this site.')}</p>`}
+    <p class="muted small" id="tg-hint" hidden>${t('Telegram opened in a new tab: tap <b>Start</b> there. This list updates by itself.')}</p>
+    <h3>💻 ${t('On this computer')}</h3>
+    <label class="check"><input type="checkbox" id="al-sound" ${sound ? 'checked' : ''}> ${t('Play a sound for new requests')}</label>
     ${
       perm === 'granted'
-        ? '<p class="muted">✅ Browser notifications are on (while this page is open).</p>'
+        ? `<p class="muted">✅ ${t('Browser notifications are on (while this page is open).')}</p>`
         : perm === 'denied'
-          ? '<p class="muted">Browser notifications are blocked. Allow them in the browser’s site settings.</p>'
+          ? `<p class="muted">${t('Browser notifications are blocked. Allow them in the browser’s site settings.')}</p>`
           : perm === 'unsupported'
             ? ''
-            : '<button id="al-notify">Turn on browser notifications</button>'
+            : `<button id="al-notify">${t('Turn on browser notifications')}</button>`
     }`;
   $<HTMLInputElement>('al-sound').onchange = (e) => {
     const on = (e.target as HTMLInputElement).checked;
@@ -378,9 +398,9 @@ async function renderChats() {
     const chats = await listTelegramChats();
     el.innerHTML = chats.length
       ? `<ul class="tg-list">${chats
-          .map((c) => `<li>✅ ${esc(c.name || 'Telegram chat')} <button class="link-danger" data-rm="${c.chat_id}">Disconnect</button></li>`)
+          .map((c) => `<li>✅ ${esc(c.name || 'Telegram chat')} <button class="link-danger" data-rm="${c.chat_id}">${t('Disconnect')}</button></li>`)
           .join('')}</ul>`
-      : '<p class="muted">Not connected yet.</p>';
+      : `<p class="muted">${t('Not connected yet.')}</p>`;
     el.querySelectorAll<HTMLElement>('[data-rm]').forEach((b) => {
       b.onclick = async () => {
         await removeTelegramChat(Number(b.dataset.rm));

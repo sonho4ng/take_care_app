@@ -22,6 +22,12 @@ import {
 import { bindInbox, openInbox, startInbox, stopInbox } from './inbox';
 import { bindEditorActions, closeEditor, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
+import { hostLang, hostLangChosen, initHostLang, onHostLang, setHostLang, t, tIn } from './i18n';
+import { saveAccountLang } from './cloud';
+import { rerenderEditor } from './editor';
+import { rerenderInbox } from './inbox';
+import type { HostLang } from '../../shared/i18n';
+import type { Session } from '@supabase/supabase-js';
 
 const OPEN_REQUEST = 'take-care-open-request';
 const CODE_RE = /^[A-Z0-9]{3,20}$/;
@@ -47,13 +53,13 @@ function setAuthMode(mode: AuthMode) {
   email.closest('div')!.querySelectorAll('label')[0].hidden = mode === 'newpass';
   email.hidden = mode === 'newpass';
   email.required = mode !== 'newpass';
-  password.previousElementSibling!.textContent = mode === 'newpass' ? 'New password' : 'Password';
+  password.previousElementSibling!.textContent = t(mode === 'newpass' ? 'New password' : 'Password');
   password.hidden = mode === 'reset';
   (password.previousElementSibling as HTMLElement).hidden = mode === 'reset';
   password.required = mode !== 'reset';
   password.autocomplete = mode === 'signin' ? 'current-password' : 'new-password';
-  $('auth-submit').textContent = { signin: 'Sign in', signup: 'Create account', reset: 'Send reset link', newpass: 'Save new password' }[mode];
-  $('auth-forgot').textContent = mode === 'reset' ? '← Back to sign in' : 'Forgot password?';
+  $('auth-submit').textContent = t({ signin: 'Sign in', signup: 'Create account', reset: 'Send reset link', newpass: 'Save new password' }[mode]);
+  $('auth-forgot').textContent = t(mode === 'reset' ? '← Back to sign in' : 'Forgot password?');
   $('auth-forgot').hidden = mode === 'newpass' || mode === 'signup';
   authMessage(null);
 }
@@ -85,11 +91,11 @@ function bindAuth() {
         const needsConfirm = await signUp(email, password);
         if (needsConfirm) {
           setAuthMode('signin');
-          authMessage('Account created. Check your email and tap the link to confirm, then sign in.');
+          authMessage(t('Account created. Check your email and tap the link to confirm, then sign in.'));
         } else await goHome();
       } else if (authMode === 'reset') {
         await sendPasswordReset(email);
-        authMessage('If this email has an account, a reset link is on its way.');
+        authMessage(t('If this email has an account, a reset link is on its way.'));
       } else {
         await setNewPassword(password);
         history.replaceState(null, '', location.pathname);
@@ -103,12 +109,52 @@ function bindAuth() {
   };
 }
 
+// ---------------- language ----------------
+/** The host's language: from the account; asked once if never chosen. */
+async function ensureHostLang(session: Session | null) {
+  const fromAccount = session?.user.user_metadata?.lang;
+  if (fromAccount === 'en' || fromAccount === 'vi') return setHostLang(fromAccount);
+  let l: HostLang = hostLang();
+  if (!hostLangChosen()) {
+    showScreen('screen-lang');
+    l = await new Promise<HostLang>((resolve) => {
+      document.querySelectorAll<HTMLButtonElement>('[data-host-lang]').forEach((b) => {
+        b.onclick = () => resolve(b.dataset.hostLang as HostLang);
+      });
+    });
+  }
+  setHostLang(l);
+  void saveAccountLang(l).catch(() => {});
+}
+
+function langButton() {
+  $('btn-lang').textContent = hostLang() === 'vi' ? '🌐 VI' : '🌐 EN';
+  $('btn-lang').title = t('Language');
+}
+
+function bindLang() {
+  $('btn-lang').onclick = () => {
+    const next: HostLang = hostLang() === 'vi' ? 'en' : 'vi';
+    setHostLang(next);
+    void saveAccountLang(next).catch(() => {});
+  };
+  onHostLang(() => {
+    langButton();
+    setAuthMode(authMode);
+    if (!$('screen-home').hidden) void renderStays();
+    rerenderEditor();
+    rerenderInbox();
+  });
+  langButton();
+}
+
 // ---------------- my stays ----------------
 async function goHome() {
+  const session = await getSession();
+  await ensureHostLang(session);
   startInbox();
   setUrlStay(null);
   showScreen('screen-home');
-  const session = await getSession();
   $('home-email').textContent = session?.user.email ?? '';
   await renderStays();
   const pending = sessionStorage.getItem(OPEN_REQUEST);
@@ -120,23 +166,24 @@ async function goHome() {
 
 async function renderStays() {
   const el = $('stays');
-  el.innerHTML = '<p class="muted">Loading…</p>';
+  el.innerHTML = `<p class="muted">${t('Loading…')}</p>`;
   try {
     const rows = await listProperties();
     if (!rows.length) {
-      el.innerHTML = '<div class="empty-state">No stays yet. Tap <b>+ New stay</b> to create your first one.</div>';
+      el.innerHTML = `<div class="empty-state">${t('No stays yet. Tap <b>+ New stay</b> to create your first one.')}</div>`;
       return;
     }
+    const locale = hostLang() === 'vi' ? 'vi-VN' : undefined;
     el.innerHTML = rows
       .map(
         (r) => `<div class="stay-card" data-id="${r.id}">
           <div class="stay-main">
-            <div class="stay-name">${esc((r.data as any).name || '(no name)')}</div>
-            <div class="muted">Code <b>${esc(r.code)}</b> · ${countPlaces(r.data)} items · updated ${new Date(r.updated_at).toLocaleString()}</div>
+            <div class="stay-name">${esc((r.data as any).name || t('(no name)'))}</div>
+            <div class="muted">${t('Code <b>{code}</b> · {n} items · updated {time}', { code: esc(r.code), n: countPlaces(r.data), time: new Date(r.updated_at).toLocaleString(locale) })} · ${(r.data as any).lang === 'vi' ? 'VI' : 'EN'}</div>
           </div>
           <div class="stay-actions">
-            <button class="primary" data-open>Open</button>
-            <button class="danger" data-del>Delete</button>
+            <button class="primary" data-open>${t('Open')}</button>
+            <button class="danger" data-del>${t('Delete')}</button>
           </div>
         </div>`,
       )
@@ -145,7 +192,7 @@ async function renderStays() {
       const r = rows.find((x) => x.id === card.dataset.id)!;
       card.querySelector<HTMLButtonElement>('[data-open]')!.onclick = () => openStay(r);
       card.querySelector<HTMLButtonElement>('[data-del]')!.onclick = async () => {
-        if (!confirm(`Delete "${(r.data as any).name}"? Guests will no longer be able to open code ${r.code}.`)) return;
+        if (!confirm(t('Delete "{name}"? Guests will no longer be able to open code {code}.', { name: (r.data as any).name, code: r.code }))) return;
         try {
           await deleteProperty(r.id);
         } catch (e) {
@@ -155,7 +202,7 @@ async function renderStays() {
       };
     });
   } catch (e) {
-    el.innerHTML = `<p class="msg err">Could not load your stays: ${esc((e as Error).message)}</p>`;
+    el.innerHTML = `<p class="msg err">${esc(t('Could not load your stays: {error}', { error: (e as Error).message }))}</p>`;
   }
 }
 
@@ -202,11 +249,14 @@ function bindHome() {
       msg.className = 'msg err';
       msg.hidden = false;
     };
-    if (!CODE_RE.test(code)) return fail('Guest code: 3–20 letters or digits.');
+    if (!CODE_RE.test(code)) return fail(t('Guest code: 3–20 letters or digits.'));
     try {
-      busy('Creating…');
-      if (!(await codeAvailable(code))) return fail(`Code ${code} is already used. Choose another one.`);
-      const p = fromDemo ? { ...structuredClone(SAMPLE_PROPERTY), name, code } : emptyProperty(name, code);
+      busy(t('Creating…'));
+      if (!(await codeAvailable(code))) return fail(t('Code {code} is already used. Choose another one.', { code }));
+      const p = fromDemo ? { ...structuredClone(SAMPLE_PROPERTY), name, code } : emptyProperty(name, code, hostLang());
+      // built-in request buttons in the stay's language
+      const tl = tIn(p.lang);
+      for (const r of p.requests.presets) r.label = tl(r.label);
       if (fromDemo) p.root.name = name;
       const row = await createProperty(p);
       $('new-stay').hidden = true;
@@ -218,7 +268,7 @@ function bindHome() {
     }
   };
   $('btn-back').onclick = async () => {
-    busy('Saving…');
+    busy(t('Saving…'));
     try {
       await closeEditor();
     } finally {
@@ -231,9 +281,11 @@ function bindHome() {
 // ---------------- start ----------------
 async function init() {
   if (inApp) document.body.classList.add('in-app');
+  initHostLang();
   if (!cloudConfigured) return showScreen('screen-config');
 
   bindAuth();
+  bindLang();
   bindHome();
   bindEditorActions();
   bindInbox();
@@ -287,6 +339,7 @@ async function init() {
     setAuthMode('signin');
     return showScreen('screen-auth');
   }
+  await ensureHostLang(session);
   startInbox();
   if (sessionStorage.getItem(OPEN_REQUEST) !== null) return goHome();
   const stayId = new URLSearchParams(location.search).get('stay');

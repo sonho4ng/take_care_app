@@ -10,6 +10,8 @@ import { countDescendants, emptyProperty, indexTree, newEntity, newId, normalize
 import { ConflictError, MAX_VIDEO_MB, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc, setTab } from './ui';
+import { t, tIn } from './i18n';
+import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
 
 export { emptyProperty };
 
@@ -36,9 +38,15 @@ function status(text: string, kind: '' | 'ok' | 'err' = '') {
   el.className = 'save-status ' + kind;
 }
 
+/** Redraw everything in the new language. */
+export function rerenderEditor() {
+  if (!row) return;
+  renderAll();
+}
+
 function save() {
   dirty = true;
-  status('Unsaved changes…');
+  status(t('Unsaved changes…'));
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flush(), 800);
   pushPreview();
@@ -49,23 +57,24 @@ export async function flush(): Promise<void> {
   if (saving) await saving;
   if (!dirty || !row) return;
   if (!CODE_RE.test(property.code)) {
-    status('Not saved: guest code must be 3–20 letters or digits', 'err');
+    status(t('Not saved: guest code must be 3–20 letters or digits'), 'err');
     return;
   }
   dirty = false;
-  status('Saving…');
+  status(t('Saving…'));
   saving = (async () => {
     try {
       row = await saveProperty(row!, property);
-      status('All changes saved ✓', 'ok');
+      status(t('All changes saved ✓'), 'ok');
+      textsChanged(property);
     } catch (e) {
       if (e instanceof ConflictError) {
-        alert('This stay was changed on another device. The latest version will be loaded.');
+        alert(t('This stay was changed on another device. The latest version will be loaded.'));
         await reload();
         return;
       }
       dirty = true;
-      status('Not saved: ' + (e as Error).message, 'err');
+      status(t('Not saved: {error}', { error: (e as Error).message }), 'err');
     }
   })();
   await saving;
@@ -88,14 +97,16 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
   selId = keepSelId && index.has(keepSelId) ? keepSelId : property.root.id;
   viewIdx = 0;
   dirty = false;
-  status('All changes saved ✓', 'ok');
+  status(t('All changes saved ✓'), 'ok');
   setTab('view');
+  openTranslations(r.id, property);
   renderAll();
 }
 
 export async function closeEditor() {
   await flush();
   closePopover();
+  closeTranslations(); // translates what changed, if anything
   row = null;
 }
 
@@ -117,12 +128,20 @@ function select(id: string, tab?: 'view' | 'right') {
 }
 
 // ---------------- tree operations ----------------
+/** Built-in text (template names, common questions) in the stay's language. */
+const tl = (s: string) => tIn(property.lang)(s);
+const typeLabel = (type: EntityType) => t(ENTITY_TEMPLATES[type].label);
+const typeOptions = (selected: string) =>
+  ENTITY_TYPES.filter((x) => x !== 'house')
+    .map((x) => `<option value="${x}" ${x === selected ? 'selected' : ''}>${ENTITY_TEMPLATES[x].icon} ${esc(typeLabel(x))}</option>`)
+    .join('');
+
 function addChild(parent: Entity, type: EntityType, name: string): Entity {
-  const t = ENTITY_TEMPLATES[type];
+  const tpl = ENTITY_TEMPLATES[type];
   const child = newEntity({
-    name: name.trim() || t.label,
+    name: name.trim() || tl(tpl.label),
     type,
-    faqs: t.questions.map((q) => ({ id: newId('f'), ...q })),
+    faqs: tpl.questions.map((q) => ({ id: newId('f'), question: tl(q.question), answer: tl(q.answer) })),
   });
   parent.children.push(child);
   collapsed.delete(parent.id);
@@ -173,27 +192,29 @@ function renderLeft() {
   const el = $('left');
   el.innerHTML = `
     <details class="settings"${p.root.children.length ? '' : ' open'}>
-      <summary>⚙️ Stay settings</summary>
-      <label>Name</label><input data-f="name" value="${esc(p.name)}">
-      <label>Guest code (what guests type or scan)</label><input data-f="code" value="${esc(p.code)}" style="text-transform:uppercase">
-      <label>Address</label><input data-f="address" value="${esc(p.address)}">
-      <label>Welcome message</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
-      <label>Way-in video (optional)</label>
+      <summary>⚙️ ${t('Stay settings')}</summary>
+      <p class="muted">${t('Guests read this stay in their own language. You write in: {lang}', { lang: p.lang === 'vi' ? 'Tiếng Việt' : 'English' })}</p>
+      <label>${t('Name')}</label><input data-f="name" value="${esc(p.name)}">
+      <label>${t('Guest code (what guests type or scan)')}</label><input data-f="code" value="${esc(p.code)}" style="text-transform:uppercase">
+      <label>${t('Address')}</label><input data-f="address" value="${esc(p.address)}">
+      <label>${t('Welcome message')}</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
+      <label>${t('Way-in video (optional)')}</label>
       ${
         v
-          ? `<div class="box">${v.kind === 'youtube' ? '▶ YouTube' : '🎬 Uploaded video'}: <a href="${esc(v.url)}" target="_blank">open</a>
-             <input id="video-caption" placeholder="Caption, e.g. From the main road to the gate" value="${esc(v.caption)}" style="margin-top:6px">
-             <button id="video-remove" class="small danger" style="margin-top:6px">Remove video</button></div>`
+          ? `<div class="box">${v.kind === 'youtube' ? '▶ YouTube' : '🎬 ' + t('Uploaded video')}: <a href="${esc(v.url)}" target="_blank">${t('open')}</a>
+             <input id="video-caption" placeholder="${esc(t('Caption, e.g. From the main road to the gate'))}" value="${esc(v.caption)}" style="margin-top:6px">
+             <button id="video-remove" class="small danger" style="margin-top:6px">${t('Remove video')}</button></div>`
           : `<div class="box">
-             <label class="button">🎬 Upload video (max ${MAX_VIDEO_MB} MB)<input id="video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden></label>
-             <div class="row" style="margin-top:8px"><input id="video-yt" placeholder="or paste a YouTube link"><button id="video-yt-add" class="small">Add</button></div>
+             <label class="button">🎬 ${t('Upload video (max {n} MB)', { n: MAX_VIDEO_MB })}<input id="video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden></label>
+             <div class="row" style="margin-top:8px"><input id="video-yt" placeholder="${esc(t('or paste a YouTube link'))}"><button id="video-yt-add" class="small">${t('Add')}</button></div>
              </div>`
       }
     </details>
     ${requestSettingsHtml()}
-    <h3>Everything in this stay</h3>
+    ${translationsHtml()}
+    <h3>${t('Everything in this stay')}</h3>
     <div class="tree">${treeRows(p.root, 0)}</div>
-    <button id="tree-add" class="primary wide">+ Add inside "${esc(sel().id === p.root.id ? 'the house' : sel().name)}"</button>
+    <button id="tree-add" class="primary wide">${esc(t('+ Add inside "{name}"', { name: sel().id === p.root.id ? t('the house') : sel().name }))}</button>
   `;
 
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((input) => {
@@ -216,6 +237,7 @@ function renderLeft() {
     };
   });
   bindRequestSettings(el);
+  bindTranslations(el, () => flush());
   $('tree-add').onclick = () => {
     setTab('right');
     renderRight();
@@ -227,7 +249,7 @@ function renderLeft() {
       save();
     };
     $('video-remove').onclick = () => {
-      if (!confirm('Remove the way-in video?')) return;
+      if (!confirm(t('Remove the way-in video?'))) return;
       property.wayInVideo = null;
       changed();
     };
@@ -236,19 +258,19 @@ function renderLeft() {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (!file || !row) return;
       try {
-        busy(`Uploading video (${(file.size / 1048576).toFixed(1)} MB)…`);
+        busy(t('Uploading video ({n} MB)…', { n: (file.size / 1048576).toFixed(1) }));
         const { url, poster } = await uploadVideo(file, row.id);
         property.wayInVideo = { kind: 'file', url, poster, caption: '' };
         changed();
       } catch (err) {
-        alert('Upload failed: ' + (err as Error).message);
+        alert(t('Upload failed: {error}', { error: (err as Error).message }));
       } finally {
         busy(null);
       }
     };
     $('video-yt-add').onclick = () => {
       const url = $<HTMLInputElement>('video-yt').value.trim();
-      if (!/(youtube\.com|youtu\.be)\//i.test(url)) return alert('Paste a YouTube link, e.g. https://youtu.be/…');
+      if (!/(youtube\.com|youtu\.be)\//i.test(url)) return alert(t('Paste a YouTube link, e.g. https://youtu.be/…'));
       property.wayInVideo = { kind: 'youtube', url, caption: '' };
       changed();
     };
@@ -261,24 +283,24 @@ let rqOpen = false;
 function requestSettingsHtml(): string {
   const r = property.requests;
   return `<details class="settings" id="rq-settings"${rqOpen ? ' open' : ''}>
-      <summary>🛎 Guest requests</summary>
-      <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> Show the Requests tab to guests</label>
-      <p class="muted">Buttons guests can tap. Untick to hide one; edit the icon or text as you like.</p>
+      <summary>🛎 ${t('Guest requests')}</summary>
+      <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> ${t('Show the Requests tab to guests')}</label>
+      <p class="muted">${t('Buttons guests can tap. Untick to hide one; edit the icon or text as you like.')}</p>
       <div id="rq-list" ${r.enabled ? '' : 'style="opacity:.5"'}>
         ${r.presets
           .map(
             (p, i) => `<div class="rq-row ${p.enabled ? '' : 'off'}" data-i="${i}">
-              <input type="checkbox" data-rq="enabled" ${p.enabled ? 'checked' : ''} title="Show this button">
+              <input type="checkbox" data-rq="enabled" ${p.enabled ? 'checked' : ''} title="${esc(t('Show this button'))}">
               <input class="rq-icon" data-rq="icon" value="${esc(p.icon)}" maxlength="8">
               <input class="rq-label" data-rq="label" value="${esc(p.label)}" maxlength="60">
-              ${DEFAULT_PRESETS.some((d) => d.id === p.id) ? '' : '<button class="small danger" data-rq-del title="Delete">✕</button>'}
+              ${DEFAULT_PRESETS.some((d) => d.id === p.id) ? '' : `<button class="small danger" data-rq-del title="${esc(t('Delete'))}">✕</button>`}
             </div>`,
           )
           .join('')}
       </div>
       <div class="row" style="margin-top:6px">
-        <button id="rq-add" class="small">+ Add a request</button>
-        <button id="rq-reset" class="small">Reset to defaults</button>
+        <button id="rq-add" class="small">${t('+ Add a request')}</button>
+        <button id="rq-reset" class="small">${t('Reset to defaults')}</button>
       </div>
     </details>`;
 }
@@ -315,15 +337,15 @@ function bindRequestSettings(el: HTMLElement) {
       };
   });
   el.querySelector<HTMLElement>('#rq-add')!.onclick = () => {
-    r.presets.push({ id: newId('rq'), icon: '🛎️', label: 'New request', enabled: true });
+    r.presets.push({ id: newId('rq'), icon: '🛎️', label: tl('New request'), enabled: true });
     rqOpen = true;
     changed();
     const inputs = document.querySelectorAll<HTMLInputElement>('#rq-list .rq-label');
     inputs[inputs.length - 1]?.select();
   };
   el.querySelector<HTMLElement>('#rq-reset')!.onclick = () => {
-    if (!confirm('Reset the request buttons to the defaults? Your own buttons will be removed.')) return;
-    property.requests = { enabled: true, presets: DEFAULT_PRESETS.map((p) => ({ ...p })) };
+    if (!confirm(t('Reset the request buttons to the defaults? Your own buttons will be removed.'))) return;
+    property.requests = { enabled: true, presets: DEFAULT_PRESETS.map((p) => ({ ...p, label: tl(p.label) })) };
     changed();
   };
 }
@@ -336,7 +358,7 @@ function treeRows(e: Entity, depth: number): string {
   const row = `<div class="tree-row ${e.id === selId ? 'cur' : ''}" data-sel="${e.id}" style="padding-left:${6 + depth * 16}px">
       ${e.children.length ? `<button class="tw" data-toggle="${e.id}">${open ? '▾' : '▸'}</button>` : '<span class="tw"></span>'}
       <span class="ic">${iconOf(e.type)}</span>
-      <span class="nm">${esc(isRoot ? 'House overview' : e.name)}</span>
+      <span class="nm">${esc(isRoot ? t('House overview') : e.name)}</span>
       <span class="badge">${badges}</span>
     </div>`;
   return row + (open ? e.children.map((c) => treeRows(c, depth + 1)).join('') : '');
@@ -349,36 +371,36 @@ function renderCenter() {
   viewIdx = Math.min(viewIdx, Math.max(e.views.length - 1, 0));
   const view = e.views[viewIdx];
   const isRoot = e.id === property.root.id;
-  const title = isRoot ? 'House overview — photo of the whole house' : `${iconOf(e.type)} ${esc(e.name)}`;
+  const title = isRoot ? esc(t('House overview — photo of the whole house')) : `${iconOf(e.type)} ${esc(e.name)}`;
 
   let html = `<div class="views-bar">
       <b class="vb-title">${title}</b>
       <div class="view-tabs">${e.views
         .map(
           (v, i) =>
-            `<button class="vtab ${i === viewIdx ? 'on' : ''}" data-view="${i}">${v.image ? `<img src="${esc(thumbUrl(v.image))}" alt="">` : '<span class="noimg">📷</span>'}<span>${esc(v.label || `View ${i + 1}`)}</span></button>`,
+            `<button class="vtab ${i === viewIdx ? 'on' : ''}" data-view="${i}">${v.image ? `<img src="${esc(thumbUrl(v.image))}" alt="">` : '<span class="noimg">📷</span>'}<span>${esc(v.label || t('View {n}', { n: i + 1 }))}</span></button>`,
         )
         .join('')}
-        ${e.views.length < MAX_VIEWS ? `<button class="vtab add" id="view-add"><span class="noimg">＋</span><span>Add view</span></button>` : ''}
+        ${e.views.length < MAX_VIEWS ? `<button class="vtab add" id="view-add"><span class="noimg">＋</span><span>${t('Add view')}</span></button>` : ''}
       </div>
     </div>`;
 
   if (!view) {
     html += `<div class="stage empty"><div>
-      <p><b>No photo yet.</b></p>
-      <p class="muted">${isRoot ? 'Add a photo of the whole house (front), then pin the rooms on it.' : 'Add a photo of this ' + (e.children.length ? 'place, then pin what is inside.' : 'item. You can pin details on it.')}</p>
-      <p class="muted">Up to ${MAX_VIEWS} views, e.g. "Front", "Inside", "Control panel".</p>
-      <button class="primary" id="view-add2">📷 Add a view</button></div></div>`;
+      <p><b>${t('No photo yet.')}</b></p>
+      <p class="muted">${t(isRoot ? 'Add a photo of the whole house (front), then pin the rooms on it.' : e.children.length ? 'Add a photo of this place, then pin what is inside.' : 'Add a photo of this item. You can pin details on it.')}</p>
+      <p class="muted">${esc(t('Up to {n} views, e.g. "Front", "Inside", "Control panel".', { n: MAX_VIEWS }))}</p>
+      <button class="primary" id="view-add2">📷 ${t('Add a view')}</button></div></div>`;
   } else {
     html += `<div class="view-tools">
-        <input id="view-label" value="${esc(view.label)}" placeholder="View name, e.g. Front">
-        <label class="button small">${view.image ? 'Replace photo' : 'Choose photo'}<input id="view-file" type="file" accept="image/*" hidden></label>
-        <button class="small" id="view-left" ${viewIdx === 0 ? 'disabled' : ''} title="Move left">←</button>
-        <button class="small" id="view-right" ${viewIdx === e.views.length - 1 ? 'disabled' : ''} title="Move right">→</button>
-        <button class="small danger" id="view-del">Delete view</button>
+        <input id="view-label" value="${esc(view.label)}" placeholder="${esc(t('View name, e.g. Front'))}">
+        <label class="button small">${t(view.image ? 'Replace photo' : 'Choose photo')}<input id="view-file" type="file" accept="image/*" hidden></label>
+        <button class="small" id="view-left" ${viewIdx === 0 ? 'disabled' : ''} title="${esc(t('Move left'))}">←</button>
+        <button class="small" id="view-right" ${viewIdx === e.views.length - 1 ? 'disabled' : ''} title="${esc(t('Move right'))}">→</button>
+        <button class="small danger" id="view-del">${t('Delete view')}</button>
       </div>`;
     if (!view.image) {
-      html += `<div class="stage empty"><label class="drop">📷 Take or choose a photo<input id="view-file2" type="file" accept="image/*" hidden></label></div>`;
+      html += `<div class="stage empty"><label class="drop">📷 ${t('Take or choose a photo')}<input id="view-file2" type="file" accept="image/*" hidden></label></div>`;
     } else {
       const im = view.image;
       html += `<div class="stage"><div class="ed-photo" id="ed-photo" style="aspect-ratio:${im.w}/${im.h};--r:${(im.w / im.h).toFixed(4)}">
@@ -392,7 +414,7 @@ function renderCenter() {
             })
             .join('')}
         </div></div>
-        <p class="muted stage-hint">Tap the photo to pin ${isRoot ? 'a room' : 'something inside'} · drag a pin to move it · tap a pin for options</p>`;
+        <p class="muted stage-hint">${t(isRoot ? 'Tap the photo to pin a room · drag a pin to move it · tap a pin for options' : 'Tap the photo to pin something inside · drag a pin to move it · tap a pin for options')}</p>`;
     }
   }
   el.innerHTML = html;
@@ -405,7 +427,7 @@ function renderCenter() {
   });
   const addView = () => {
     if (e.views.length >= MAX_VIEWS) return;
-    e.views.push({ id: newId('v'), label: e.views.length ? '' : isRoot ? 'Front' : 'Overview', image: null, pins: [] });
+    e.views.push({ id: newId('v'), label: e.views.length ? '' : tl(isRoot ? 'Front' : 'Overview'), image: null, pins: [] });
     viewIdx = e.views.length - 1;
     changed();
     setTimeout(() => $<HTMLInputElement>('view-file2')?.click(), 50);
@@ -423,11 +445,11 @@ function renderCenter() {
     const file = (ev.target as HTMLInputElement).files?.[0];
     if (!file || !row) return;
     try {
-      busy('Uploading photo…');
+      busy(t('Uploading photo…'));
       view.image = await uploadPhoto(file, row.id);
       changed();
     } catch (err) {
-      alert('Upload failed: ' + (err as Error).message);
+      alert(t('Upload failed: {error}', { error: (err as Error).message }));
     } finally {
       busy(null);
     }
@@ -442,7 +464,7 @@ function renderCenter() {
   $('view-left').onclick = () => swap(-1);
   $('view-right').onclick = () => swap(1);
   $('view-del').onclick = () => {
-    if (!confirm(`Delete the view "${view.label || 'View ' + (viewIdx + 1)}" and its pins?`)) return;
+    if (!confirm(t('Delete the view "{name}" and its pins?', { name: view.label || t('View {n}', { n: viewIdx + 1 }) }))) return;
     e.views.splice(viewIdx, 1);
     viewIdx = Math.max(0, viewIdx - 1);
     changed();
@@ -525,13 +547,11 @@ function openAddPinPopover(photo: HTMLElement, e: Entity, view: View, x: number,
     photo,
     x,
     y,
-    `<div class="pop-title">Pin here</div>
-     ${unpinned.length ? `<div class="pop-list">${unpinned.map((c) => `<button data-existing="${c.id}">${iconOf(c.type)} ${esc(c.name)}</button>`).join('')}</div><div class="pop-sep">or new</div>` : ''}
-     <select id="pop-type">${ENTITY_TYPES.filter((t) => t !== 'house')
-       .map((t) => `<option value="${t}" ${t === defType ? 'selected' : ''}>${ENTITY_TEMPLATES[t].icon} ${ENTITY_TEMPLATES[t].label}</option>`)
-       .join('')}</select>
-     <input id="pop-name" placeholder="Name (e.g. ${isRoot ? 'Kitchen' : 'Power button'})">
-     <div class="row"><button class="primary" id="pop-add">Add</button><button id="pop-cancel">Cancel</button></div>`,
+    `<div class="pop-title">${t('Pin here')}</div>
+     ${unpinned.length ? `<div class="pop-list">${unpinned.map((c) => `<button data-existing="${c.id}">${iconOf(c.type)} ${esc(c.name)}</button>`).join('')}</div><div class="pop-sep">${t('or new')}</div>` : ''}
+     <select id="pop-type">${typeOptions(defType)}</select>
+     <input id="pop-name" placeholder="${esc(t(isRoot ? 'Name (e.g. Kitchen)' : 'Name (e.g. Power button)'))}">
+     <div class="row"><button class="primary" id="pop-add">${t('Add')}</button><button id="pop-cancel">${t('Cancel')}</button></div>`,
   );
   pop.querySelectorAll<HTMLElement>('[data-existing]').forEach((b) => {
     b.onclick = () => {
@@ -563,9 +583,9 @@ function openPinPopover(photo: HTMLElement, e: Entity, view: View, childId: stri
     pin.x,
     pin.y,
     `<div class="pop-title">${iconOf(c.type)} ${esc(c.name)}</div>
-     <button class="primary wide" id="pop-open">Open (add its photos &amp; details)</button>
-     <button class="wide" id="pop-unpin">Remove pin (keep the item)</button>
-     <button class="wide" id="pop-cancel">Close</button>`,
+     <button class="primary wide" id="pop-open">${esc(t('Open (add its photos & details)'))}</button>
+     <button class="wide" id="pop-unpin">${t('Remove pin (keep the item)')}</button>
+     <button class="wide" id="pop-cancel">${t('Close')}</button>`,
   );
   pop.querySelector<HTMLElement>('#pop-open')!.onclick = () => select(c.id, 'view');
   pop.querySelector<HTMLElement>('#pop-unpin')!.onclick = () => {
@@ -588,58 +608,55 @@ function renderRight() {
   walk(property.root, (x, _p, depth) => !banned.has(x.id) && parents.push({ e: x, depth }));
 
   el.innerHTML = `
-    ${parent ? `<button class="small" id="go-parent">← ${esc(parent.id === property.root.id ? 'House overview' : parent.name)}</button>` : ''}
-    <h3 style="margin-top:12px">${isRoot ? 'House overview' : 'Details'}</h3>
+    ${parent ? `<button class="small" id="go-parent">← ${esc(parent.id === property.root.id ? t('House overview') : parent.name)}</button>` : ''}
+    <h3 style="margin-top:12px">${t(isRoot ? 'House overview' : 'Details')}</h3>
     ${
       isRoot
-        ? '<p class="muted">The first thing guests see: photos of the whole house with the rooms pinned on them.</p>'
-        : `<label>Name</label><input id="e-name" value="${esc(e.name)}">
-           <label>Type</label><select id="e-type">${ENTITY_TYPES.filter((t) => t !== 'house')
-             .map((t) => `<option value="${t}" ${t === e.type ? 'selected' : ''}>${ENTITY_TEMPLATES[t].icon} ${ENTITY_TEMPLATES[t].label}</option>`)
-             .join('')}</select>`
+        ? `<p class="muted">${t('The first thing guests see: photos of the whole house with the rooms pinned on them.')}</p>`
+        : `<label>${t('Name')}</label><input id="e-name" value="${esc(e.name)}">
+           <label>${t('Type')}</label><select id="e-type">${typeOptions(e.type)}</select>`
     }
-    <label>Description</label><textarea id="e-desc" placeholder="What guests should know">${esc(e.description)}</textarea>
+    <label>${t('Description')}</label><textarea id="e-desc" placeholder="${esc(t('What guests should know'))}">${esc(e.description)}</textarea>
+    <p class="muted small keep-tip">${t('Put text that must not be translated in `backticks`, e.g. `sunshine2026`.')} <button type="button" class="small" data-keep>${t('Keep as is')}</button></p>
 
-    <h3>Questions &amp; answers</h3>
+    <h3>${esc(t('Questions & answers'))}</h3>
     ${e.faqs
       .map(
         (f) => `<div class="faq" data-faq="${f.id}">
-          <div class="row"><input data-q value="${esc(f.question)}" placeholder="Question"><button class="small danger" data-del title="Delete">✕</button></div>
-          <textarea data-a placeholder="Answer">${esc(f.answer)}</textarea></div>`,
+          <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small danger" data-del title="${esc(t('Delete'))}">✕</button></div>
+          <textarea data-a placeholder="${esc(t('Answer'))}">${esc(f.answer)}</textarea></div>`,
       )
       .join('')}
     <div class="row wrap">
-      <button id="faq-add" class="small">+ Question</button>
-      ${ENTITY_TEMPLATES[e.type].questions.length ? `<button id="faq-tpl" class="small">+ Common questions</button>` : ''}
+      <button id="faq-add" class="small">${t('+ Question')}</button>
+      ${ENTITY_TEMPLATES[e.type].questions.length ? `<button id="faq-tpl" class="small">${t('+ Common questions')}</button>` : ''}
     </div>
 
-    <h3>Inside (${e.children.length})</h3>
+    <h3>${t('Inside ({n})', { n: e.children.length })}</h3>
     ${e.children
       .map((c) => {
         const pinned = e.views.some((v) => v.pins.some((p) => p.childId === c.id));
-        return `<div class="list-item" data-open="${c.id}"><span class="name">${iconOf(c.type)} ${esc(c.name)}</span><span class="badge">${pinned ? '📍' : 'not pinned'}</span></div>`;
+        return `<div class="list-item" data-open="${c.id}"><span class="name">${iconOf(c.type)} ${esc(c.name)}</span><span class="badge">${pinned ? '📍' : t('not pinned')}</span></div>`;
       })
       .join('')}
     <div class="box">
-      <div class="row"><select id="add-type">${ENTITY_TYPES.filter((t) => t !== 'house')
-        .map((t) => `<option value="${t}" ${t === (isRoot ? 'room' : 'other') ? 'selected' : ''}>${ENTITY_TEMPLATES[t].icon} ${ENTITY_TEMPLATES[t].label}</option>`)
-        .join('')}</select></div>
-      <div class="row" style="margin-top:6px"><input id="add-name" placeholder="Name"><button id="add-btn" class="primary small">+ Add</button></div>
-      <p class="muted">Tip: tap the photo to add and pin in one step.</p>
+      <div class="row"><select id="add-type">${typeOptions(isRoot ? 'room' : 'other')}</select></div>
+      <div class="row" style="margin-top:6px"><input id="add-name" placeholder="${esc(t('Name'))}"><button id="add-btn" class="primary small">${t('+ Add')}</button></div>
+      <p class="muted">${t('Tip: tap the photo to add and pin in one step.')}</p>
     </div>
 
     ${
       isRoot
         ? ''
-        : `<h3>Organize</h3>
+        : `<h3>${t('Organize')}</h3>
       <div class="row wrap">
-        <button class="small" id="e-up">↑ Up</button><button class="small" id="e-down">↓ Down</button>
+        <button class="small" id="e-up">↑ ${t('Up')}</button><button class="small" id="e-down">↓ ${t('Down')}</button>
       </div>
-      <label>Move into</label>
-      <select id="e-move"><option value="">— choose —</option>${parents
-        .map(({ e: x, depth }) => `<option value="${x.id}" ${x.id === parent?.id ? 'disabled' : ''}>${'  '.repeat(depth)}${depth ? iconOf(x.type) + ' ' + esc(x.name) : '🏠 House overview'}</option>`)
+      <label>${t('Move into')}</label>
+      <select id="e-move"><option value="">— ${t('choose')} —</option>${parents
+        .map(({ e: x, depth }) => `<option value="${x.id}" ${x.id === parent?.id ? 'disabled' : ''}>${'  '.repeat(depth)}${depth ? iconOf(x.type) + ' ' + esc(x.name) : '🏠 ' + t('House overview')}</option>`)
         .join('')}</select>
-      <button class="danger wide" id="e-del">Delete "${esc(e.name)}"${e.children.length ? ` and ${countDescendants(e)} inside` : ''}</button>`
+      <button class="danger wide" id="e-del">${esc(e.children.length ? t('Delete "{name}" and {n} inside', { name: e.name, n: countDescendants(e) }) : t('Delete "{name}"', { name: e.name }))}</button>`
     }
   `;
 
@@ -673,7 +690,7 @@ function renderRight() {
     };
     $('e-del').onclick = () => {
       const n = countDescendants(e);
-      if (!confirm(`Delete "${e.name}"${n ? ` and the ${n} item(s) inside it` : ''}? This cannot be undone.`)) return;
+      if (!confirm(n ? t('Delete "{name}" and the {n} item(s) inside it? This cannot be undone.', { name: e.name, n }) : t('Delete "{name}"? This cannot be undone.', { name: e.name }))) return;
       const p = parentOf(e.id)!;
       removeEntity(e);
       select(p.id);
@@ -706,11 +723,29 @@ function renderRight() {
   $('faq-tpl') &&
     ($('faq-tpl').onclick = () => {
       const have = new Set(e.faqs.map((f) => f.question.trim().toLowerCase()));
-      const add = ENTITY_TEMPLATES[e.type].questions.filter((q) => !have.has(q.question.toLowerCase()));
-      if (!add.length) return alert('All common questions are already added.');
+      const add = ENTITY_TEMPLATES[e.type].questions
+        .map((q) => ({ question: tl(q.question), answer: tl(q.answer) }))
+        .filter((q) => !have.has(q.question.toLowerCase()));
+      if (!add.length) return alert(t('All common questions are already added.'));
       e.faqs.push(...add.map((q) => ({ id: newId('f'), ...q })));
       changed();
     });
+  // "Keep as is": wrap the selected text of the last text box in backticks
+  el.querySelector<HTMLElement>('[data-keep]')!.onmousedown = (ev) => ev.preventDefault();
+  el.querySelector<HTMLElement>('[data-keep]')!.onclick = () => {
+    const box = lastTextBox && el.contains(lastTextBox) ? lastTextBox : $<HTMLTextAreaElement>('e-desc');
+    const a = box.selectionStart ?? box.value.length;
+    const b = box.selectionEnd ?? a;
+    const picked = box.value.slice(a, b).replace(/`/g, '');
+    const inner = picked || '…';
+    box.setRangeText('`' + inner + '`', a, b, 'end');
+    box.focus();
+    box.setSelectionRange(a + 1, a + 1 + inner.length); // typing replaces the text inside the backticks
+    box.dispatchEvent(new Event('input'));
+  };
+  el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type]), textarea').forEach((x) => {
+    x.addEventListener('focus', () => (lastTextBox = x));
+  });
   el.querySelectorAll<HTMLElement>('[data-open]').forEach((r) => {
     r.onclick = () => select(r.dataset.open!, 'view');
   });
@@ -729,10 +764,21 @@ function renderRight() {
   };
 }
 
+let lastTextBox: HTMLInputElement | HTMLTextAreaElement | null = null;
+
 // ---------------- preview (guest view in an iframe) ----------------
+let previewLang = '';
 function pushPreview() {
   const frame = $<HTMLIFrameElement>('preview-frame');
-  if (!$('preview').hidden) frame.contentWindow?.postMessage({ type: 'preview', property }, location.origin);
+  if ($('preview').hidden) return;
+  frame.contentWindow?.postMessage({ type: 'preview', property, tr: previewTranslations(previewLang) }, location.origin);
+}
+
+/** Opens the guest preview, in the stay's language or in a guest language. */
+export function openPreview(lang = '') {
+  previewLang = lang;
+  $('preview').hidden = false;
+  $<HTMLIFrameElement>('preview-frame').src = 'guest.html?preview=1' + (lang ? `&lang=${lang}` : '');
 }
 
 // ---------------- header actions ----------------
@@ -753,36 +799,34 @@ export function bindEditorActions() {
     if (!file || !row) return;
     try {
       const p = normalizeProperty(JSON.parse(await file.text()));
-      if (!confirm('Replace everything in this stay with the imported file?')) return;
+      if (!confirm(t('Replace everything in this stay with the imported file?'))) return;
       p.code = property.code;
+      p.lang = property.lang;
       property = p;
       reindex();
       selId = property.root.id;
       changed();
     } catch (err) {
-      alert('Could not import: ' + (err as Error).message);
+      alert(t('Could not import: {error}', { error: (err as Error).message }));
     }
   };
   window.addEventListener('message', (ev) => {
     if (ev.origin === location.origin && ev.data?.type === 'preview-ready') pushPreview();
   });
-  $('btn-preview').onclick = () => {
-    $('preview').hidden = false;
-    $<HTMLIFrameElement>('preview-frame').src = 'guest.html?preview=1';
-  };
+  $('btn-preview').onclick = () => openPreview();
   $('preview-close').onclick = () => {
     $('preview').hidden = true;
     $<HTMLIFrameElement>('preview-frame').src = 'about:blank';
   };
   $('btn-share').onclick = async () => {
     await flush();
-    if (dirty) return alert('Save your changes first (check the guest code).');
+    if (dirty) return alert(t('Save your changes first (check the guest code).'));
     const url = `${guestPageUrl()}?code=${encodeURIComponent(property.code)}`;
     $('share-code').textContent = property.code;
     $<HTMLInputElement>('share-url').value = url;
     $<HTMLAnchorElement>('share-open').href = url;
     const img = document.createElement('img');
-    img.alt = 'QR code';
+    img.alt = t('QR code');
     img.src = await QRCode.toDataURL(url, { margin: 1, width: 480 });
     $('share-qr').replaceChildren(img);
     $('share').hidden = false;
@@ -790,8 +834,8 @@ export function bindEditorActions() {
   $('share-copy').onclick = async () => {
     const input = $<HTMLInputElement>('share-url');
     await navigator.clipboard.writeText(input.value).catch(() => input.select());
-    $('share-copy').textContent = 'Copied ✓';
-    setTimeout(() => ($('share-copy').textContent = 'Copy'), 1500);
+    $('share-copy').textContent = t('Copied ✓');
+    setTimeout(() => ($('share-copy').textContent = t('Copy')), 1500);
   };
   document.addEventListener('click', (ev) => {
     if (!(ev.target as HTMLElement).closest('.popover, .ed-photo')) closePopover();

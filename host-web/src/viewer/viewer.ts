@@ -4,6 +4,7 @@ import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { iconOf } from '../../../shared/templates';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
+import { KEEP_RE, unkeep, type T } from '../../../shared/i18n';
 
 export interface ViewerOptions {
   /** show ✕ (leave this stay) */
@@ -11,6 +12,14 @@ export interface ViewerOptions {
   onClose?: () => void;
   /** use browser history so the phone's back button walks back */
   useHistory?: boolean;
+  /** app text in the guest's language */
+  t?: T;
+  /** the stay as the host wrote it, when `p` is a translation (search finds both) */
+  original?: Property;
+  /** 🌐 button: change language */
+  onLanguage?: () => void;
+  /** small note under the welcome, e.g. "Translated automatically" */
+  note?: string;
 }
 
 interface Route {
@@ -42,28 +51,59 @@ function send(msg: object) {
 
 const saveData = () => !!(navigator as any).connection?.saveData;
 
+/** Text with `kept` parts (Wi-Fi password, door code) shown in a box with a Copy button. */
+function rich(s: string, t: T): string {
+  let out = '';
+  let last = 0;
+  for (const m of s.matchAll(KEEP_RE)) {
+    out += esc(s.slice(last, m.index));
+    out += `<span class="tcv-keep"><code>${esc(m[1])}</code><button data-copy="${esc(m[1])}">${esc(t('Copy'))}</button></span>`;
+    last = m.index! + m[0].length;
+  }
+  return out + esc(s.slice(last));
+}
+async function copyText(s: string) {
+  try {
+    await navigator.clipboard.writeText(s);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = s;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+/** Plain text (names, labels): backticks removed. */
+const plain = (s: string) => esc(unkeep(s));
+
 export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOptions = {}) {
   let p = initial;
+  let orig = opts.original ?? initial;
   let index = indexTree(p.root);
+  let origIndex = indexTree(orig.root);
   let route: Route = { e: p.root.id };
   const pulseTimers: number[] = [];
+  const t: T = opts.t ?? ((s, v) => (v ? Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(String(x)), s) : s));
 
   host.classList.add('tcv');
   host.innerHTML = `
     <header class="tcv-top">
-      <button class="tcv-icon" data-act="up" aria-label="Back">←</button>
+      <button class="tcv-icon" data-act="up" aria-label="${esc(t('Back'))}">←</button>
       <nav class="tcv-crumbs"></nav>
-      <button class="tcv-icon" data-act="search" aria-label="Search">🔍</button>
-      <button class="tcv-icon" data-act="tree" aria-label="Everything">☰</button>
-      ${opts.closeButton ? '<button class="tcv-icon" data-act="close" aria-label="Close">✕</button>' : ''}
+      ${opts.onLanguage ? `<button class="tcv-icon" data-act="lang" aria-label="${esc(t('Language'))}">🌐</button>` : ''}
+      <button class="tcv-icon" data-act="search" aria-label="${esc(t('Search'))}">🔍</button>
+      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything'))}">☰</button>
+      ${opts.closeButton ? `<button class="tcv-icon" data-act="close" aria-label="${esc(t('Close'))}">✕</button>` : ''}
     </header>
     <main class="tcv-page"></main>
     <div class="tcv-overlay" data-ov="search" hidden>
-      <div class="tcv-ov-head"><input type="search" placeholder="Search anything… wifi, remote, trash" autocomplete="off"><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-ov-head"><input type="search" placeholder="${esc(t('Search anything… wifi, remote, trash'))}" autocomplete="off"><button class="tcv-icon" data-act="ov-close">✕</button></div>
       <ul class="tcv-results"></ul>
     </div>
     <div class="tcv-overlay" data-ov="tree" hidden>
-      <div class="tcv-ov-head"><b>Everything in this stay</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-ov-head"><b>${esc(t('Everything in this stay'))}</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
       <div class="tcv-tree"></div>
     </div>
     <div class="tcv-overlay tcv-dark" data-ov="zoom" hidden>
@@ -71,7 +111,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       <div class="tcv-zoom"><img alt=""></div>
     </div>
     <div class="tcv-overlay tcv-dark" data-ov="video" hidden>
-      <div class="tcv-ov-head"><b>Way in</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-ov-head"><b>${esc(t('Way in'))}</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
       <div class="tcv-video"></div>
     </div>`;
 
@@ -173,12 +213,12 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     $('.tcv-crumbs').innerHTML = ids
       .map((id, i) => {
         const x = index.get(id)!.e;
-        const label = i === 0 ? '🏠' : esc(x.name);
+        const label = i === 0 ? '🏠' : plain(x.name);
         return i === ids.length - 1 ? `<span>${label}</span>` : `<button data-go="${id}">${label}</button><i>›</i>`;
       })
       .join('');
     $('.tcv-crumbs').scrollLeft = 1e6;
-    document.title = isRoot ? p.name : `${e.name} · ${p.name}`;
+    document.title = unkeep(isRoot ? p.name : `${e.name} · ${p.name}`);
 
     // which photo: own view, or the parent's photo where this entity is pinned
     const views = e.views.filter((v) => v.image);
@@ -203,23 +243,23 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       const im = view.image;
       const ratio = im.w / im.h;
       html += `<div class="tcv-photo-wrap"><div class="tcv-photo" style="aspect-ratio:${im.w}/${im.h};width:min(100%, calc(62vh * ${ratio.toFixed(4)}))">
-        <img alt="${esc(view.label)}" src="${esc(pickSrc(im, 1280))}" srcset="${esc(srcset(im))}" sizes="(max-width: 900px) 100vw, 900px" decoding="async" crossorigin="anonymous" draggable="false">
+        <img alt="${plain(view.label)}" src="${esc(pickSrc(im, 1280))}" srcset="${esc(srcset(im))}" sizes="(max-width: 900px) 100vw, 900px" decoding="async" crossorigin="anonymous" draggable="false">
         ${view.pins
           .map((pin) => {
             const c = index.get(pin.childId)?.e;
             if (!c) return '';
             const dim = locationMode && c.id !== e.id ? ' dim' : '';
-            return `<button class="tcv-pin${dim}" data-pin="${c.id}" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${iconOf(c.type)}</span><span class="lb">${esc(c.name)}</span></button>`;
+            return `<button class="tcv-pin${dim}" data-pin="${c.id}" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${iconOf(c.type)}</span><span class="lb">${plain(c.name)}</span></button>`;
           })
           .join('')}
         ${ownerViews.length > 1 ? `<div class="tcv-dots">${ownerViews.map((_, i) => `<i class="${i === viewIdx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-        <button class="tcv-zoom-btn" data-act="zoom" aria-label="Zoom">⤢</button>
+        <button class="tcv-zoom-btn" data-act="zoom" aria-label="${esc(t('Zoom'))}">⤢</button>
       </div></div>`;
       if (!locationMode && ownerViews.length > 1) {
         html += `<div class="tcv-views">${ownerViews
           .map(
             (v, i) =>
-              `<button data-view="${i}" class="${i === viewIdx ? 'on' : ''}"><img src="${esc(thumbUrl(v.image!))}" alt="" crossorigin="anonymous" loading="lazy"><span>${esc(v.label || `View ${i + 1}`)}</span></button>`,
+              `<button data-view="${i}" class="${i === viewIdx ? 'on' : ''}"><img src="${esc(thumbUrl(v.image!))}" alt="" crossorigin="anonymous" loading="lazy"><span>${v.label ? plain(v.label) : esc(t('View {n}', { n: i + 1 }))}</span></button>`,
           )
           .join('')}</div>`;
       }
@@ -227,38 +267,39 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
 
     html += `<section class="tcv-body">`;
     if (isRoot) {
-      html += `<h1>${esc(p.name)}</h1>`;
+      html += `<h1>${plain(p.name)}</h1>`;
       if (p.address) html += `<p class="tcv-muted">📍 ${esc(p.address)}</p>`;
-      if (p.welcome) html += `<p class="tcv-desc">${esc(p.welcome)}</p>`;
+      if (p.welcome) html += `<p class="tcv-desc">${rich(p.welcome, t)}</p>`;
+      if (opts.note) html += `<p class="tcv-note">🌐 ${esc(opts.note)}</p>`;
       if (p.wayInVideo?.url) {
         const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
-        html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span>▶ Way in${p.wayInVideo.caption ? ` — ${esc(p.wayInVideo.caption)}` : ''}</span></button>`;
+        html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span>▶ ${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
       }
-      html += `<button class="tcv-searchbar" data-act="search">🔍 Search: wifi, remote, trash…</button>`;
-      if (e.description) html += `<p class="tcv-desc">${esc(e.description)}</p>`;
+      html += `<button class="tcv-searchbar" data-act="search">🔍 ${esc(t('Search: wifi, remote, trash…'))}</button>`;
+      if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
     } else {
-      html += `<h1><span>${iconOf(e.type)}</span> ${esc(e.name)}</h1>`;
-      if (locationMode) html += `<p class="tcv-muted">📍 In ${esc(parent!.name)} — the flashing pin on the photo</p>`;
-      else if (parent && pinnedViewIndex(parent, e.id) >= 0) html += `<button class="tcv-link" data-act="where">📍 Show where it is in ${esc(parent.name)}</button>`;
-      if (e.description) html += `<p class="tcv-desc">${esc(e.description)}</p>`;
+      html += `<h1><span>${iconOf(e.type)}</span> ${plain(e.name)}</h1>`;
+      if (locationMode) html += `<p class="tcv-muted">📍 ${esc(t('In {place} — the flashing pin on the photo', { place: unkeep(parent!.name) }))}</p>`;
+      else if (parent && pinnedViewIndex(parent, e.id) >= 0) html += `<button class="tcv-link" data-act="where">📍 ${esc(t('Show where it is in {place}', { place: unkeep(parent.name) }))}</button>`;
+      if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
     }
 
     if (e.faqs.length) {
-      html += `<h2>Questions</h2>${e.faqs
-        .map((f) => `<details data-faq="${f.id}"${f.id === route.q ? ' open' : ''}><summary>${esc(f.question)}</summary><div>${esc(f.answer)}</div></details>`)
+      html += `<h2>${esc(t('Questions'))}</h2>${e.faqs
+        .map((f) => `<details data-faq="${f.id}"${f.id === route.q ? ' open' : ''}><summary>${plain(f.question)}</summary><div>${rich(f.answer, t)}</div></details>`)
         .join('')}`;
     }
     if (e.children.length) {
-      html += `<h2>${isRoot ? 'Places' : 'Inside'}</h2><div class="tcv-cards">${e.children
+      html += `<h2>${esc(t(isRoot ? 'Places' : 'Inside'))}</h2><div class="tcv-cards">${e.children
         .map((c) => {
           const v = c.views.find((x) => x.image);
           const pic = v ? `<img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="ic">${iconOf(c.type)}</span>`;
-          const meta = [c.children.length ? `${c.children.length} inside` : '', c.faqs.length ? `${c.faqs.length} Q&A` : ''].filter(Boolean).join(' · ');
-          return `<button class="tcv-card" data-go="${c.id}">${pic}<span class="nm">${esc(c.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}</button>`;
+          const meta = [c.children.length ? t('{n} inside', { n: c.children.length }) : '', c.faqs.length ? t('{n} Q&A', { n: c.faqs.length }) : ''].filter(Boolean).join(' · ');
+          return `<button class="tcv-card" data-go="${c.id}">${pic}<span class="nm">${plain(c.name)}</span>${meta ? `<span class="mt">${esc(meta)}</span>` : ''}</button>`;
         })
         .join('')}</div>`;
     }
-    if (!isRoot && !e.description && !e.faqs.length && !e.children.length) html += `<p class="tcv-muted">No details yet.</p>`;
+    if (!isRoot && !e.description && !e.faqs.length && !e.children.length) html += `<p class="tcv-muted">${esc(t('No details yet.'))}</p>`;
     html += `</section>`;
 
     page.innerHTML = html;
@@ -299,7 +340,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
         const next = viewIdx + dir;
         if (next >= 0 && next < ownerViews.length) go({ e: e.id, v: next }, true);
       });
-      photo.querySelector<HTMLElement>('[data-act="zoom"]')!.onclick = () => openZoom(view.image!, view.label || photoOwner.name);
+      photo.querySelector<HTMLElement>('[data-act="zoom"]')!.onclick = () => openZoom(view.image!, unkeep(view.label || photoOwner.name));
     }
     preload(e, ownerViews.map((v) => v.image!), viewIdx);
   }
@@ -389,27 +430,33 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       const id = youtubeId(v.url);
       box.innerHTML = id
         ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
-        : `<p>This video link is not valid.</p>`;
+        : `<p>${esc(t('This video link is not valid.'))}</p>`;
     } else {
       box.innerHTML = `<video controls playsinline autoplay preload="metadata" ${v.poster ? `poster="${esc(v.poster)}"` : ''} src="${esc(v.url)}"></video>`;
     }
-    if (v.caption) box.insertAdjacentHTML('beforeend', `<p>${esc(v.caption)}</p>`);
+    if (v.caption) box.insertAdjacentHTML('beforeend', `<p>${plain(v.caption)}</p>`);
   }
 
-  // search
+  // search: finds words in the guest's language and in the host's original
   type Hit = { e: Entity; q?: string; title: string; text: string };
   let hits: Hit[] = [];
   function buildSearch() {
     hits = [];
     index.forEach(({ e }) => {
-      if (e.id !== p.root.id) hits.push({ e, title: e.name, text: norm(`${e.name} ${e.description} ${e.type}`) });
-      for (const f of e.faqs) hits.push({ e, q: f.id, title: f.question, text: norm(`${f.question} ${f.answer} ${e.name}`) });
+      const o = origIndex.get(e.id)?.e;
+      const oText = o && o !== e ? ` ${o.name} ${o.description}` : '';
+      if (e.id !== p.root.id) hits.push({ e, title: unkeep(e.name), text: norm(`${e.name} ${e.description} ${e.type}${oText}`) });
+      for (const f of e.faqs) {
+        const of = o && o !== e ? o.faqs.find((x) => x.id === f.id) : undefined;
+        const ofText = of ? ` ${of.question} ${of.answer} ${o!.name}` : '';
+        hits.push({ e, q: f.id, title: unkeep(f.question), text: norm(`${f.question} ${f.answer} ${e.name}${ofText}`) });
+      }
     });
   }
   function where(e: Entity) {
     return pathTo(p.root, e.id)
       .slice(1)
-      .map((id) => index.get(id)!.e.name)
+      .map((id) => unkeep(index.get(id)!.e.name))
       .join(' › ');
   }
   function renderResults() {
@@ -430,7 +477,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           .slice(0, 50)
       : hits.filter((h) => h.q).slice(0, 50);
     if (!found.length) {
-      list.innerHTML = `<li class="none">Nothing found. Please message your host.</li>`;
+      list.innerHTML = `<li class="none">${esc(t('Nothing found. Please message your host.'))}</li>`;
       return;
     }
     list.innerHTML = found
@@ -450,25 +497,38 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
 
   function renderTree() {
     const walk = (e: Entity, depth: number): string =>
-      `<button data-go="${e.id}" style="padding-left:${12 + depth * 18}px" class="${e.id === route.e ? 'on' : ''}"><span>${depth ? iconOf(e.type) : '🏠'}</span> ${esc(depth ? e.name : p.name)}${e.faqs.length ? ` <small>${e.faqs.length} Q&A</small>` : ''}</button>` +
+      `<button data-go="${e.id}" style="padding-left:${12 + depth * 18}px" class="${e.id === route.e ? 'on' : ''}"><span>${depth ? iconOf(e.type) : '🏠'}</span> ${plain(depth ? e.name : p.name)}${e.faqs.length ? ` <small>${esc(t('{n} Q&A', { n: e.faqs.length }))}</small>` : ''}</button>` +
       e.children.map((c) => walk(c, depth + 1)).join('');
     $('.tcv-tree').innerHTML = walk(p.root, 0);
   }
 
   // ---------------- events (delegated) ----------------
   host.addEventListener('click', (ev) => {
-    const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-act], [data-go]');
-    if (!t || !host.contains(t)) return;
-    if (t.dataset.go) {
-      const id = t.dataset.go;
+    const copy = (ev.target as HTMLElement).closest<HTMLElement>('[data-copy]');
+    if (copy && host.contains(copy)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void copyText(copy.dataset.copy!).then(() => {
+        copy.textContent = t('Copied');
+        setTimeout(() => (copy.textContent = t('Copy')), 1500);
+      });
+      return;
+    }
+    const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act], [data-go]');
+    if (!el || !host.contains(el)) return;
+    if (el.dataset.go) {
+      const id = el.dataset.go;
       // cards on the page that open a child → zoom-in; breadcrumbs / tree → plain jump
-      const down = t.classList.contains('tcv-card') && isChildOfCurrent(id);
+      const down = el.classList.contains('tcv-card') && isChildOfCurrent(id);
       closeOverlays();
       if (down) void zoomInto(id);
       else go({ e: id });
       return;
     }
-    switch (t.dataset.act) {
+    switch (el.dataset.act) {
+      case 'lang':
+        opts.onLanguage?.();
+        break;
       case 'up':
         up();
         break;
@@ -505,9 +565,11 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
 
   return {
     /** New data (e.g. host saved): keep the guest where they are if possible. */
-    update(next: Property) {
+    update(next: Property, original?: Property) {
       p = next;
+      orig = original ?? next;
       index = indexTree(p.root);
+      origIndex = indexTree(orig.root);
       buildSearch();
       render();
     },

@@ -4,6 +4,7 @@ import './requests.css';
 import type { GuestRequest, RequestPreset, RequestStatus } from '../../../shared/requests';
 import { QUESTION_KIND, STATUS_STEPS, STATUS_TEXT, isOpen } from '../../../shared/requests';
 import type { Property } from '../../../shared/types';
+import { unkeep, type Lang, type T } from '../../../shared/i18n';
 
 export interface RequestsApi {
   /** All requests of this phone for this stay. readId: the thread being viewed (clears its unread badge). */
@@ -17,22 +18,14 @@ interface Options {
   api: RequestsApi | null; // null: preview (nothing is sent)
   notice?: string; // small note at the top (e.g. demo)
   onUnread?: (n: number) => void;
+  t?: T; // app text in the guest's language
+  lang?: Lang; // the guest's language (shows host replies translated into it)
+  /** title sent to the host for a request button: the label as the host wrote it */
+  sourceLabel?: (presetId: string) => string | undefined;
 }
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
-function ago(iso: string) {
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(iso).toLocaleDateString();
-}
-
-function time(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
 
 const CHIP: Record<RequestStatus, string> = {
   new: 'Sent',
@@ -44,6 +37,28 @@ const CHIP: Record<RequestStatus, string> = {
 
 export function mountRequests(host: HTMLElement, initial: Property, opts: Options) {
   let property = initial;
+  const t: T = opts.t ?? ((s, v) => (v ? Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(String(x)), s) : s));
+  const locale = opts.lang === 'zh' ? 'zh-CN' : opts.lang;
+  const ago = (iso: string) => {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return t('just now');
+    if (s < 3600) return t('{n} min ago', { n: Math.floor(s / 60) });
+    if (s < 86400) return t('{n} h ago', { n: Math.floor(s / 3600) });
+    return new Date(iso).toLocaleDateString(locale);
+  };
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  /** Request title in the guest's language: request buttons by their id, questions as "Question". */
+  const titleOf = (r: GuestRequest) => {
+    if (r.kind === QUESTION_KIND) return t('Question');
+    const p = property.requests.presets.find((x) => x.id === r.kind);
+    return unkeep(p?.label || r.title);
+  };
+  /** A message as the guest reads it: host replies translated, with the original below. */
+  const shown = (m: GuestRequest['messages'][number]) =>
+    m.sender === 'host' && m.translated && m.tr_lang === opts.lang && m.translated !== m.body
+      ? { text: m.translated, original: m.body }
+      : { text: m.body, original: '' };
+  const errText = (e: unknown) => t((e as Error).message);
   let items: GuestRequest[] = [];
   let loaded = false;
   let openId: string | null = null; // thread being viewed
@@ -66,7 +81,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       if (active && openId) items = items.map((r) => (r.id === openId ? { ...r, guest_unread: 0 } : r));
       error = '';
     } catch (e) {
-      error = 'Could not reach the server. Check your internet connection.';
+      error = t('Could not reach the server. Check your internet connection.');
     }
     loaded = true;
     opts.onUnread?.(items.reduce((n, r) => n + (r.guest_unread > 0 ? 1 : 0), 0));
@@ -106,30 +121,35 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     const card = (r: GuestRequest) => {
       const last = r.messages[r.messages.length - 1];
       const fromHost = [...r.messages].reverse().find((m) => m.sender === 'host');
+      const line = fromHost
+        ? `${t('Host')}: ${shown(fromHost).text}`
+        : last && last.body !== r.title
+          ? last.body
+          : t(STATUS_TEXT[r.status]);
       return `<button class="tcr-card ${r.guest_unread ? 'unread' : ''}" data-open="${r.id}">
         <span class="ic">${esc(r.icon || '💬')}</span>
         <span class="tx">
-          <b>${esc(r.title)}</b>
-          <small>${esc(fromHost ? 'Host: ' + fromHost.body : last && last.body !== r.title ? last.body : STATUS_TEXT[r.status])}</small>
+          <b>${esc(titleOf(r))}</b>
+          <small>${esc(line)}</small>
         </span>
-        <span class="side"><span class="chip s-${r.status}">${CHIP[r.status]}</span><em>${ago(r.updated_at)}</em></span>
+        <span class="side"><span class="chip s-${r.status}">${esc(t(CHIP[r.status]))}</span><em>${esc(ago(r.updated_at))}</em></span>
       </button>`;
     };
     page.innerHTML = `
       <div class="tcr-body">
         ${opts.notice ? `<p class="tcr-notice">${esc(opts.notice)}</p>` : ''}
-        <h1>Need something?</h1>
-        <p class="tcr-muted">Tap a request and your host will be notified right away.</p>
+        <h1>${esc(t('Need something?'))}</h1>
+        <p class="tcr-muted">${esc(t('Tap a request and your host will be notified right away.'))}</p>
         <div class="tcr-grid">
           ${presets()
-            .map((p) => `<button class="tcr-preset" data-preset="${esc(p.id)}"><span>${esc(p.icon)}</span>${esc(p.label)}</button>`)
+            .map((p) => `<button class="tcr-preset" data-preset="${esc(p.id)}"><span>${esc(p.icon)}</span>${esc(unkeep(p.label))}</button>`)
             .join('')}
         </div>
-        <button class="tcr-ask" data-ask>💬 Ask the host a question</button>
+        <button class="tcr-ask" data-ask>💬 ${esc(t('Ask the host a question'))}</button>
         ${error ? `<p class="tcr-error">${esc(error)}</p>` : ''}
-        ${open.length ? `<h2>Your requests</h2><div class="tcr-list">${open.map(card).join('')}</div>` : ''}
-        ${closed.length ? `<h2>Earlier</h2><div class="tcr-list">${closed.map(card).join('')}</div>` : ''}
-        ${!loaded && opts.api ? '<p class="tcr-muted">Loading…</p>' : ''}
+        ${open.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${open.map(card).join('')}</div>` : ''}
+        ${closed.length ? `<h2>${esc(t('Earlier'))}</h2><div class="tcr-list">${closed.map(card).join('')}</div>` : ''}
+        ${!loaded && opts.api ? `<p class="tcr-muted">${esc(t('Loading…'))}</p>` : ''}
       </div>`;
     page.querySelectorAll<HTMLElement>('[data-preset]').forEach((b) => {
       b.onclick = () => compose(presets().find((p) => p.id === b.dataset.preset) ?? null);
@@ -149,36 +169,37 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     const stepIdx = STATUS_STEPS.findIndex((s) => s.status === r.status);
     const steps =
       r.status === 'cancelled'
-        ? '<div class="tcr-cancelled">This request was cancelled.</div>'
+        ? `<div class="tcr-cancelled">${esc(t('This request was cancelled.'))}</div>`
         : `<ol class="tcr-steps">${STATUS_STEPS.map(
-            (s, i) => `<li class="${i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}"><i></i><span>${s.label}</span></li>`,
+            (s, i) => `<li class="${i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}"><i></i><span>${esc(t(s.label))}</span></li>`,
           ).join('')}</ol>`;
     page.innerHTML = `
       <div class="tcr-thread">
         <div class="tcr-thead">
           <button class="tcr-back" data-back aria-label="Back">‹</button>
           <span class="ic">${esc(r.icon || '💬')}</span>
-          <b>${esc(r.title)}</b>
+          <b>${esc(titleOf(r))}</b>
         </div>
         <div class="tcr-scroll">
-          ${justSent === r.id ? '<div class="tcr-banner">✅ Your request has been sent. The host is being notified.</div>' : ''}
+          ${justSent === r.id ? `<div class="tcr-banner">✅ ${esc(t('Your request has been sent. The host is being notified.'))}</div>` : ''}
           ${steps}
-          <p class="tcr-status s-${r.status}">${esc(STATUS_TEXT[r.status])}</p>
+          <p class="tcr-status s-${r.status}">${esc(t(STATUS_TEXT[r.status]))}</p>
           <div class="tcr-msgs">
             ${r.messages
-              .map(
-                (m) => `<div class="tcr-msg ${m.sender}">
-                  <div class="bubble">${esc(m.body)}</div>
-                  <small>${m.sender === 'host' ? 'Host · ' : ''}${time(m.created_at)}</small>
-                </div>`,
-              )
+              .map((m) => {
+                const x = shown(m);
+                return `<div class="tcr-msg ${m.sender}">
+                  <div class="bubble">${esc(x.text)}${x.original ? `<span class="orig">${esc(t('Original'))}: ${esc(x.original)}</span>` : ''}</div>
+                  <small>${m.sender === 'host' ? esc(t('Host')) + ' · ' : ''}${time(m.created_at)}</small>
+                </div>`;
+              })
               .join('')}
           </div>
-          ${isOpen(r.status) ? '<button class="tcr-cancel" data-cancel>Cancel this request</button>' : ''}
+          ${isOpen(r.status) ? `<button class="tcr-cancel" data-cancel>${esc(t('Cancel this request'))}</button>` : ''}
         </div>
         <form class="tcr-input">
-          <textarea rows="1" maxlength="1000" placeholder="Write to the host…"></textarea>
-          <button class="send" aria-label="Send">➤</button>
+          <textarea rows="1" maxlength="1000" placeholder="${esc(t('Write to the host…'))}"></textarea>
+          <button class="send" aria-label="${esc(t('Send'))}">➤</button>
         </form>
       </div>`;
     page.querySelector<HTMLElement>('[data-back]')!.onclick = () => {
@@ -198,7 +219,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       e.preventDefault();
       const body = ta.value.trim();
       if (!body) return;
-      if (!opts.api) return alert('This is a preview. Messages are not sent.');
+      if (!opts.api) return alert(t('This is a preview. Messages are not sent.'));
       const btn = form.querySelector<HTMLButtonElement>('.send')!;
       btn.disabled = true;
       try {
@@ -206,7 +227,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         ta.value = '';
         await refresh();
       } catch (err) {
-        alert((err as Error).message);
+        alert(errText(err));
       } finally {
         btn.disabled = false;
       }
@@ -214,12 +235,12 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     const cancel = page.querySelector<HTMLElement>('[data-cancel]');
     if (cancel)
       cancel.onclick = async () => {
-        if (!opts.api || !confirm('Cancel this request?')) return;
+        if (!opts.api || !confirm(t('Cancel this request?'))) return;
         try {
           await opts.api.cancel(r.id);
           await refresh();
         } catch (err) {
-          alert((err as Error).message);
+          alert(errText(err));
         }
       };
   }
@@ -241,12 +262,12 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     sheet.innerHTML = `
       <div class="tcr-sheet-bg" data-x></div>
       <form class="tcr-sheet-card">
-        <div class="tcr-sheet-title"><span>${esc(preset?.icon ?? '💬')}</span>${esc(preset?.label ?? 'Ask the host')}</div>
-        <textarea maxlength="1000" rows="3" placeholder="${isQuestion ? 'Your question…' : 'Add a note (optional), e.g. how many, when…'}" ${isQuestion ? 'required' : ''}></textarea>
+        <div class="tcr-sheet-title"><span>${esc(preset?.icon ?? '💬')}</span>${esc(preset ? unkeep(preset.label) : t('Ask the host'))}</div>
+        <textarea maxlength="1000" rows="3" placeholder="${esc(t(isQuestion ? 'Your question…' : 'Add a note (optional), e.g. how many, when…'))}" ${isQuestion ? 'required' : ''}></textarea>
         <p class="tcr-error" hidden></p>
         <div class="tcr-row">
-          <button type="button" class="tcr-btn" data-x>Cancel</button>
-          <button class="tcr-btn primary">Send</button>
+          <button type="button" class="tcr-btn" data-x>${esc(t('Cancel'))}</button>
+          <button class="tcr-btn primary">${esc(t('Send'))}</button>
         </div>
       </form>`;
     const form = sheet.querySelector<HTMLFormElement>('form')!;
@@ -260,16 +281,16 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       if (isQuestion && !note) return;
       if (!opts.api) {
         err.hidden = false;
-        err.textContent = 'This is a preview. Requests are not sent.';
+        err.textContent = t('This is a preview. Requests are not sent.');
         return;
       }
       const btn = form.querySelector<HTMLButtonElement>('.primary')!;
       btn.disabled = true;
-      btn.textContent = 'Sending…';
+      btn.textContent = t('Sending…');
       try {
         const id = await opts.api.create(
           preset?.id ?? QUESTION_KIND,
-          preset?.label ?? 'Question',
+          preset ? (opts.sourceLabel?.(preset.id) ?? preset.label) : 'Question',
           preset?.icon ?? '💬',
           note,
         );
@@ -279,9 +300,9 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         await refresh();
       } catch (ex) {
         err.hidden = false;
-        err.textContent = (ex as Error).message;
+        err.textContent = errText(ex);
         btn.disabled = false;
-        btn.textContent = 'Send';
+        btn.textContent = t('Send');
       }
     };
   }
@@ -315,7 +336,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
 }
 
 /** Demo stay: requests stay on this phone, and a pretend host answers. */
-export function demoRequestsApi(): RequestsApi {
+export function demoRequestsApi(t: T = (s) => s): RequestsApi {
   const KEY = 'take-care-demo-requests';
   const load = (): GuestRequest[] => {
     try {
@@ -361,7 +382,7 @@ export function demoRequestsApi(): RequestsApi {
       });
       save(l);
       host(id, 'seen', null, 4000);
-      host(id, 'in_progress', 'Got it! I will bring it in about 15 minutes.', 9000);
+      host(id, 'in_progress', t('Got it! I will bring it in about 15 minutes.'), 9000);
       return id;
     },
     async send(requestId, body) {

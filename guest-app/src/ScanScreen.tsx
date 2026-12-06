@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { t } from './appText';
 
 interface Props {
   onScanned: (data: string) => void;
@@ -17,12 +18,12 @@ export function ScanScreen({ onScanned, onCancel }: Props) {
   if (!permission.granted) {
     return (
       <SafeAreaView style={[styles.dark, styles.center]}>
-        <Text style={styles.text}>Camera access is needed to scan the QR code of your stay.</Text>
+        <Text style={styles.text}>{t('Camera access is needed to scan the QR code of your stay.')}</Text>
         <Pressable style={styles.button} onPress={requestPermission}>
-          <Text style={styles.buttonText}>Allow camera</Text>
+          <Text style={styles.buttonText}>{t('Allow camera')}</Text>
         </Pressable>
         <Pressable onPress={onCancel}>
-          <Text style={styles.link}>Cancel</Text>
+          <Text style={styles.link}>{t('Cancel')}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -41,10 +42,10 @@ export function ScanScreen({ onScanned, onCancel }: Props) {
         }}
       />
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
-        <Text style={styles.hint}>Point the camera at the QR code from your host</Text>
+        <Text style={styles.hint}>{t('Point the camera at the QR code from your host')}</Text>
         <View style={styles.frame} />
         <Pressable style={styles.button} onPress={onCancel}>
-          <Text style={styles.buttonText}>Cancel</Text>
+          <Text style={styles.buttonText}>{t('Cancel')}</Text>
         </Pressable>
       </SafeAreaView>
     </View>

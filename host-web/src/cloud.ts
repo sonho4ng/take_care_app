@@ -116,6 +116,20 @@ export async function fetchStay(code: string): Promise<unknown> {
   return data ?? null;
 }
 
+/** The stay plus its translations into `lang` ({ data, tr }), or null if the code does not exist. */
+export async function fetchStayLang(code: string, lang: string): Promise<{ data: unknown; tr: Record<string, string> } | null> {
+  const { data, error } = await sb().rpc('get_stay_lang', { p_code: code, p_lang: lang });
+  if (error) {
+    // database not updated yet (20261209000000_i18n.sql): the stay without translations
+    if (error.code === 'PGRST202' || /get_stay_lang/.test(error.message)) {
+      const raw = await fetchStay(code);
+      return raw ? { data: raw, tr: {} } : null;
+    }
+    throw error;
+  }
+  return (data as { data: unknown; tr: Record<string, string> } | null) ?? null;
+}
+
 function friendly(error: { code?: string; message: string }): Error {
   if (error.code === '23505') return new Error('This guest code is already used. Choose another one.');
   if (error.code === '23514') return new Error('Guest code: 3–20 letters or digits.');
@@ -239,7 +253,7 @@ export function guestToken(): string {
   return t;
 }
 
-export function cloudRequestsApi(code: string): RequestsApi {
+export function cloudRequestsApi(code: string, lang?: string): RequestsApi {
   const base = () => ({ p_code: code, p_token: guestToken() });
   const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
     const { data, error } = await sb().rpc(fn, { ...base(), ...args });
@@ -249,7 +263,13 @@ export function cloudRequestsApi(code: string): RequestsApi {
   return {
     list: async (readId) => (await call<GuestRequest[]>('guest_requests', readId ? { p_read: readId } : {})) ?? [],
     create: (kind, title, icon, note) =>
-      call<string>('guest_create_request', { p_kind: kind, p_title: title, p_icon: icon, p_note: note }),
+      call<string>('guest_create_request', { p_kind: kind, p_title: title, p_icon: icon, p_note: note, ...(lang ? { p_lang: lang } : {}) }).catch(
+        (e: Error) => {
+          // database not updated yet: send without the language
+          if (lang && /guest_create_request|p_lang/.test(e.message)) return call<string>('guest_create_request', { p_kind: kind, p_title: title, p_icon: icon, p_note: note });
+          throw e;
+        },
+      ),
     send: (requestId, body) => call<void>('guest_send_message', { p_request: requestId, p_body: body }),
     cancel: (requestId) => call<void>('guest_cancel_request', { p_request: requestId }),
   };
@@ -266,19 +286,30 @@ export interface HostRequest {
   host_unread: number;
   created_at: string;
   updated_at: string;
-  properties: { code: string; name: string | null } | null;
+  guest_lang?: string;
+  properties: { code: string; name: string | null; lang?: string | null } | null;
   request_messages: (RequestMessage & { via: string })[];
 }
 
 export async function listRequests(): Promise<HostRequest[]> {
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const { data, error } = await sb()
-    .from('requests')
-    .select('id, property_id, kind, title, icon, status, host_unread, created_at, updated_at, properties(code, name:data->>name), request_messages(id, sender, body, via, created_at)')
-    .or(`status.in.(new,seen,in_progress),updated_at.gt.${since}`)
-    .order('updated_at', { ascending: false })
-    .order('id', { referencedTable: 'request_messages', ascending: true })
-    .limit(200);
+  const query = (cols: string) =>
+    sb()
+      .from('requests')
+      .select(cols)
+      .or(`status.in.(new,seen,in_progress),updated_at.gt.${since}`)
+      .order('updated_at', { ascending: false })
+      .order('id', { referencedTable: 'request_messages', ascending: true })
+      .limit(200);
+  let { data, error } = await query(
+    'id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, properties(code, name:data->>name, lang:data->>lang), request_messages(id, sender, body, via, created_at, lang, translated, tr_lang)',
+  );
+  if (error && /does not exist/.test(error.message)) {
+    // database not updated yet (20261209000000_i18n.sql): without translations
+    ({ data, error } = await query(
+      'id, property_id, kind, title, icon, status, host_unread, created_at, updated_at, properties(code, name:data->>name), request_messages(id, sender, body, via, created_at)',
+    ));
+  }
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as HostRequest[];
 }
@@ -308,13 +339,67 @@ export function subscribeRequests(onChange: () => void, onGuestMessage: (m: { re
   const ch = sb()
     .channel('host-requests')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, () => onChange())
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'request_messages' }, (p) => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'request_messages' }, (p) => {
       const m = p.new as { request_id: string; body: string; sender: string };
-      if (m.sender === 'guest') onGuestMessage(m);
-      onChange();
+      if (p.eventType === 'INSERT' && m.sender === 'guest') onGuestMessage(m);
+      onChange(); // UPDATE: a translation arrived
     })
     .subscribe();
   return () => void sb().removeChannel(ch);
+}
+
+// ---------------- translations (host) ----------------
+export interface TranslationRow {
+  lang: string;
+  strings: Record<string, string>;
+  overrides: Record<string, string>;
+  missing: number;
+  updated_at: string;
+}
+export interface TranslateResult {
+  ok?: boolean;
+  limited?: boolean;
+  placeholder?: boolean;
+  error?: string;
+}
+
+/** Translates the stay's new or changed texts (the server skips everything translated before). */
+export async function translateStay(propertyId: string): Promise<TranslateResult> {
+  const { data, error } = await sb().functions.invoke('translate', { body: { type: 'property', property_id: propertyId } });
+  if (error) {
+    let msg = error.message;
+    try {
+      msg = (await (error as any).context?.json())?.error ?? msg;
+    } catch {
+      // keep the first message
+    }
+    throw new Error(msg);
+  }
+  return data as TranslateResult;
+}
+
+export async function listTranslations(propertyId: string): Promise<TranslationRow[]> {
+  const { data, error } = await sb()
+    .from('property_translations')
+    .select('lang, strings, overrides, missing, updated_at')
+    .eq('property_id', propertyId);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TranslationRow[];
+}
+
+/** The host's own translations for one language. */
+export async function saveOverrides(propertyId: string, lang: string, overrides: Record<string, string>, exists: boolean) {
+  const q = exists
+    ? sb().from('property_translations').update({ overrides }).eq('property_id', propertyId).eq('lang', lang)
+    : sb().from('property_translations').insert({ property_id: propertyId, lang, overrides });
+  const { error } = await q;
+  if (error) throw new Error(error.message);
+}
+
+/** The host's language, kept in the account (so every device uses it). */
+export async function saveAccountLang(lang: string) {
+  const { error } = await sb().auth.updateUser({ data: { lang } });
+  if (error) throw new Error(error.message);
 }
 
 // ---------------- Telegram ----------------

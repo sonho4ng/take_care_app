@@ -20,6 +20,11 @@ export interface RequestMessage {
   sender: 'guest' | 'host';
   body: string;
   created_at: string;
+  /** language it was written in */
+  lang?: string | null;
+  /** machine translation for the reader, and its language */
+  translated?: string | null;
+  tr_lang?: string | null;
 }
 
 export interface GuestRequest {
