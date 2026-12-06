@@ -71,10 +71,6 @@
 .tcv-results .ic { font-size: 20px; }
 .tcv-results small { display: block; color: #7a8397; margin-top: 2px; }
 .tcv-results .none { padding: 18px; color: #7a8397; }
-.tcv-tree { overflow-y: auto; flex: 1; padding: 6px 0; }
-.tcv-tree button { display: block; width: 100%; text-align: left; padding-top: 10px !important; padding-bottom: 10px !important; padding-right: 12px !important; border-bottom: 1px solid #f0f2f7 !important; }
-.tcv-tree button.on { background: #eef3ff; font-weight: 600; }
-.tcv-tree small { color: #7a8397; }
 .tcv-zoom { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; }
 .tcv-zoom img { max-width: 100%; max-height: 100%; cursor: zoom-in; }
 .tcv-zoom.big { display: block; }
@@ -109,3 +105,26 @@
 .tcl-card .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tcl-card .grid button { padding: 14px 8px; border-radius: 12px; border: 1px solid #dfe3ec; background: #fff; font: inherit; font-size: 16px; font-weight: 600; color: #1d2433; cursor: pointer; }
 .tcl-card .grid button.on { border-color: #2f5bff; background: #eef3ff; color: #2f5bff; }
+
+/* side tree: a drawer on phones, always shown on wide screens */
+.tcv-main { flex: 1; min-height: 0; display: flex; position: relative; }
+.tcv-main > .tcv-page { flex: 1; min-width: 0; }
+.tcv-side { position: absolute; top: 0; bottom: 0; left: 0; z-index: 40; width: min(84vw, 320px); background: #fff; border-right: 1px solid #e6e9f0; display: flex; flex-direction: column; transform: translateX(-102%); transition: transform .22s ease-out; box-shadow: 4px 0 24px rgba(0,0,0,.12); }
+.tcv.side-open .tcv-side { transform: none; }
+.tcv-backdrop { position: absolute; inset: 0; z-index: 39; background: rgba(15,20,30,.4); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.tcv.side-open .tcv-backdrop { opacity: 1; pointer-events: auto; }
+.tcv-side-head { padding: 12px 14px 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #7a8397; }
+.tcv-tree { overflow-y: auto; flex: 1; padding: 0 0 16px; }
+.tcv-tree-row { display: flex; align-items: center; gap: 2px; padding-right: 8px; border-radius: 0 10px 10px 0; margin-right: 8px; }
+.tcv-tree-row.on { background: #eef3ff; }
+.tcv-tree-row.on .nm { font-weight: 700; color: #2f5bff; }
+.tcv-tree-row .tw { width: 26px; height: 32px; flex: 0 0 26px; color: #7a8397; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.tcv-tree-row [data-go] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 4px !important; text-align: left; }
+.tcv-tree-row .ic { flex: 0 0 auto; }
+.tcv-tree-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.tcv-tree-row small { color: #a0a7b8; font-size: 11px; flex: 0 0 auto; }
+@media (min-width: 900px) {
+  .tcv-side { position: relative; transform: none; box-shadow: none; transition: none; width: 280px; flex: 0 0 280px; z-index: 1; }
+  .tcv-backdrop { display: none; }
+  .tcv.side-hidden .tcv-side { display: none; }
+}

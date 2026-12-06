@@ -128,6 +128,7 @@ export const HOST_VI: Record<string, string> = {
   'What guests should know': 'Những điều khách cần biết',
   'Put text that must not be translated in `backticks`, e.g. `sunshine2026`.': 'Chữ không được dịch (mật khẩu, mã khóa) đặt trong dấu `, ví dụ `sunshine2026`.',
   'Keep as is': 'Giữ nguyên',
+  'Show at the top of the guest FAQ': 'Hiện ở đầu tab Hỏi đáp của khách',
   'Questions & answers': 'Hỏi & đáp',
   Answer: 'Câu trả lời',
   '+ Question': '+ Câu hỏi',
@@ -151,6 +152,23 @@ export const HOST_VI: Record<string, string> = {
   'Save your changes first (check the guest code).': 'Hãy lưu thay đổi trước (kiểm tra mã cho khách).',
   'QR code': 'Mã QR',
   'Copied ✓': 'Đã sao chép ✓',
+
+  // ---------- photo filters ----------
+  'Hold to see the original': 'Giữ để xem ảnh gốc',
+  'Edit photo': 'Chỉnh ảnh',
+  'Look more spacious': 'Trông rộng hơn',
+  'Straight lines (lens fix)': 'Đường thẳng (sửa méo ống kính)',
+  'Straighten walls': 'Nắn thẳng tường',
+  'Open up dark corners': 'Làm sáng góc tối',
+  'Nothing is added to the photo: guests see the real place.': 'Không thêm gì vào ảnh: khách thấy đúng chỗ ở thật.',
+  Light: 'Ánh sáng',
+  Brightness: 'Độ sáng',
+  Contrast: 'Độ tương phản',
+  Warmth: 'Độ ấm',
+  Auto: 'Tự động',
+  'Use the original': 'Dùng ảnh gốc',
+  'Use this photo': 'Dùng ảnh này',
+  'Processing…': 'Đang xử lý…',
 
   // ---------- translations panel ----------
   Translations: 'Bản dịch',

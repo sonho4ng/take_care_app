@@ -320,6 +320,12 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       property = p;
       render();
     },
+    /** Open "Ask the host" (from the FAQ tab). */
+    ask() {
+      openId = null;
+      render();
+      compose(null);
+    },
     /** Tab shown / hidden: poll faster while it is shown. */
     setActive(on: boolean) {
       active = on;

@@ -281,7 +281,7 @@ Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lư�
 - **B. Tự dịch nội dung:** function `translate`, bộ nhớ dịch, tự dịch sau khi sửa, bảng Translations, sửa tay, dấu `` ` `` giữ nguyên.
 - **C. Dịch chat hai chiều:** hiện bản dịch và bản gốc, Telegram có cả hai.
 
-## 13. Bộ lọc ảnh cho host + Cây mục lục và tab FAQ cho khách (chờ duyệt)
+## 13. Bộ lọc ảnh cho host + Cây mục lục và tab FAQ cho khách (đã làm)
 
 ### Bộ lọc ảnh (host, lúc tải ảnh lên)
 - Sau khi chọn ảnh, host thấy màn hình **Chỉnh ảnh** với ảnh xem trước, trước khi tải lên. Có 2 tầng, bật/tắt và kéo mức độ:

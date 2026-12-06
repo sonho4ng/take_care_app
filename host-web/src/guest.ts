@@ -14,6 +14,7 @@ import { applyTranslations } from '../../supabase/functions/_shared/stayText';
 import { cloudConfigured, cloudRequestsApi, fetchStayLang } from './cloud';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
+import { mountFaq } from './viewer/faq';
 import { pickLanguage } from './viewer/langPicker';
 
 const LAST_KEY = 'take-care-last-code';
@@ -35,6 +36,7 @@ function setLang(l: Lang) {
 
 let viewer: ReturnType<typeof mountViewer> | null = null;
 let requests: ReturnType<typeof mountRequests> | null = null;
+let faq: ReturnType<typeof mountFaq> | null = null;
 let shellFor = ''; // code the shell was built for
 
 type Mode = 'cloud' | 'demo' | 'preview';
@@ -73,23 +75,46 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
   if (viewer && shellFor === key) {
     viewer.update(p, orig);
     requests?.update(p);
+    faq?.update(p, orig);
     return;
   }
   destroyAll();
   shellFor = key;
-  app.replaceChildren();
-  let home: HTMLElement = app;
+  // tabs: FAQ · Home · Requests (Requests only when the host turned it on)
+  app.innerHTML = `
+    <div class="tcg">
+      <div class="tcg-pane" data-pane="faq" hidden></div>
+      <div class="tcg-pane" data-pane="home"></div>
+      ${wantTabs ? '<div class="tcg-pane" data-pane="requests" hidden></div>' : ''}
+      <nav class="tcg-tabs">
+        <button data-tab="faq"><span class="i">❓</span>${t('FAQ')}</button>
+        <button data-tab="home" class="on"><span class="i">🏠</span>${t('Home')}</button>
+        ${wantTabs ? `<button data-tab="requests"><span class="i">🛎️</span>${t('Requests')}<b class="badge" hidden></b></button>` : ''}
+      </nav>
+    </div>`;
+  const home = app.querySelector<HTMLElement>('[data-pane="home"]')!;
+  const panes = [...app.querySelectorAll<HTMLElement>('[data-pane]')];
+  const selectTab = (tab: string) => {
+    app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
+    for (const pane of panes) pane.hidden = pane.dataset.pane !== tab;
+    requests?.setActive(tab === 'requests');
+  };
+  app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => selectTab(b.dataset.tab!)));
+  faq = mountFaq(app.querySelector<HTMLElement>('[data-pane="faq"]')!, p, {
+    t,
+    original: orig,
+    onShow: (entityId, faqId) => {
+      selectTab('home');
+      viewer?.goTo(entityId, faqId);
+    },
+    onAsk: wantTabs
+      ? () => {
+          selectTab('requests');
+          requests?.ask();
+        }
+      : null,
+  });
   if (wantTabs) {
-    app.innerHTML = `
-      <div class="tcg">
-        <div class="tcg-pane" data-pane="home"></div>
-        <div class="tcg-pane" data-pane="requests" hidden></div>
-        <nav class="tcg-tabs">
-          <button data-tab="home" class="on"><span class="i">🏠</span>${t('Home')}</button>
-          <button data-tab="requests"><span class="i">🛎️</span>${t('Requests')}<b class="badge" hidden></b></button>
-        </nav>
-      </div>`;
-    home = app.querySelector<HTMLElement>('[data-pane="home"]')!;
     const reqPane = app.querySelector<HTMLElement>('[data-pane="requests"]')!;
     const badge = app.querySelector<HTMLElement>('.badge')!;
     requests = mountRequests(reqPane, p, {
@@ -107,15 +132,6 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
         badge.hidden = n === 0;
         badge.textContent = String(n);
       },
-    });
-    app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
-      b.onclick = () => {
-        const tab = b.dataset.tab!;
-        app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
-        home.hidden = tab !== 'home';
-        reqPane.hidden = tab !== 'requests';
-        requests?.setActive(tab === 'requests');
-      };
     });
   }
   viewer = mountViewer(home, p, {
@@ -139,8 +155,10 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
 function destroyAll() {
   viewer?.destroy();
   requests?.destroy();
+  faq?.destroy();
   viewer = null;
   requests = null;
+  faq = null;
   shellFor = '';
 }
 

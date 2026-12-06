@@ -11,6 +11,7 @@ import { ConflictError, MAX_VIDEO_MB, getProperty, saveProperty, uploadPhoto, up
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc, setTab } from './ui';
 import { t, tIn } from './i18n';
+import { editPhoto } from './photoEdit';
 import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
 
 export { emptyProperty };
@@ -442,11 +443,16 @@ function renderCenter() {
   };
   $<HTMLInputElement>('view-label').onchange = () => renderCenter();
   const onFile = async (ev: Event) => {
-    const file = (ev.target as HTMLInputElement).files?.[0];
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file || !row) return;
+    // the host's filters first (or the original, or cancel)
+    const photo = await editPhoto(file);
+    if (!photo || !row) return;
     try {
       busy(t('Uploading photo…'));
-      view.image = await uploadPhoto(file, row.id);
+      view.image = await uploadPhoto(photo, row.id);
       changed();
     } catch (err) {
       alert(t('Upload failed: {error}', { error: (err as Error).message }));
@@ -623,7 +629,7 @@ function renderRight() {
     ${e.faqs
       .map(
         (f) => `<div class="faq" data-faq="${f.id}">
-          <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small danger" data-del title="${esc(t('Delete'))}">✕</button></div>
+          <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small star ${f.pinned ? 'on' : ''}" data-star title="${esc(t('Show at the top of the guest FAQ'))}">${f.pinned ? '⭐' : '☆'}</button><button class="small danger" data-del title="${esc(t('Delete'))}">✕</button></div>
           <textarea data-a placeholder="${esc(t('Answer'))}">${esc(f.answer)}</textarea></div>`,
       )
       .join('')}
@@ -710,6 +716,10 @@ function renderRight() {
     box.querySelector<HTMLTextAreaElement>('[data-a]')!.oninput = (ev) => {
       f.answer = (ev.target as HTMLTextAreaElement).value;
       save();
+    };
+    box.querySelector<HTMLElement>('[data-star]')!.onclick = () => {
+      f.pinned = !f.pinned;
+      changed();
     };
     box.querySelector<HTMLElement>('[data-del]')!.onclick = () => {
       e.faqs = e.faqs.filter((x) => x !== f);

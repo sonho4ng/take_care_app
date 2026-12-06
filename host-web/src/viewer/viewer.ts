@@ -4,7 +4,7 @@ import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { iconOf } from '../../../shared/templates';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
-import { KEEP_RE, unkeep, type T } from '../../../shared/i18n';
+import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
 export interface ViewerOptions {
   /** show ✕ (leave this stay) */
@@ -31,13 +31,7 @@ interface Route {
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\u0111/g, 'd')
-    .replace(/[^a-z0-9\s]/g, '');
+const norm = searchNorm;
 
 function youtubeId(url: string): string | null {
   const m = url.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{6,})/);
@@ -97,14 +91,17 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything'))}">☰</button>
       ${opts.closeButton ? `<button class="tcv-icon" data-act="close" aria-label="${esc(t('Close'))}">✕</button>` : ''}
     </header>
-    <main class="tcv-page"></main>
+    <div class="tcv-main">
+      <aside class="tcv-side" aria-label="${esc(t('Everything in this stay'))}">
+        <div class="tcv-side-head">${esc(t('Everything in this stay'))}</div>
+        <nav class="tcv-tree"></nav>
+      </aside>
+      <div class="tcv-backdrop" data-act="side-close"></div>
+      <main class="tcv-page"></main>
+    </div>
     <div class="tcv-overlay" data-ov="search" hidden>
       <div class="tcv-ov-head"><input type="search" placeholder="${esc(t('Search anything… wifi, remote, trash'))}" autocomplete="off"><button class="tcv-icon" data-act="ov-close">✕</button></div>
       <ul class="tcv-results"></ul>
-    </div>
-    <div class="tcv-overlay" data-ov="tree" hidden>
-      <div class="tcv-ov-head"><b>${esc(t('Everything in this stay'))}</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
-      <div class="tcv-tree"></div>
     </div>
     <div class="tcv-overlay tcv-dark" data-ov="zoom" hidden>
       <div class="tcv-ov-head"><span></span><button class="tcv-icon" data-act="ov-close">✕</button></div>
@@ -343,6 +340,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       photo.querySelector<HTMLElement>('[data-act="zoom"]')!.onclick = () => openZoom(view.image!, unkeep(view.label || photoOwner.name));
     }
     preload(e, ownerViews.map((v) => v.image!), viewIdx);
+    if (wide() || host.classList.contains('side-open')) renderTree();
   }
 
   function pulse(id: string) {
@@ -495,11 +493,28 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     });
   }
 
+  // ---------------- side tree (always shown on wide screens, a drawer on phones) ----------------
+  const expanded = new Set<string>();
+  const wide = () => window.matchMedia('(min-width: 900px)').matches;
   function renderTree() {
-    const walk = (e: Entity, depth: number): string =>
-      `<button data-go="${e.id}" style="padding-left:${12 + depth * 18}px" class="${e.id === route.e ? 'on' : ''}"><span>${depth ? iconOf(e.type) : '🏠'}</span> ${plain(depth ? e.name : p.name)}${e.faqs.length ? ` <small>${esc(t('{n} Q&A', { n: e.faqs.length }))}</small>` : ''}</button>` +
-      e.children.map((c) => walk(c, depth + 1)).join('');
-    $('.tcv-tree').innerHTML = walk(p.root, 0);
+    // the way to the current place is always open
+    for (const id of pathTo(p.root, route.e)) expanded.add(id);
+    const walk = (e: Entity, depth: number): string => {
+      const open = depth === 0 || expanded.has(e.id);
+      const toggle = e.children.length && depth
+        ? `<button class="tw" data-tw="${e.id}" aria-label="${open ? '−' : '+'}">${open ? '▾' : '▸'}</button>`
+        : '<span class="tw"></span>';
+      const row = `<div class="tcv-tree-row ${e.id === route.e ? 'on' : ''}" style="padding-left:${6 + depth * 16}px">${toggle}<button data-go="${e.id}"><span class="ic">${depth ? iconOf(e.type) : '🏠'}</span><span class="nm">${plain(depth ? e.name : p.name)}</span>${e.faqs.length ? `<small>${e.faqs.length}❓</small>` : ''}</button></div>`;
+      return row + (open ? e.children.map((c) => walk(c, depth + 1)).join('') : '');
+    };
+    const tree = $('.tcv-tree');
+    const top = tree.scrollTop;
+    tree.innerHTML = walk(p.root, 0);
+    tree.scrollTop = top;
+  }
+  function setSide(open: boolean) {
+    host.classList.toggle('side-open', open);
+    if (open) renderTree();
   }
 
   // ---------------- events (delegated) ----------------
@@ -514,6 +529,14 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       });
       return;
     }
+    const tw = (ev.target as HTMLElement).closest<HTMLElement>('[data-tw]');
+    if (tw && host.contains(tw)) {
+      const id = tw.dataset.tw!;
+      if (expanded.has(id)) expanded.delete(id);
+      else expanded.add(id);
+      renderTree();
+      return;
+    }
     const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act], [data-go]');
     if (!el || !host.contains(el)) return;
     if (el.dataset.go) {
@@ -521,6 +544,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       // cards on the page that open a child → zoom-in; breadcrumbs / tree → plain jump
       const down = el.classList.contains('tcv-card') && isChildOfCurrent(id);
       closeOverlays();
+      if (el.closest('.tcv-side') && !wide()) setSide(false);
       if (down) void zoomInto(id);
       else go({ e: id });
       return;
@@ -538,8 +562,12 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
         $<HTMLInputElement>('[data-ov="search"] input').focus();
         break;
       case 'tree':
-        openOverlay('tree');
-        renderTree();
+        // phones: open the drawer; wide screens: show / hide the side tree
+        if (wide()) host.classList.toggle('side-hidden');
+        else setSide(!host.classList.contains('side-open'));
+        break;
+      case 'side-close':
+        setSide(false);
         break;
       case 'video':
         openVideo();
@@ -564,6 +592,12 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   render();
 
   return {
+    /** Open a place (and one of its questions), e.g. from the FAQ tab. */
+    goTo(entityId: string, faqId?: string) {
+      closeOverlays();
+      setSide(false);
+      if (index.has(entityId)) go({ e: entityId, q: faqId });
+    },
     /** New data (e.g. host saved): keep the guest where they are if possible. */
     update(next: Property, original?: Property) {
       p = next;

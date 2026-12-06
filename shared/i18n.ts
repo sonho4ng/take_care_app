@@ -43,3 +43,13 @@ export function makeT(dict: Dict | undefined): T {
 export const KEEP_RE = /`([^`\n]+)`/g;
 /** Plain text without the backticks (names, titles). */
 export const unkeep = (s: string) => s.replace(KEEP_RE, '$1');
+
+/** Text for search: lower case, no accents or punctuation ("Wi-Fi" = "wifi", "Phòng" = "phong"). Keeps every script (한국어, 中文…). */
+export function searchNorm(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/\u0111/g, 'd')
+    .replace(/[^\p{L}\p{N}\s]/gu, '');
+}

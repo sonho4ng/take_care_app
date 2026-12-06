@@ -94,6 +94,14 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
   ```
   Giới hạn mặc định 450.000 ký tự/tháng (dưới mức miễn phí 500.000). Đổi bằng secret `TRANSLATE_MONTHLY_LIMIT`.
 
+## Chỉnh ảnh, cây mục lục, tab Hỏi đáp
+- Chọn ảnh xong, host thấy màn hình **Chỉnh ảnh** (chạy ngay trên máy, không AI, không thêm gì vào ảnh):
+  - Tầng 1 *Trông rộng hơn*: sửa méo ống kính, nắn thẳng tường, làm sáng góc tối.
+  - Tầng 2 *Ánh sáng*: độ sáng, tương phản, độ ấm, nút Tự động.
+  - Giữ nút 👁 để so với ảnh gốc; **Dùng ảnh gốc** để bỏ qua.
+- Khách: cây mục lục luôn hiện bên trái trên màn hình rộng; trên điện thoại bấm ☰ để mở.
+- Thanh dưới: **Hỏi đáp · Trang chủ · Yêu cầu**. Tab Hỏi đáp gom mọi câu hỏi theo khu vực, có ô tìm, nút *Xem trên ảnh* và *Hỏi chủ nhà*. Host bấm ☆ cạnh câu hỏi để đưa nó lên đầu tab.
+
 ## Đồng bộ web ↔ app
 - Tự lưu sau mỗi lần sửa (khoảng 1 giây).
 - Nếu cùng một căn nhà đang được sửa ở hai nơi, nơi lưu sau sẽ được báo "changed on another device" và tải lại bản mới nhất, không ghi đè mất dữ liệu.

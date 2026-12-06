@@ -94,3 +94,29 @@
 @media (min-width: 700px) { .tcr-sheet { align-items: center; } .tcr-sheet-card { border-radius: 20px; } }
 .tcr-msg .bubble .orig { display: block; margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(0,0,0,.08); font-size: 12px; color: #7a8397; }
 .tcr-msg.guest .bubble .orig { color: rgba(255,255,255,.75); border-top-color: rgba(255,255,255,.25); }
+
+/* FAQ tab */
+.tcf { position: absolute; inset: 0; display: flex; flex-direction: column; background: #f6f7fb; color: #1d2433; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+.tcf * { box-sizing: border-box; }
+.tcf button { font: inherit; cursor: pointer; }
+.tcf-search { padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; background: #fff; border-bottom: 1px solid #e6e9f0; }
+.tcf-search input { width: 100%; font-size: 16px; padding: 11px 12px; border: 1px solid #d5dae6; border-radius: 12px; outline: none; }
+.tcf-search input:focus { border-color: #2f5bff; }
+.tcf-body { flex: 1; overflow-y: auto; padding: 6px 12px 28px; max-width: 760px; width: 100%; margin: 0 auto; }
+.tcf-group h2 { margin: 18px 4px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #7a8397; }
+.tcf-pinned h2 { color: #b26a00; }
+.tcf-q { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; margin-bottom: 8px; }
+.tcf-pinned .tcf-q { border-color: #ffd58a; }
+.tcf-q summary { padding: 12px 14px; font-weight: 600; cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.tcf-q summary::-webkit-details-marker { display: none; }
+.tcf-q summary small { font-weight: 400; color: #7a8397; font-size: 12px; }
+.tcf-q[open] summary { border-bottom: 1px solid #eef0f5; }
+.tcf-a { padding: 10px 14px; white-space: pre-line; line-height: 1.5; }
+.tcf-show { margin: 0 14px 12px; border: 0; background: #eef3ff; color: #2f5bff; border-radius: 10px; padding: 8px 12px; font-size: 14px; font-weight: 600; }
+.tcf-none { text-align: center; color: #7a8397; margin: 30px 0; }
+.tcf-ask { margin-top: 22px; text-align: center; color: #5b6478; }
+.tcf-ask p { margin: 0 0 8px; }
+.tcf-ask button { border: 0; background: #2f5bff; color: #fff; border-radius: 12px; padding: 12px 18px; font-size: 15px; font-weight: 600; }
+.tcf .tcv-keep { display: inline-flex; align-items: center; gap: 6px; margin: 1px 2px; padding: 1px 2px 1px 8px; border-radius: 8px; background: #eef3ff; border: 1px solid #c9d6ff; }
+.tcf .tcv-keep code { font: 600 .95em ui-monospace, Menlo, Consolas, monospace; user-select: all; }
+.tcf .tcv-keep button { border: 0; background: #2f5bff; color: #fff; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; }

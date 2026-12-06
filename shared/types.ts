@@ -35,6 +35,8 @@ export interface Faq {
   id: string;
   question: string;
   answer: string;
+  /** shown at the top of the guest FAQ tab */
+  pinned?: boolean;
 }
 
 export interface Pin {
