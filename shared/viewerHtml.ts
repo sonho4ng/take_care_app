@@ -157,7 +157,10 @@ const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g,
 const norm = function (s) { return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0111/g, 'd').replace(/[^a-z0-9\s]/g, ''); };
 const sceneById = function (id) { return P.scenes.find(function (s) { return s.id === id; }); };
 const icon = function (type) { return ICONS[type] || '📍'; };
-const send = function (msg) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(msg)); };
+const send = function (msg) {
+  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+  else if (window.parent !== window) window.parent.postMessage(msg, '*');
+};
 
 document.title = P.name || 'Tour';
 if ($('close')) $('close').onclick = function () { send({ type: 'close' }); };

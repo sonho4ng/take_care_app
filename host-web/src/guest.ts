@@ -24,7 +24,7 @@ function show(property: Property) {
   document.body.replaceChildren();
   const frame = document.createElement('iframe');
   frame.title = property.name;
-  frame.srcdoc = buildViewerHtml(property);
+  frame.srcdoc = buildViewerHtml(property, { closeButton: true });
   document.body.appendChild(frame);
   document.title = property.name;
 }
@@ -49,10 +49,33 @@ function askCode(error?: string) {
   };
 }
 
+// Remember the last stay, so the home-screen icon opens it directly.
+const LAST_KEY = 'take-care-last-code';
 const params = new URLSearchParams(location.search);
-const code = params.has('demo') ? SAMPLE_PROPERTY.code : params.get('code')?.trim().toUpperCase();
+const code =
+  (params.has('demo') ? SAMPLE_PROPERTY.code : params.get('code')?.trim().toUpperCase()) ||
+  localStorage.getItem(LAST_KEY) ||
+  '';
+
+// ✕ in the viewer: leave this stay and enter another code.
+window.addEventListener('message', (e) => {
+  if (e.data?.type !== 'close') return;
+  localStorage.removeItem(LAST_KEY);
+  history.replaceState(null, '', location.pathname);
+  askCode();
+});
+
 if (!code) askCode();
 else {
   document.body.innerHTML = '<p class="loading">Loading…</p>';
-  load(code).then(show, (e: Error) => askCode(e.message));
+  load(code).then(
+    (p) => {
+      localStorage.setItem(LAST_KEY, code);
+      show(p);
+    },
+    (e: Error) => {
+      localStorage.removeItem(LAST_KEY);
+      askCode(e.message);
+    },
+  );
 }
