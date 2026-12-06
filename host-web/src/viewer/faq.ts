@@ -2,7 +2,7 @@
 // with the host's pinned questions first (Wi-Fi password, hot water…) and a search box.
 import type { Entity, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
-import { openEmergency, quickInfoHtml, showCopied } from './quickInfo';
+import { quickInfoHtml, showCopied } from './quickInfo';
 import { indexTree, pathTo, walk } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -121,10 +121,6 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       ev.preventDefault();
       void navigator.clipboard?.writeText(copy.dataset.copy!).catch(() => {});
       showCopied(copy, t);
-      return;
-    }
-    if (el.closest('[data-act="sos"]')) {
-      openEmergency(p, t);
       return;
     }
     const show = el.closest<HTMLElement>('[data-show]');

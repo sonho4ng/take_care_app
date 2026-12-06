@@ -1,6 +1,6 @@
-// "Quick info" for guests: what they need in the first minutes (Wi-Fi, door code, times,
-// contacting the host, emergency numbers). Shown at the top of Home and of the FAQ tab.
-import type { EmergencyNumber, Property } from '../../../shared/types';
+// "Quick info" for guests: what they need in the first minutes (Wi-Fi, door code, times, a note).
+// Shown at the top of Home and of the FAQ tab. Calling the host / Zalo: the floating phone button.
+import type { Property } from '../../../shared/types';
 import { unkeep, type T } from '../../../shared/i18n';
 import { I } from './icons';
 
@@ -8,10 +8,6 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /** Phone number for links: digits and a leading +. */
 const dial = (s: string) => s.replace(/[^\d+]/g, '');
-
-const BUILTIN: Record<string, string> = { police: 'Police', fire: 'Fire', ambulance: 'Ambulance' };
-/** Name of an emergency number in the guest's language (the host's own name when they wrote one). */
-export const emergencyLabel = (n: EmergencyNumber, t: T) => n.label.trim() || (BUILTIN[n.id] ? t(BUILTIN[n.id]) : n.number);
 
 /** "14:00" in the guest's way of writing times (14:00 / 2:00 PM). */
 function time(v: string, locale?: string) {
@@ -27,8 +23,6 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
   const i = p.info;
   if (!i) return '';
   const items: string[] = [];
-  const numbers = i.emergency.filter((n) => n.number.trim());
-
   if (i.wifiName || i.wifiPassword) {
     items.push(`<div class="tcq-item">
       <span class="tcq-ic">${I.wifi}</span>
@@ -50,57 +44,57 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
         ${i.checkOut ? `<div><small>${esc(t('Check-out'))}</small><b>${esc(time(i.checkOut, locale))}</b></div>` : ''}
       </div></div>`);
   }
-  if (i.zalo || i.sms) {
-    items.push(`<div class="tcq-item tcq-contact">
-      <div class="tcq-tx"><small>${esc(t('Contact your host'))}</small>
-        <div class="tcq-btns">
-          ${i.zalo ? `<a class="tcq-btn zalo" href="https://zalo.me/${esc(dial(i.zalo))}" target="_blank" rel="noopener"><b class="z">Z</b>Zalo</a>` : ''}
-          ${i.sms ? `<a class="tcq-btn" href="sms:${esc(dial(i.sms))}">${I.sms}${esc(t('SMS'))}</a>` : ''}
-        </div>
-      </div></div>`);
-  }
   if (i.note.trim()) items.push(`<div class="tcq-item tcq-note"><span class="tcq-ic">${I.info}</span><p>${esc(unkeep(i.note))}</p></div>`);
-  if (numbers.length || i.hospitalName || i.hospitalAddress) {
-    items.push(`<button class="tcq-item tcq-sos" data-act="sos">
-      <span class="tcq-ic">${I.siren}</span>
-      <span class="tcq-tx"><b>${esc(t('Emergency'))}</b><small>${numbers
-        .slice(0, 3)
-        .map((n) => esc(`${emergencyLabel(n, t)} ${n.number}`))
-        .join(' · ')}</small></span>${I.next}</button>`);
-  }
   return items.length ? `<section class="tcq">${items.join('')}</section>` : '';
 }
 
-/** Emergency numbers (tap to call) and the nearest hospital, in a sheet over the page. */
-export function openEmergency(p: Property, t: T) {
-  const i = p.info;
-  const numbers = i.emergency.filter((n) => n.number.trim());
-  const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(unkeep(`${i.hospitalName} ${i.hospitalAddress}`).trim())}`;
-  const box = document.createElement('div');
-  box.className = 'tcq-sheet';
-  box.innerHTML = `
-    <div class="tcq-sheet-bg" data-x></div>
-    <div class="tcq-sheet-card" role="dialog" aria-modal="true" aria-label="${esc(t('Emergency'))}">
-      <div class="tcq-sheet-head"><span class="tcq-ic">${I.siren}</span><b>${esc(t('Emergency'))}</b><button class="tcq-x" data-x aria-label="${esc(t('Close'))}">${I.close}</button></div>
-      ${numbers
-        .map(
-          (n) => `<a class="tcq-call" href="tel:${esc(dial(n.number))}"><span class="nm">${esc(emergencyLabel(n, t))}</span><b>${esc(n.number)}</b><span class="go">${I.call}${esc(t('Call'))}</span></a>`,
-        )
-        .join('')}
-      ${
-        i.hospitalName || i.hospitalAddress
-          ? `<div class="tcq-hosp"><span class="tcq-ic">${I.hospital}</span><div class="tcq-tx"><small>${esc(t('Nearest hospital'))}</small>${i.hospitalName ? `<b>${esc(unkeep(i.hospitalName))}</b>` : ''}${i.hospitalAddress ? `<span>${esc(i.hospitalAddress)}</span>` : ''}</div><a class="tcq-btn" href="${esc(maps)}" target="_blank" rel="noopener">${I.directions}${esc(t('Directions'))}</a></div>`
-          : ''
-      }
-    </div>`;
-  const close = () => {
-    box.remove();
-    document.removeEventListener('keydown', onKey);
+/** The floating phone button (bottom right, pulsing). Tapping it opens Call / Zalo.
+ *  Nothing is added when the host gave neither number. */
+export function mountContact(shell: HTMLElement, p: Property, t: T) {
+  let box: HTMLElement | null = null;
+  const render = (p: Property) => {
+    const i = p.info;
+    const phone = dial(i?.phone ?? '');
+    const zalo = dial(i?.zalo ?? '');
+    const wasOpen = box?.classList.contains('open') ?? false;
+    box?.remove();
+    box = null;
+    if (!phone && !zalo) return;
+    box = document.createElement('div');
+    box.className = 'tcc' + (wasOpen ? ' open' : '');
+    box.innerHTML = `
+      <div class="tcc-menu" role="dialog" aria-label="${esc(t('Contact your host'))}">
+        <small>${esc(t('Contact your host'))}</small>
+        ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(i.phone)}</span></span></a>` : ''}
+        ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(i.zalo)}</span></span></a>` : ''}
+      </div>
+      <button class="tcc-fab" aria-label="${esc(t('Contact your host'))}" aria-expanded="${wasOpen}"><span class="ring"></span><span class="ring r2"></span><span class="ph">${I.call}</span><span class="x">${I.close}</span></button>`;
+    const fab = box.querySelector<HTMLButtonElement>('.tcc-fab')!;
+    fab.onclick = (e) => {
+      e.stopPropagation();
+      const open = box!.classList.toggle('open');
+      fab.setAttribute('aria-expanded', String(open));
+    };
+    box.querySelectorAll<HTMLElement>('.tcc-opt').forEach((a) => (a.onclick = () => close()));
+    shell.appendChild(box);
   };
+  const close = () => {
+    box?.classList.remove('open');
+    box?.querySelector('.tcc-fab')?.setAttribute('aria-expanded', 'false');
+  };
+  const onDoc = (e: Event) => box && !box.contains(e.target as Node) && close();
   const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-  box.querySelectorAll<HTMLElement>('[data-x]').forEach((x) => (x.onclick = close));
+  document.addEventListener('click', onDoc);
   document.addEventListener('keydown', onKey);
-  document.body.appendChild(box);
+  render(p);
+  return {
+    update: render,
+    destroy() {
+      box?.remove();
+      document.removeEventListener('click', onDoc);
+      document.removeEventListener('keydown', onKey);
+    },
+  };
 }
 
 /** Feedback after copying: the copy icon turns into a tick; text buttons say "Copied". */

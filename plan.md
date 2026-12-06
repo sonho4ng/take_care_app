@@ -305,7 +305,7 @@ Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lư�
   - Host có thể **ghim** vài câu hay hỏi (ví dụ mật khẩu Wi-Fi, cách dùng bình nóng lạnh) lên đầu tab FAQ.
 - Cả 2 phần đều theo ngôn ngữ khách chọn.
 
-## 14. Đợt 2: Thông tin nhanh và liên hệ khẩn cấp (đã làm)
+## 14. Đợt 2: Thông tin nhanh và liên hệ khẩn cấp (đã làm; sau đó bỏ phần khẩn cấp, xem cuối mục 15)
 Mục tiêu: trong **10 phút đầu** khi đến nơi, khách thấy ngay những gì cần mà không phải tìm.
 
 ### Phía khách: ô "Thông tin nhanh" ở đầu Trang chủ
@@ -380,4 +380,6 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 ### Đã chốt
 1. Kênh liên hệ: **Zalo + SMS**.
 2. Số khẩn cấp: mặc định 113/114/115, host sửa/thêm/xóa tùy ý.
+
+**Đổi sau đó (đã làm):** bỏ hẳn phần khẩn cấp (số khẩn cấp, bệnh viện) và SMS. Chỉ còn **số điện thoại + Zalo của host**, đặt trong nút điện thoại luôn nhấp nháy ở góc dưới bên phải; bấm vào hiện Gọi / Zalo. Dữ liệu cũ: số SMS được chuyển thành số điện thoại.
 3. Khi mất mạng: chỉ tải sẵn **ảnh các phòng** (ảnh nhà + ảnh từng phòng, cỡ 1280 và ảnh nhỏ).

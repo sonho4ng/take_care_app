@@ -111,10 +111,10 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 - Thanh trên cùng: nút quay lại, tên nơi đang xem (dòng nhỏ: nằm trong đâu), Tìm, ☰. Ngôn ngữ và "Rời chỗ ở này" ở cuối ngăn ☰.
 - Chỉ dùng màn hình dọc: app và web đã cài (PWA) khóa dọc; trên trình duyệt, xoay ngang điện thoại sẽ hiện lời nhắc xoay dọc.
 
-## Thông tin nhanh và khẩn cấp
-- Host điền ở mục **Thông tin nhanh** (cột trái trình chỉnh sửa): Wi-Fi (tên, mật khẩu), mã cửa, giờ nhận/trả phòng, Zalo, SMS, ghi chú ngắn, bệnh viện gần nhất, danh sách số khẩn cấp (mặc định 113/114/115, sửa/thêm/xóa được).
-- Khách thấy ô này ở đầu Trang chủ và đầu tab Hỏi đáp: nút copy cho Wi-Fi/mã cửa, nút mở Zalo/SMS, giờ theo cách viết của khách (14:00 / 2:00 PM). Ô **Khẩn cấp** mở danh sách bấm-là-gọi và nút chỉ đường tới bệnh viện (Google Maps).
-- Tên bệnh viện, ghi chú và tên số khẩn cấp host tự đặt được dịch như chữ khác (cần deploy lại hàm `translate`).
+## Thông tin nhanh và nút gọi chủ nhà
+- Host điền ở mục **Thông tin nhanh** (cột trái trình chỉnh sửa): Wi-Fi (tên, mật khẩu), mã cửa, giờ nhận/trả phòng, số điện thoại, Zalo, ghi chú ngắn.
+- Khách thấy ô này ở đầu Trang chủ và đầu tab Hỏi đáp: nút copy cho Wi-Fi/mã cửa, giờ theo cách viết của khách (14:00 / 2:00 PM). Ghi chú được dịch như chữ khác.
+- Số điện thoại và Zalo nằm trong **nút điện thoại xanh nhấp nháy ở góc dưới bên phải** (Trang chủ và Hỏi đáp; ẩn ở tab Yêu cầu). Bấm vào hiện **Gọi** và **Zalo**. Host không điền số nào thì không có nút.
 
 ## Khi không có mạng
 - Trang khách (bản build, qua https) có service worker (`host-web/public/sw.js`): lần mở có mạng sẽ lưu trang, và tải sẵn **ảnh nhà + ảnh các phòng** (chỉ làm lại khi ảnh phòng đổi). Trang báo "Đã lưu để dùng khi không có mạng".

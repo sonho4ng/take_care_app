@@ -18,6 +18,7 @@ import { mountViewer } from './viewer/viewer';
 import { mountFaq } from './viewer/faq';
 import { pickLanguage } from './viewer/langPicker';
 import { I } from './viewer/icons';
+import { mountContact } from './viewer/quickInfo';
 
 const LAST_KEY = 'take-care-last-code';
 const LANG_KEY = 'take-care-lang';
@@ -41,6 +42,7 @@ function setLang(l: Lang) {
 let viewer: ReturnType<typeof mountViewer> | null = null;
 let requests: ReturnType<typeof mountRequests> | null = null;
 let faq: ReturnType<typeof mountFaq> | null = null;
+let contact: ReturnType<typeof mountContact> | null = null;
 let shellFor = ''; // code the shell was built for
 
 type Mode = 'cloud' | 'demo' | 'preview';
@@ -109,6 +111,7 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
     viewer.update(p, orig);
     requests?.update(p);
     faq?.update(p, orig);
+    contact?.update(p);
     return;
   }
   destroyAll();
@@ -126,12 +129,15 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
         ${wantTabs ? `<button data-tab="requests">${I.requests}<span>${t('Requests')}</span><b class="badge" hidden></b></button>` : ''}
       </nav>
     </div>`;
+  const shell = app.querySelector<HTMLElement>('.tcg')!;
   const home = app.querySelector<HTMLElement>('[data-pane="home"]')!;
+  contact = mountContact(shell, p, t);
   const panes = [...app.querySelectorAll<HTMLElement>('[data-pane]')];
   const selectTab = (tab: string) => {
     app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
     for (const pane of panes) pane.hidden = pane.dataset.pane !== tab;
     requests?.setActive(tab === 'requests');
+    shell.classList.toggle('on-requests', tab === 'requests'); // the Requests tab has its own way to reach the host
     app.querySelector<HTMLElement>('.tcg-hint')?.remove(); // the hint is for the first screen only
   };
   app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => selectTab(b.dataset.tab!)));
@@ -259,6 +265,8 @@ function destroyAll() {
   viewer?.destroy();
   requests?.destroy();
   faq?.destroy();
+  contact?.destroy();
+  contact = null;
   viewer = null;
   requests = null;
   faq = null;

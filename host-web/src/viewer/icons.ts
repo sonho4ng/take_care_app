@@ -14,11 +14,7 @@ import {
   CircleDot,
   Clock,
   CloudOff,
-  Hospital,
-  MessageSquareText,
-  Navigation,
   Phone,
-  Siren,
   CookingPot,
   Copy,
   DoorOpen,
@@ -95,11 +91,7 @@ export const I = {
   wifi: svg(Wifi),
   key: svg(KeyRound),
   clock: svg(Clock),
-  sms: svg(MessageSquareText),
-  siren: svg(Siren),
   call: svg(Phone),
-  hospital: svg(Hospital),
-  directions: svg(Navigation),
   offline: svg(CloudOff),
 };
 

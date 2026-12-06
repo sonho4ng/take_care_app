@@ -3,7 +3,7 @@
 import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
-import { openEmergency, quickInfoHtml, showCopied } from './quickInfo';
+import { quickInfoHtml, showCopied } from './quickInfo';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -613,9 +613,6 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       return;
     }
     switch (el.dataset.act) {
-      case 'sos':
-        openEmergency(p, t);
-        break;
       case 'lang':
         if (!wide()) setSide(false);
         opts.onLanguage?.();

@@ -11,13 +11,6 @@ export function newEntity(partial: Partial<Entity> & Pick<Entity, 'name' | 'type
   return { id: newId('e'), description: '', faqs: [], views: [], children: [], ...partial };
 }
 
-/** Default emergency numbers (Vietnam). The host can change them for a stay anywhere. */
-export const DEFAULT_EMERGENCY = [
-  { id: 'police', label: '', number: '113' },
-  { id: 'fire', label: '', number: '114' },
-  { id: 'ambulance', label: '', number: '115' },
-];
-
 export function defaultQuickInfo(): QuickInfo {
   return {
     wifiName: '',
@@ -25,12 +18,9 @@ export function defaultQuickInfo(): QuickInfo {
     doorCode: '',
     checkIn: '',
     checkOut: '',
+    phone: '',
     zalo: '',
-    sms: '',
-    hospitalName: '',
-    hospitalAddress: '',
     note: '',
-    emergency: DEFAULT_EMERGENCY.map((x) => ({ ...x })),
   };
 }
 
@@ -104,10 +94,10 @@ export function normalizeProperty(raw: any): Property {
   raw.welcome ??= '';
   {
     const d = defaultQuickInfo();
-    const i = raw.info && typeof raw.info === 'object' ? raw.info : {};
-    for (const k of Object.keys(d) as (keyof QuickInfo)[]) if (k !== 'emergency' && typeof i[k] !== 'string') i[k] = '';
-    if (!Array.isArray(i.emergency)) i.emergency = d.emergency;
-    i.emergency = i.emergency.filter((x: any) => x && typeof x.number === 'string').map((x: any) => ({ id: String(x.id ?? ''), label: String(x.label ?? ''), number: x.number }));
+    const old = raw.info && typeof raw.info === 'object' ? raw.info : {};
+    if (typeof old.phone !== 'string' && typeof old.sms === 'string') old.phone = old.sms; // earlier "SMS" field
+    const i: any = {};
+    for (const k of Object.keys(d) as (keyof QuickInfo)[]) i[k] = typeof old[k] === 'string' ? old[k] : '';
     raw.info = i;
   }
   if (typeof raw.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(raw.accent)) delete raw.accent;

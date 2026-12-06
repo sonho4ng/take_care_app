@@ -72,14 +72,6 @@ export interface WayInVideo {
   caption: string;
 }
 
-/** A number guests can call in an emergency. Built-in ones (police, fire, ambulance) keep an empty
- *  label and are shown in the guest's language; the host can rename, change or add any number. */
-export interface EmergencyNumber {
-  id: string;
-  label: string;
-  number: string;
-}
-
 /** "Quick info" at the top of the guest's Home: what guests need in the first minutes. Every field is optional. */
 export interface QuickInfo {
   wifiName: string;
@@ -87,12 +79,9 @@ export interface QuickInfo {
   doorCode: string;
   checkIn: string; // "14:00"
   checkOut: string; // "11:00"
+  phone: string; // the host's phone number (guests call it from the floating button)
   zalo: string; // phone number used on Zalo
-  sms: string; // phone number for text messages
-  hospitalName: string;
-  hospitalAddress: string;
   note: string;
-  emergency: EmergencyNumber[];
 }
 
 export interface Property {
@@ -106,7 +95,7 @@ export interface Property {
   /** guest page colour (#rrggbb); none = the app's blue */
   accent?: string;
   wayInVideo: WayInVideo | null;
-  /** quick info for guests (Wi-Fi, door code, times, contact, emergency) */
+  /** quick info for guests (Wi-Fi, door code, times, how to reach the host) */
   info: QuickInfo;
   requests: RequestSettings; // the guest "Requests" tab
   root: Entity; // the house itself

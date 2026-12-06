@@ -315,13 +315,12 @@ function renderLeft() {
 
 // ---------- quick info (top of the guest page) ----------
 let qiOpen: boolean | null = null;
-type QiText = Exclude<keyof Property['info'], 'emergency'>;
+type QiText = keyof Property['info'];
 
 function quickInfoHtml(): string {
   const i = property.info;
-  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkIn', 'checkOut', 'zalo', 'sms'] as QiText[]).some((k) => i[k]);
+  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkIn', 'checkOut', 'phone', 'zalo'] as QiText[]).some((k) => i[k]);
   const field = (k: QiText, label: string, attrs = '') => `<label>${label}</label><input data-qi="${k}" value="${esc(i[k])}" ${attrs}>`;
-  const builtin: Record<string, string> = { police: 'Police', fire: 'Fire', ambulance: 'Ambulance' };
   return `<details class="settings" id="qi-settings"${(qiOpen ?? !filled) ? ' open' : ''}>
       <summary>⚡ ${t('Quick info')}</summary>
       <p class="muted">${t('Shown at the top of the guest page. Empty boxes are hidden.')}</p>
@@ -332,23 +331,10 @@ function quickInfoHtml(): string {
         <div><label>${t('Check-in')}</label><input type="time" data-qi="checkIn" value="${esc(i.checkIn)}"></div>
         <div><label>${t('Check-out')}</label><input type="time" data-qi="checkOut" value="${esc(i.checkOut)}"></div>
       </div>
+      ${field('phone', t('Your phone number'), 'type="tel" placeholder="0901 234 567"')}
       ${field('zalo', t('Zalo (phone number)'), 'type="tel" placeholder="0901 234 567"')}
-      ${field('sms', t('SMS (phone number)'), 'type="tel" placeholder="0901 234 567"')}
+      <p class="muted small">${t('Guests reach you from the phone button at the bottom right of their screen.')}</p>
       <label>${t('Short note')}</label><textarea data-qi="note" placeholder="${esc(t('e.g. Wi-Fi is weak upstairs, use the _5G network'))}">${esc(i.note)}</textarea>
-      <label>${t('Nearest hospital')}</label>
-      <input data-qi="hospitalName" value="${esc(i.hospitalName)}" placeholder="${esc(t('Name'))}">
-      <input data-qi="hospitalAddress" value="${esc(i.hospitalAddress)}" placeholder="${esc(t('Address'))}" style="margin-top:6px">
-      <label>${t('Emergency numbers')}</label>
-      <div id="qi-em">${i.emergency
-        .map(
-          (n, k) => `<div class="qi-em" data-k="${k}">
-            <input data-em="label" value="${esc(n.label)}" placeholder="${esc(builtin[n.id] ? t(builtin[n.id]) : t('Name'))}">
-            <input data-em="number" type="tel" value="${esc(n.number)}" placeholder="${esc(t('Number'))}">
-            <button class="small danger" data-em-del title="${esc(t('Delete'))}">✕</button>
-          </div>`,
-        )
-        .join('')}</div>
-      <button id="qi-em-add" class="small" style="margin-top:6px">${t('+ Add a number')}</button>
       <p class="muted small">${t('Anyone with the stay code can see the door code. Change it after each guest.')}</p>
     </details>`;
 }
@@ -363,26 +349,6 @@ function bindQuickInfo(el: HTMLElement) {
       save();
     };
   });
-  el.querySelectorAll<HTMLElement>('.qi-em').forEach((rowEl) => {
-    const n = i.emergency[Number(rowEl.dataset.k)];
-    rowEl.querySelectorAll<HTMLInputElement>('[data-em]').forEach((input) => {
-      input.oninput = () => {
-        n[input.dataset.em as 'label' | 'number'] = input.value;
-        save();
-      };
-    });
-    rowEl.querySelector<HTMLElement>('[data-em-del]')!.onclick = () => {
-      i.emergency = i.emergency.filter((x) => x !== n);
-      changed();
-    };
-  });
-  el.querySelector<HTMLElement>('#qi-em-add')!.onclick = () => {
-    i.emergency.push({ id: newId('em'), label: '', number: '' });
-    qiOpen = true;
-    changed();
-    const rows = document.querySelectorAll<HTMLInputElement>('#qi-em [data-em="label"]');
-    rows[rows.length - 1]?.focus();
-  };
 }
 
 // ---------- guest requests settings ----------

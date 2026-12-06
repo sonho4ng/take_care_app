@@ -20,9 +20,7 @@ export function collectTexts(p: Any): string[] {
   add(p?.welcome);
   add(p?.wayInVideo?.caption);
   // quick info: only the host's own words (Wi-Fi password, codes, numbers, times stay as they are)
-  add(p?.info?.hospitalName);
   add(p?.info?.note);
-  for (const n of p?.info?.emergency ?? []) add(n?.label);
   for (const r of p?.requests?.presets ?? []) if (r?.enabled !== false) add(r?.label);
   if (p?.root)
     walk(p.root, (e, isRoot) => {
@@ -46,9 +44,7 @@ export function applyTranslations<P>(p: P, tr: Record<string, string> | null | u
   x.welcome = t(x.welcome);
   if (x.wayInVideo) x.wayInVideo.caption = t(x.wayInVideo.caption);
   if (x.info) {
-    x.info.hospitalName = t(x.info.hospitalName);
     x.info.note = t(x.info.note);
-    for (const n of x.info.emergency ?? []) n.label = t(n.label);
   }
   for (const r of x.requests?.presets ?? []) r.label = t(r.label);
   if (x.root)
