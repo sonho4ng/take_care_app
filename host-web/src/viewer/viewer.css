@@ -24,19 +24,17 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 .tcv [hidden] { display: none !important; }
 .tcv button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; padding: 0; }
 
-/* top bar */
-.tcv-top { display: flex; align-items: center; gap: 2px; min-height: 56px; padding: calc(env(safe-area-inset-top) + 6px) 6px 6px; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--tc-line); flex: 0 0 auto; }
-.tcv-icon { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 21px; color: var(--tc-ink-2); flex: 0 0 auto; transition: background .15s; }
+/* top bar: back · title (+ where it is) · search · menu */
+.tcv-top { display: flex; align-items: center; gap: 4px; height: calc(env(safe-area-inset-top) + 58px); padding: env(safe-area-inset-top) 6px 0; background: rgba(255,255,255,.92); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); box-shadow: 0 1px 0 var(--tc-line); flex: 0 0 auto; position: relative; z-index: 45; }
+.tcv-icon { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--tc-ink); flex: 0 0 auto; transition: background .15s; }
+.tcv-icon svg.i { stroke-width: 1.8; }
 .tcv-icon:hover { background: var(--tc-bg); }
 .tcv-icon:active { background: var(--tc-line); }
-.tcv-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: 14px; padding-left: 2px; }
-.tcv-crumbs::-webkit-scrollbar { display: none; }
-.tcv-crumbs button { color: var(--tc-ink-3); padding: 6px 4px; display: flex; align-items: center; }
-.tcv-crumbs button:hover { color: var(--tc-accent-ink); }
-.tcv-crumbs span { font-weight: 600; padding: 6px 4px; display: flex; align-items: center; }
-.tcv-crumbs .home { padding: 0; font-size: 18px; }
-.tcv-crumbs i { color: #b7bdc9; font-style: normal; display: flex; font-size: 14px; }
-.tcv-crumbs .tcv-title { display: block; min-width: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; }
+.tcv-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 4px; }
+.tcv.at-root .tcv-heading { padding-left: 12px; }
+.tcv-heading b { font-size: 17px; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcv-heading small { font-size: 12.5px; line-height: 1.2; color: var(--tc-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcv-heading small:empty { display: none; }
 
 .tcv-page { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(env(safe-area-inset-bottom) + 28px); }
 
@@ -165,7 +163,16 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 .tcv.side-open .tcv-side { transform: none; }
 .tcv-backdrop { position: absolute; inset: 0; z-index: 39; background: rgba(15,20,30,.4); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .tcv.side-open .tcv-backdrop { opacity: 1; pointer-events: auto; }
-.tcv-side-head { padding: 16px 16px 8px; font-size: 13px; font-weight: 600; color: var(--tc-ink-3); }
+.tcv-side-head { display: flex; align-items: center; gap: 8px; padding: 16px 8px 10px 16px; border-bottom: 1px solid var(--tc-line); margin-bottom: 6px; }
+.tcv-side-head > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tcv-side-head b { font-size: 16px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcv-side-head small { font-size: 12.5px; color: var(--tc-ink-3); }
+.tcv-side-foot { border-top: 1px solid var(--tc-line); padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px); display: flex; flex-direction: column; gap: 2px; }
+.tcv-side-foot button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px !important; border-radius: 10px; font-size: 14.5px; color: var(--tc-ink-2) !important; text-align: left; }
+.tcv-side-foot button:hover { background: var(--tc-bg) !important; }
+.tcv-side-foot svg.i { font-size: 19px; color: var(--tc-ink-3); }
+.tcv-side-foot span { flex: 1; }
+.tcv-side-foot em { font-style: normal; font-size: 13px; color: var(--tc-ink-3); }
 .tcv-tree { overflow-y: auto; flex: 1; padding: 0 0 16px; }
 .tcv-tree-row { display: flex; align-items: center; gap: 0; padding-right: 8px; border-radius: 0 10px 10px 0; margin-right: 8px; }
 .tcv-tree-row:hover { background: var(--tc-bg); }
@@ -182,5 +189,19 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
   .tcv-side { position: relative; transform: none; box-shadow: none; transition: none; width: 280px; flex: 0 0 280px; z-index: 1; }
   .tcv-backdrop { display: none; }
   .tcv.side-hidden .tcv-side { display: none; }
+  .tcv-side-x { display: none !important; }
+  .tcv.at-root .tcv-heading { padding-left: 16px; }
   .tcv-body { padding: 28px 28px 8px; }
 }
+
+/* portrait only: on a phone turned sideways, ask to turn it back (browsers can't lock the screen) */
+.tc-rotate { display: none; }
+@media (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .tc-rotate { display: flex; position: fixed; inset: 0; z-index: 1000; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: var(--tc-bg); color: var(--tc-ink); font-family: var(--tc-font); }
+  .tc-rotate .ph { width: 64px; height: 64px; border-radius: 20px; background: var(--tc-accent-soft); color: var(--tc-accent-ink); display: flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 8px; }
+  .tc-rotate .ph svg.i { animation: tc-turn 2.4s ease-in-out infinite; }
+  .tc-rotate b { font-size: 18px; font-weight: 650; }
+  .tc-rotate p { margin: 0; color: var(--tc-ink-3); font-size: 14px; }
+  html, body { overflow: hidden; }
+}
+@keyframes tc-turn { 0%, 25% { transform: rotate(90deg); } 55%, 100% { transform: rotate(0); } }

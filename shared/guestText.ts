@@ -106,6 +106,9 @@ const KEYS = [
   'Nothing found.',
   'No questions yet.',
   'Can’t find the answer?',
+  'Leave this stay',
+  'Please turn your phone upright',
+  'This guide is made for portrait mode.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -208,6 +211,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Không tìm thấy.',
     'Chưa có câu hỏi nào.',
     'Không thấy câu trả lời?',
+    'Rời chỗ ở này',
+    'Vui lòng xoay dọc điện thoại',
+    'Trang hướng dẫn này dùng ở chế độ dọc.',
   ],
   zh: [
     '首页',
@@ -307,6 +313,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '没有找到。',
     '暂无问题。',
     '没找到答案？',
+    '离开此住宿',
+    '请将手机竖过来',
+    '本指南仅支持竖屏使用。',
   ],
   ko: [
     '홈',
@@ -406,6 +415,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '찾을 수 없습니다.',
     '아직 질문이 없습니다.',
     '답을 찾지 못하셨나요?',
+    '이 숙소 나가기',
+    '휴대폰을 세로로 돌려 주세요',
+    '이 안내는 세로 화면에서 사용하도록 만들어졌습니다.',
   ],
   ja: [
     'ホーム',
@@ -505,6 +517,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '見つかりません。',
     'まだ質問がありません。',
     '答えが見つかりませんか？',
+    'この宿泊先を閉じる',
+    'スマートフォンを縦向きにしてください',
+    'このガイドは縦向きでご利用ください。',
   ],
   fr: [
     'Accueil',
@@ -604,6 +619,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Aucun résultat.',
     'Pas encore de questions.',
     'Vous ne trouvez pas la réponse ?',
+    'Quitter ce logement',
+    'Veuillez tourner votre téléphone à la verticale',
+    'Ce guide est conçu pour le mode portrait.',
   ],
 };
 

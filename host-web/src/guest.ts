@@ -9,7 +9,7 @@ import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
 import { normalizeProperty } from '../../shared/tree';
 import { DEFAULT_PRESETS } from '../../shared/requests';
-import { HTML_LANG, isLang, makeT, type Lang, type T } from '../../shared/i18n';
+import { HTML_LANG, LANGS, isLang, makeT, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
 import { cloudConfigured, cloudRequestsApi, fetchStayLang } from './cloud';
@@ -172,6 +172,7 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
     original: orig,
     note: translated ? t('Translated automatically') : undefined,
     onLanguage: mode === 'preview' ? undefined : () => void changeLanguage(),
+    langName: LANGS.find((l) => l.code === lang)?.name,
     onClose: inApp
       ? undefined
       : () => {
@@ -298,6 +299,17 @@ if ('serviceWorker' in navigator && !isPreview && location.protocol === 'https:'
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+/** Portrait only. Installed app (PWA): lock the screen; in a browser: cover the page when a phone is turned sideways. */
+function portraitOnly() {
+  const box = document.createElement('div');
+  box.className = 'tc-rotate';
+  box.setAttribute('role', 'alert');
+  box.innerHTML = `<div class="ph">${I.phone}</div><b>${t('Please turn your phone upright')}</b><p>${t('This guide is made for portrait mode.')}</p>`;
+  document.body.appendChild(box);
+  const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  o?.lock?.('portrait').catch(() => {});
+}
+
 async function start() {
   if (isPreview) return startPreview();
   // language: ?lang=, else the one chosen before, else ask (first visit)
@@ -306,6 +318,7 @@ async function start() {
   const l: Lang = isLang(saved) ? saved : await pickLanguage(null, true);
   localStorage.setItem(LANG_KEY, l);
   setLang(l);
+  portraitOnly();
 
   const code = (params.has('demo') ? SAMPLE_PROPERTY.code : params.get('code')?.trim().toUpperCase()) || localStorage.getItem(LAST_KEY) || '';
   if (!code) askCode();

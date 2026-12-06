@@ -20,6 +20,7 @@ import {
   Globe,
   House,
   Info,
+  LogOut,
   KeyRound,
   MapPin,
   Maximize2,
@@ -83,6 +84,8 @@ export const I = {
   star: svg(Star),
   play: svg(Play),
   info: svg(Info),
+  leave: svg(LogOut),
+  phone: svg(Smartphone),
 };
 
 const TYPE: Record<EntityType, string> = {

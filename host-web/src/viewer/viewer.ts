@@ -16,8 +16,10 @@ export interface ViewerOptions {
   t?: T;
   /** the stay as the host wrote it, when `p` is a translation (search finds both) */
   original?: Property;
-  /** 🌐 button: change language */
+  /** "Language" in the side menu: change language */
   onLanguage?: () => void;
+  /** name of the current language, shown next to "Language" */
+  langName?: string;
   /** small note under the welcome, e.g. "Translated automatically" */
   note?: string;
 }
@@ -85,16 +87,22 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   host.innerHTML = `
     <header class="tcv-top">
       <button class="tcv-icon" data-act="up" aria-label="${esc(t('Back'))}">${I.back}</button>
-      <nav class="tcv-crumbs"></nav>
-      ${opts.onLanguage ? `<button class="tcv-icon" data-act="lang" aria-label="${esc(t('Language'))}">${I.globe}</button>` : ''}
+      <div class="tcv-heading"><b></b><small></small></div>
       <button class="tcv-icon" data-act="search" aria-label="${esc(t('Search'))}">${I.search}</button>
-      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything'))}">${I.menu}</button>
-      ${opts.closeButton ? `<button class="tcv-icon" data-act="close" aria-label="${esc(t('Close'))}">${I.close}</button>` : ''}
+      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything in this stay'))}">${I.menu}</button>
     </header>
     <div class="tcv-main">
       <aside class="tcv-side" aria-label="${esc(t('Everything in this stay'))}">
-        <div class="tcv-side-head">${esc(t('Everything in this stay'))}</div>
+        <div class="tcv-side-head"><span><b class="tcv-side-name"></b><small>${esc(t('Everything in this stay'))}</small></span><button class="tcv-icon tcv-side-x" data-act="side-close" aria-label="${esc(t('Close'))}">${I.close}</button></div>
         <nav class="tcv-tree"></nav>
+        ${
+          opts.onLanguage || opts.closeButton
+            ? `<div class="tcv-side-foot">
+          ${opts.onLanguage ? `<button data-act="lang">${I.globe}<span>${esc(t('Language'))}</span>${opts.langName ? `<em>${esc(opts.langName)}</em>` : ''}</button>` : ''}
+          ${opts.closeButton ? `<button data-act="close">${I.leave}<span>${esc(t('Leave this stay'))}</span></button>` : ''}
+        </div>`
+            : ''
+        }
       </aside>
       <div class="tcv-backdrop" data-act="side-close"></div>
       <main class="tcv-page"></main>
@@ -204,18 +212,18 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     const { e, parent } = index.get(route.e)!;
     const isRoot = !parent;
 
-    // header
+    // header: back · the place's name (and where it is, small) · search · menu
     $('[data-act="up"]').style.display = isRoot ? 'none' : '';
+    host.classList.toggle('at-root', isRoot);
     const ids = pathTo(p.root, e.id);
-    $('.tcv-crumbs').innerHTML = ids
-      .map((id, i) => {
-        const x = index.get(id)!.e;
-        if (ids.length === 1) return `<span class="tcv-title">${plain(p.name)}</span>`;
-        const label = i === 0 ? `<span class="home" aria-label="${plain(p.name)}">${I.home}</span>` : plain(x.name);
-        return i === ids.length - 1 ? `<span>${label}</span>` : `<button data-go="${id}">${label}</button><i>${I.next}</i>`;
-      })
-      .join('');
-    $('.tcv-crumbs').scrollLeft = 1e6;
+    $('.tcv-heading b').textContent = unkeep(isRoot ? p.name : e.name);
+    $('.tcv-heading small').textContent = isRoot
+      ? ''
+      : ids
+          .slice(0, -1)
+          .map((id, i) => (i === 0 ? unkeep(p.name) : unkeep(index.get(id)!.e.name)))
+          .join(' › ');
+    $('.tcv-side-name').textContent = unkeep(p.name);
     document.title = unkeep(isRoot ? p.name : `${e.name} · ${p.name}`);
 
     // which photo: own view, or the parent's photo where this entity is pinned
@@ -605,6 +613,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     }
     switch (el.dataset.act) {
       case 'lang':
+        if (!wide()) setSide(false);
         opts.onLanguage?.();
         break;
       case 'up':

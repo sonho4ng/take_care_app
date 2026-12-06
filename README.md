@@ -72,7 +72,7 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 
 ## Nhiều ngôn ngữ
 - Host chọn **English / Tiếng Việt** ở lần đăng nhập đầu (nút 🌐 ở My stays để đổi). Trang host theo ngôn ngữ đó; nhà mới được soạn bằng ngôn ngữ đó.
-- Khách chọn 1 trong 6 thứ tiếng khi mở lần đầu (🌐 để đổi): Tiếng Việt, English, 中文, 한국어, 日本語, Français.
+- Khách chọn 1 trong 6 thứ tiếng khi mở lần đầu (đổi lại ở ☰ → Ngôn ngữ): Tiếng Việt, English, 中文, 한국어, 日本語, Français.
 - Chữ cố định của app được dịch sẵn trong code (`shared/guestText.ts`, `host-web/src/hostText.ts`); nên nhờ người bản xứ đọc lại.
 - Chữ host viết được dịch máy (Google Cloud Translation) **một lần rồi lưu** (bảng `translation_cache`, dùng chung cho mọi nhà). Khách không bao giờ làm phát sinh lượt dịch.
   - Chỉ câu mới hoặc vừa sửa mới được dịch, khoảng 30 giây sau khi host ngừng gõ, khi rời trình chỉnh sửa, hoặc khi bấm **Dịch ngay**.
@@ -108,6 +108,8 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 - Font Inter (đi kèm web, có đủ dấu tiếng Việt; chữ Hoa/Hàn/Nhật dùng font của máy).
 - **Màu trang khách**: Stay settings → chọn 1 trong 8 màu hoặc màu bất kỳ. Nút, ghim, chỗ đang chọn đổi theo màu đó; màu quá sáng được tự làm đậm để chữ trắng vẫn dễ đọc.
 - Tên trên ảnh tự tránh mép ảnh và tránh đè nhau; không đủ chỗ thì ẩn tên (bấm vào ghim vẫn mở được).
+- Thanh trên cùng: nút quay lại, tên nơi đang xem (dòng nhỏ: nằm trong đâu), Tìm, ☰. Ngôn ngữ và "Rời chỗ ở này" ở cuối ngăn ☰.
+- Chỉ dùng màn hình dọc: app và web đã cài (PWA) khóa dọc; trên trình duyệt, xoay ngang điện thoại sẽ hiện lời nhắc xoay dọc.
 
 ## Đồng bộ web ↔ app
 - Tự lưu sau mỗi lần sửa (khoảng 1 giây).
