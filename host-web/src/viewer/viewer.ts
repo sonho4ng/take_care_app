@@ -2,7 +2,7 @@
 // Used by the guest page, the host preview and (through the guest page) the mobile app.
 import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
-import { iconOf } from '../../../shared/templates';
+import { I, typeIcon } from './icons';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -84,12 +84,12 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   host.classList.add('tcv');
   host.innerHTML = `
     <header class="tcv-top">
-      <button class="tcv-icon" data-act="up" aria-label="${esc(t('Back'))}">←</button>
+      <button class="tcv-icon" data-act="up" aria-label="${esc(t('Back'))}">${I.back}</button>
       <nav class="tcv-crumbs"></nav>
-      ${opts.onLanguage ? `<button class="tcv-icon" data-act="lang" aria-label="${esc(t('Language'))}">🌐</button>` : ''}
-      <button class="tcv-icon" data-act="search" aria-label="${esc(t('Search'))}">🔍</button>
-      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything'))}">☰</button>
-      ${opts.closeButton ? `<button class="tcv-icon" data-act="close" aria-label="${esc(t('Close'))}">✕</button>` : ''}
+      ${opts.onLanguage ? `<button class="tcv-icon" data-act="lang" aria-label="${esc(t('Language'))}">${I.globe}</button>` : ''}
+      <button class="tcv-icon" data-act="search" aria-label="${esc(t('Search'))}">${I.search}</button>
+      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything'))}">${I.menu}</button>
+      ${opts.closeButton ? `<button class="tcv-icon" data-act="close" aria-label="${esc(t('Close'))}">${I.close}</button>` : ''}
     </header>
     <div class="tcv-main">
       <aside class="tcv-side" aria-label="${esc(t('Everything in this stay'))}">
@@ -100,15 +100,15 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       <main class="tcv-page"></main>
     </div>
     <div class="tcv-overlay" data-ov="search" hidden>
-      <div class="tcv-ov-head"><input type="search" placeholder="${esc(t('Search anything… wifi, remote, trash'))}" autocomplete="off"><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-ov-head"><label class="tcv-field">${I.search}<input type="search" placeholder="${esc(t('Search anything… wifi, remote, trash'))}" autocomplete="off"></label><button class="tcv-icon" data-act="ov-close" aria-label="${esc(t('Close'))}">${I.close}</button></div>
       <ul class="tcv-results"></ul>
     </div>
     <div class="tcv-overlay tcv-dark" data-ov="zoom" hidden>
-      <div class="tcv-ov-head"><span></span><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-ov-head"><span></span><button class="tcv-icon" data-act="ov-close" aria-label="${esc(t('Close'))}">${I.close}</button></div>
       <div class="tcv-zoom"><img alt=""></div>
     </div>
     <div class="tcv-overlay tcv-dark" data-ov="video" hidden>
-      <div class="tcv-ov-head"><b>${esc(t('Way in'))}</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-ov-head"><b>${esc(t('Way in'))}</b><button class="tcv-icon" data-act="ov-close" aria-label="${esc(t('Close'))}">${I.close}</button></div>
       <div class="tcv-video"></div>
     </div>`;
 
@@ -205,13 +205,14 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     const isRoot = !parent;
 
     // header
-    $('[data-act="up"]').style.visibility = isRoot ? 'hidden' : 'visible';
+    $('[data-act="up"]').style.display = isRoot ? 'none' : '';
     const ids = pathTo(p.root, e.id);
     $('.tcv-crumbs').innerHTML = ids
       .map((id, i) => {
         const x = index.get(id)!.e;
-        const label = i === 0 ? '🏠' : plain(x.name);
-        return i === ids.length - 1 ? `<span>${label}</span>` : `<button data-go="${id}">${label}</button><i>›</i>`;
+        if (ids.length === 1) return `<span class="tcv-title">${plain(p.name)}</span>`;
+        const label = i === 0 ? `<span class="home" aria-label="${plain(p.name)}">${I.home}</span>` : plain(x.name);
+        return i === ids.length - 1 ? `<span>${label}</span>` : `<button data-go="${id}">${label}</button><i>${I.next}</i>`;
       })
       .join('');
     $('.tcv-crumbs').scrollLeft = 1e6;
@@ -246,11 +247,11 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
             const c = index.get(pin.childId)?.e;
             if (!c) return '';
             const dim = locationMode && c.id !== e.id ? ' dim' : '';
-            return `<button class="tcv-pin${dim}" data-pin="${c.id}" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${iconOf(c.type)}</span><span class="lb">${plain(c.name)}</span></button>`;
+            return `<button class="tcv-pin${dim}" data-pin="${c.id}" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${typeIcon(c.type)}</span><span class="lb">${plain(c.name)}</span></button>`;
           })
           .join('')}
         ${ownerViews.length > 1 ? `<div class="tcv-dots">${ownerViews.map((_, i) => `<i class="${i === viewIdx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-        <button class="tcv-zoom-btn" data-act="zoom" aria-label="${esc(t('Zoom'))}">⤢</button>
+        <button class="tcv-zoom-btn" data-act="zoom" aria-label="${esc(t('Zoom'))}">${I.zoom}</button>
       </div></div>`;
       if (!locationMode && ownerViews.length > 1) {
         html += `<div class="tcv-views">${ownerViews
@@ -265,32 +266,32 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     html += `<section class="tcv-body">`;
     if (isRoot) {
       html += `<h1>${plain(p.name)}</h1>`;
-      if (p.address) html += `<p class="tcv-muted">📍 ${esc(p.address)}</p>`;
+      if (p.address) html += `<p class="tcv-muted tcv-with-ic">${I.pin}<span>${esc(p.address)}</span></p>`;
       if (p.welcome) html += `<p class="tcv-desc">${rich(p.welcome, t)}</p>`;
-      if (opts.note) html += `<p class="tcv-note">🌐 ${esc(opts.note)}</p>`;
+      if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
       if (p.wayInVideo?.url) {
         const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
-        html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span>▶ ${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
+        html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
       }
-      html += `<button class="tcv-searchbar" data-act="search">🔍 ${esc(t('Search: wifi, remote, trash…'))}</button>`;
+      html += `<button class="tcv-searchbar" data-act="search">${I.search}<span>${esc(t('Search: wifi, remote, trash…'))}</span></button>`;
       if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
     } else {
-      html += `<h1><span>${iconOf(e.type)}</span> ${plain(e.name)}</h1>`;
-      if (locationMode) html += `<p class="tcv-muted">📍 ${esc(t('In {place} — the flashing pin on the photo', { place: unkeep(parent!.name) }))}</p>`;
-      else if (parent && pinnedViewIndex(parent, e.id) >= 0) html += `<button class="tcv-link" data-act="where">📍 ${esc(t('Show where it is in {place}', { place: unkeep(parent.name) }))}</button>`;
+      html += `<h1><span class="tcv-chip">${typeIcon(e.type)}</span><span>${plain(e.name)}</span></h1>`;
+      if (locationMode) html += `<p class="tcv-muted tcv-with-ic">${I.pin}<span>${esc(t('In {place} — the flashing pin on the photo', { place: unkeep(parent!.name) }))}</span></p>`;
+      else if (parent && pinnedViewIndex(parent, e.id) >= 0) html += `<button class="tcv-link tcv-with-ic" data-act="where">${I.pin}<span>${esc(t('Show where it is in {place}', { place: unkeep(parent.name) }))}</span></button>`;
       if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
     }
 
     if (e.faqs.length) {
       html += `<h2>${esc(t('Questions'))}</h2>${e.faqs
-        .map((f) => `<details data-faq="${f.id}"${f.id === route.q ? ' open' : ''}><summary>${plain(f.question)}</summary><div>${rich(f.answer, t)}</div></details>`)
+        .map((f) => `<details data-faq="${f.id}"${f.id === route.q ? ' open' : ''}><summary><span>${plain(f.question)}</span>${I.down}</summary><div>${rich(f.answer, t)}</div></details>`)
         .join('')}`;
     }
     if (e.children.length) {
       html += `<h2>${esc(t(isRoot ? 'Places' : 'Inside'))}</h2><div class="tcv-cards">${e.children
         .map((c) => {
           const v = c.views.find((x) => x.image);
-          const pic = v ? `<img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="ic">${iconOf(c.type)}</span>`;
+          const pic = v ? `<img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="ph">${typeIcon(c.type)}</span>`;
           const meta = [c.children.length ? t('{n} inside', { n: c.children.length }) : '', c.faqs.length ? t('{n} Q&A', { n: c.faqs.length }) : ''].filter(Boolean).join(' · ');
           return `<button class="tcv-card" data-go="${c.id}">${pic}<span class="nm">${plain(c.name)}</span>${meta ? `<span class="mt">${esc(meta)}</span>` : ''}</button>`;
         })
@@ -339,8 +340,61 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       });
       photo.querySelector<HTMLElement>('[data-act="zoom"]')!.onclick = () => openZoom(view.image!, unkeep(view.label || photoOwner.name));
     }
+    if (photo) {
+      layoutLabels(photo, highlight);
+      labelObserver?.disconnect();
+      labelObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => layoutLabels(photo, highlight)) : null;
+      labelObserver?.observe(photo);
+      void document.fonts?.ready.then(() => photo.isConnected && layoutLabels(photo, highlight));
+    }
     preload(e, ownerViews.map((v) => v.image!), viewIdx);
     if (wide() || host.classList.contains('side-open')) renderTree();
+  }
+
+  // Pin names: keep them inside the photo and off each other (flip above, else hide the name).
+  let labelObserver: ResizeObserver | null = null;
+  function layoutLabels(photo: HTMLElement, first?: string) {
+    const box = photo.getBoundingClientRect();
+    if (!box.width) return;
+    const pins = [...photo.querySelectorAll<HTMLElement>('.tcv-pin')];
+    pins.sort((a, b) => Number(b.dataset.pin === first) - Number(a.dataset.pin === first) || Number(a.classList.contains('dim')) - Number(b.classList.contains('dim')));
+    // the round icons are always shown: names must not cover them either
+    type Box = { l: number; t: number; r: number; b: number; own: HTMLElement | null };
+    const taken: Box[] = pins.map((p) => {
+      const r = p.querySelector('.ic')!.getBoundingClientRect();
+      return { l: r.left - 2, t: r.top - 2, r: r.right + 2, b: r.bottom + 2, own: p };
+    });
+    const zb = photo.querySelector('.tcv-zoom-btn')?.getBoundingClientRect();
+    if (zb) taken.push({ l: zb.left - 4, t: zb.top - 4, r: zb.right + 4, b: zb.bottom + 4, own: null });
+    const hits = (a: DOMRect, own: HTMLElement) =>
+      taken.some((x) => x.own !== own && a.left < x.r && a.right > x.l && a.top < x.b && a.bottom > x.t);
+    for (const pin of pins) {
+      const lb = pin.querySelector<HTMLElement>('.lb');
+      if (!lb) continue;
+      pin.classList.remove('above', 'nolb');
+      lb.style.setProperty('--dx', '0px');
+      const place = () => {
+        let r = lb.getBoundingClientRect();
+        const dx = r.left < box.left + 4 ? box.left + 4 - r.left : r.right > box.right - 4 ? box.right - 4 - r.right : 0;
+        lb.style.setProperty('--dx', `${dx}px`);
+        r = lb.getBoundingClientRect();
+        return r;
+      };
+      let r = place();
+      if (r.bottom > box.bottom - 2 || hits(r, pin)) {
+        pin.classList.add('above');
+        r = place();
+        if (r.top < box.top + 2 || hits(r, pin)) {
+          pin.classList.remove('above');
+          r = place();
+          if (r.bottom > box.bottom - 2 || hits(r, pin)) {
+            pin.classList.add('nolb');
+            continue;
+          }
+        }
+      }
+      taken.push({ l: r.left - 3, t: r.top - 2, r: r.right + 3, b: r.bottom + 2, own: null });
+    }
   }
 
   function pulse(id: string) {
@@ -481,7 +535,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     list.innerHTML = found
       .map(
         (h, i) =>
-          `<li><button data-hit="${i}"><span class="ic">${h.q ? '❓' : iconOf(h.e.type)}</span><span><b>${esc(h.title)}</b><small>${esc(where(h.e))}</small></span></button></li>`,
+          `<li><button data-hit="${i}"><span class="tcv-chip">${h.q ? I.faq : typeIcon(h.e.type)}</span><span><b>${esc(h.title)}</b><small>${esc(where(h.e))}</small></span></button></li>`,
       )
       .join('');
     list.querySelectorAll<HTMLElement>('[data-hit]').forEach((b) => {
@@ -502,9 +556,9 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     const walk = (e: Entity, depth: number): string => {
       const open = depth === 0 || expanded.has(e.id);
       const toggle = e.children.length && depth
-        ? `<button class="tw" data-tw="${e.id}" aria-label="${open ? '−' : '+'}">${open ? '▾' : '▸'}</button>`
+        ? `<button class="tw${open ? ' open' : ''}" data-tw="${e.id}" aria-label="${open ? '−' : '+'}">${I.next}</button>`
         : '<span class="tw"></span>';
-      const row = `<div class="tcv-tree-row ${e.id === route.e ? 'on' : ''}" style="padding-left:${6 + depth * 16}px">${toggle}<button data-go="${e.id}"><span class="ic">${depth ? iconOf(e.type) : '🏠'}</span><span class="nm">${plain(depth ? e.name : p.name)}</span>${e.faqs.length ? `<small>${e.faqs.length}❓</small>` : ''}</button></div>`;
+      const row = `<div class="tcv-tree-row ${e.id === route.e ? 'on' : ''}" style="padding-left:${6 + depth * 16}px">${toggle}<button data-go="${e.id}"><span class="ic">${depth ? typeIcon(e.type) : I.home}</span><span class="nm">${plain(depth ? e.name : p.name)}</span>${e.faqs.length ? `<small title="${esc(t('Questions'))}">${e.faqs.length}</small>` : ''}</button></div>`;
       return row + (open ? e.children.map((c) => walk(c, depth + 1)).join('') : '');
     };
     const tree = $('.tcv-tree');
@@ -609,6 +663,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     },
     destroy() {
       window.removeEventListener('popstate', onPop);
+      labelObserver?.disconnect();
       host.innerHTML = '';
       host.classList.remove('tcv');
     },

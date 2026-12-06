@@ -78,6 +78,7 @@ export function normalizeProperty(raw: any): Property {
   raw.requests.enabled = raw.requests.enabled !== false;
   raw.address ??= '';
   raw.welcome ??= '';
+  if (typeof raw.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(raw.accent)) delete raw.accent;
   walk(raw.root, (e: any) => {
     e.description ??= '';
     e.faqs ??= [];

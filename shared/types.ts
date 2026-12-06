@@ -80,6 +80,8 @@ export interface Property {
   name: string;
   address: string;
   welcome: string;
+  /** guest page colour (#rrggbb); none = the app's blue */
+  accent?: string;
   wayInVideo: WayInVideo | null;
   requests: RequestSettings; // the guest "Requests" tab
   root: Entity; // the house itself

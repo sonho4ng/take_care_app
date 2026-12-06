@@ -97,6 +97,7 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
   reindex();
   selId = keepSelId && index.has(keepSelId) ? keepSelId : property.root.id;
   viewIdx = 0;
+  if (!keepSelId) settingsOpen = null;
   dirty = false;
   status(t('All changes saved ✓'), 'ok');
   setTab('view');
@@ -187,18 +188,27 @@ function changed() {
   renderAll();
 }
 
+// Guest page colours ('' = the app's blue). Dark enough for white text on buttons.
+const DEFAULT_ACCENT = '#2f5bff';
+let settingsOpen: boolean | null = null; // Stay settings kept open / closed while the panel is redrawn
+const ACCENTS = ['', '#0f766e', '#15803d', '#b45309', '#c2410c', '#be123c', '#7c3aed', '#1f2937'];
+
 function renderLeft() {
   const p = property;
   const v = p.wayInVideo;
   const el = $('left');
   el.innerHTML = `
-    <details class="settings"${p.root.children.length ? '' : ' open'}>
+    <details class="settings" id="stay-settings"${(settingsOpen ?? !p.root.children.length) ? ' open' : ''}>
       <summary>⚙️ ${t('Stay settings')}</summary>
       <p class="muted">${t('Guests read this stay in their own language. You write in: {lang}', { lang: p.lang === 'vi' ? 'Tiếng Việt' : 'English' })}</p>
       <label>${t('Name')}</label><input data-f="name" value="${esc(p.name)}">
       <label>${t('Guest code (what guests type or scan)')}</label><input data-f="code" value="${esc(p.code)}" style="text-transform:uppercase">
       <label>${t('Address')}</label><input data-f="address" value="${esc(p.address)}">
       <label>${t('Welcome message')}</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
+      <label>${t('Guest page colour')}</label>
+      <div class="accents">${ACCENTS.map(
+        (c) => `<button type="button" class="sw${(p.accent ?? '') === c ? ' on' : ''}" data-accent="${c}" style="background:${c || DEFAULT_ACCENT}" title="${c || t('Default')}"></button>`,
+      ).join('')}<label class="sw custom${p.accent && !ACCENTS.includes(p.accent) ? ' on' : ''}" title="${t('Other colour')}" style="${p.accent && !ACCENTS.includes(p.accent) ? `background:${p.accent}` : ''}"><input type="color" id="accent-custom" value="${p.accent ?? DEFAULT_ACCENT}"></label></div>
       <label>${t('Way-in video (optional)')}</label>
       ${
         v
@@ -237,6 +247,17 @@ function renderLeft() {
       renderLeft();
     };
   });
+  const setAccent = (c: string) => {
+    if (c && c !== DEFAULT_ACCENT) property.accent = c;
+    else delete property.accent;
+    save();
+    renderLeft();
+  };
+  el.querySelectorAll<HTMLElement>('[data-accent]').forEach((b) => (b.onclick = () => setAccent(b.dataset.accent!)));
+  const custom = el.querySelector<HTMLInputElement>('#accent-custom');
+  if (custom) custom.onchange = () => setAccent(custom.value.toLowerCase());
+  const st = el.querySelector<HTMLDetailsElement>('#stay-settings')!;
+  st.ontoggle = () => (settingsOpen = st.open);
   bindRequestSettings(el);
   bindTranslations(el, () => flush());
   $('tree-add').onclick = () => {

@@ -13,17 +13,28 @@
   <meta name="apple-mobile-web-app-title" content="Take Care">
   <title>Take Care</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #111; color: #eee; overscroll-behavior: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    html, body { margin: 0; height: 100%; background: #f5f6f8; color: #151b28; overscroll-behavior: none; font-family: var(--tc-font, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif); -webkit-font-smoothing: antialiased; }
     #app { height: 100%; }
-    .loading { text-align: center; padding-top: 40vh; color: #aaa; }
-    .ask { max-width: 360px; margin: 0 auto; padding: 18vh 24px 24px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
-    .ask .logo { font-size: 52px; }
-    .ask h1 { margin: 0; }
-    .ask p { margin: 0; color: #aaa; }
-    .ask input { font-size: 20px; padding: 14px; border-radius: 12px; border: 0; text-align: center; letter-spacing: 3px; text-transform: uppercase; }
-    .ask button { font-size: 17px; padding: 14px; border-radius: 12px; border: 0; background: #2f5bff; color: #fff; font-weight: 600; }
-    .ask .err { color: #ff8a80; }
-    .ask a { color: #9bb2ff; margin-top: 12px; }
+    .loading { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #868fa1; font-size: 14px; }
+    .loading .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #e6e8ee; border-top-color: var(--tc-accent, #2f5bff); animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .ask { min-height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px); background: radial-gradient(120% 60% at 50% 0%, var(--tc-accent-soft, #eef2ff) 0%, #f5f6f8 70%); }
+    .ask-card { width: 100%; max-width: 380px; text-align: center; }
+    .ask-mark { width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 20px; background: var(--tc-accent, #2f5bff); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 30px; box-shadow: 0 10px 28px rgba(47, 91, 255, .28); }
+    .ask-mark svg { stroke-width: 2; }
+    .ask h1 { margin: 0 0 6px; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+    .ask .lead { margin: 0 0 24px; color: #4b5466; font-size: 15.5px; }
+    .ask form { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid #e6e8ee; border-radius: 18px; padding: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 8px 24px rgba(16,24,40,.06); }
+    .ask input { font: inherit; font-size: 20px; font-weight: 650; padding: 14px; border-radius: 12px; border: 1px solid #e6e8ee; background: #f5f6f8; color: #151b28; text-align: center; letter-spacing: .2em; text-transform: uppercase; outline: none; min-width: 0; }
+    .ask input::placeholder { font-weight: 500; letter-spacing: .12em; color: #a3aab8; }
+    .ask input:focus { border-color: var(--tc-accent, #2f5bff); background: #fff; box-shadow: 0 0 0 3px var(--tc-accent-soft, #eef2ff); }
+    .ask .go { font: inherit; font-size: 16px; font-weight: 600; padding: 14px; border-radius: 12px; border: 0; background: var(--tc-accent, #2f5bff); color: #fff; cursor: pointer; }
+    .ask .go:hover { filter: brightness(1.06); }
+    .ask .err { color: #c62828; font-size: 14px; margin: 2px 0 0; }
+    .ask-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .ask-links a, .ask-links button { font: inherit; font-size: 14px; font-weight: 600; color: #4b5466; background: #fff; border: 1px solid #e6e8ee; border-radius: 999px; padding: 8px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+    .ask-links a:hover, .ask-links button:hover { color: var(--tc-accent-ink, #2447d6); border-color: var(--tc-accent-line, #c7d3ff); }
+    .ask-links svg { font-size: 15px; }
   </style>
 </head>
 <body>

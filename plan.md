@@ -300,7 +300,7 @@ Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lư�
   - Mục đang xem được tô đậm; nhánh có thể mở/đóng.
 - **Thanh dưới có 3 phần: FAQ · Home · Requests** (FAQ ở bên trái).
   - **FAQ**: gom mọi câu hỏi của căn nhà vào một chỗ, chia nhóm theo phòng hoặc đồ vật, có ô tìm kiếm ở trên.
-  - Mỗi câu có nút **Xem trên ảnh**, dẫn tới đúng đồ vật.
+  - Mỗi câu có thể có nút **Xem trên ảnh**, dẫn tới đúng đồ vật, là tạo FAQ riêng và có option gán vào đồ vật
   - Nếu không thấy câu trả lời: có nút **Hỏi chủ nhà**, mở tab Requests.
   - Host có thể **ghim** vài câu hay hỏi (ví dụ mật khẩu Wi-Fi, cách dùng bình nóng lạnh) lên đầu tab FAQ.
 - Cả 2 phần đều theo ngôn ngữ khách chọn.

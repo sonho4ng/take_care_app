@@ -1,7 +1,7 @@
 // Guest "FAQ" tab: every question of the stay in one place, grouped by place,
 // with the host's pinned questions first (Wi-Fi password, hot water…) and a search box.
 import type { Entity, Property } from '../../../shared/types';
-import { iconOf } from '../../../shared/templates';
+import { I, typeIcon } from './icons';
 import { indexTree, pathTo, walk } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -37,7 +37,10 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
   const { t } = opts;
 
   host.innerHTML = `<div class="tcf">
-      <div class="tcf-search"><input type="search" placeholder="${esc(t('Search questions…'))}" autocomplete="off"></div>
+      <header class="tcf-head">
+        <h1>${esc(t('FAQ'))}</h1>
+        <label class="tcv-field tcf-search">${I.search}<input type="search" placeholder="${esc(t('Search questions…'))}" autocomplete="off"></label>
+      </header>
       <div class="tcf-body"></div>
     </div>`;
   const body = host.querySelector<HTMLElement>('.tcf-body')!;
@@ -60,30 +63,47 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       const text = norm(`${f.question} ${f.answer} ${e.name} ${o ? `${o.question} ${o.answer}` : ''}`);
       return tokens.every((x) => text.includes(x));
     };
-    const item = (e: Entity, f: Entity['faqs'][number], showWhere: boolean) => `
+    /** Where a question sits under its area ("TV", "Fridge › Temperature dial"); empty for the area itself. */
+    const sub = (e: Entity, areaId: string) => {
+      const ids = pathTo(p.root, e.id);
+      const from = ids.indexOf(areaId);
+      return ids
+        .slice(from + 1)
+        .map((id) => unkeep(index.get(id)!.e.name))
+        .join(' › ');
+    };
+    const item = (e: Entity, f: Entity['faqs'][number], caption: string) => `
       <details class="tcf-q">
-        <summary>${esc(unkeep(f.question))}${showWhere ? `<small>${iconOf(e.type)} ${esc(where(e))}</small>` : ''}</summary>
+        <summary><span class="tx">${esc(unkeep(f.question))}${caption ? `<small>${esc(caption)}</small>` : ''}</span>${I.down}</summary>
         <div class="tcf-a">${rich(f.answer, t)}</div>
-        ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}">📍 ${esc(t('Show on the photo'))}</button>` : ''}
+        ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}">${I.pin}${esc(t('Show on the photo'))}</button>` : ''}
       </details>`;
 
     let html = '';
     const pinned: string[] = [];
-    const groups: string[] = [];
+    // one group per area: the house itself ("General"), then each room / place right under the house
+    const groups = new Map<string, { area: Entity; items: string[] }>();
     let count = 0;
     walk(p.root, (e) => {
       const list = e.faqs.filter((f) => f.question.trim() && matches(e, f));
       if (!list.length) return;
       count += list.length;
-      for (const f of list) if (f.pinned && !tokens.length) pinned.push(item(e, f, true));
+      const ids = pathTo(p.root, e.id);
+      const area = index.get(ids[1] ?? ids[0])!.e;
+      for (const f of list) if (f.pinned && !tokens.length) pinned.push(item(e, f, e.id === p.root.id ? '' : where(e)));
       const rest = tokens.length ? list : list.filter((f) => !f.pinned);
-      if (rest.length)
-        groups.push(`<section class="tcf-group"><h2>${e.id === p.root.id ? '🏠' : iconOf(e.type)} ${esc(where(e))}</h2>${rest.map((f) => item(e, f, false)).join('')}</section>`);
+      if (!rest.length) return;
+      const g = groups.get(area.id) ?? { area, items: [] };
+      groups.set(area.id, g);
+      for (const f of rest) g.items.push(item(e, f, sub(e, area.id)));
     });
-    if (pinned.length) html += `<section class="tcf-group tcf-pinned"><h2>⭐ ${esc(t('Common questions'))}</h2>${pinned.join('')}</section>`;
-    html += groups.join('');
+    if (pinned.length) html += `<section class="tcf-group tcf-pinned"><h2><span class="tcv-chip">${I.star}</span>${esc(t('Common questions'))}</h2>${pinned.join('')}</section>`;
+    for (const { area, items } of groups.values()) {
+      const isHouse = area.id === p.root.id;
+      html += `<section class="tcf-group"><h2><span class="tcv-chip">${isHouse ? I.home : typeIcon(area.type)}</span>${esc(isHouse ? t('General') : unkeep(area.name))}</h2>${items.join('')}</section>`;
+    }
     if (!count) html += `<p class="tcf-none">${esc(t(tokens.length ? 'Nothing found.' : 'No questions yet.'))}</p>`;
-    if (opts.onAsk) html += `<div class="tcf-ask"><p>${esc(t('Can’t find the answer?'))}</p><button data-ask>💬 ${esc(t('Ask the host'))}</button></div>`;
+    if (opts.onAsk) html += `<div class="tcf-ask"><p>${esc(t('Can’t find the answer?'))}</p><button data-ask>${I.chat}${esc(t('Ask the host'))}</button></div>`;
     body.innerHTML = html;
   }
 

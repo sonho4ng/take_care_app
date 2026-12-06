@@ -4,6 +4,7 @@
 //   guest.html?preview=1  host preview: the editor sends the data with postMessage (&lang=ko to preview a language)
 //   guest.html            the last stay opened on this phone, else asks for the code
 // The first visit asks for a language; 🌐 changes it. Texts come translated from the server (never translated here).
+import '@fontsource-variable/inter';
 import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
 import { normalizeProperty } from '../../shared/tree';
@@ -16,6 +17,7 @@ import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/reque
 import { mountViewer } from './viewer/viewer';
 import { mountFaq } from './viewer/faq';
 import { pickLanguage } from './viewer/langPicker';
+import { I } from './viewer/icons';
 
 const LAST_KEY = 'take-care-last-code';
 const LANG_KEY = 'take-care-lang';
@@ -67,8 +69,37 @@ async function changeLanguage() {
   location.reload();
 }
 
+// ---------- the stay's own colour ----------
+const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = (c: number[]) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+function luminance(c: number[]) {
+  const [r, g, b] = c.map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const darkenTo = (c: number[], max: number) => {
+  let x = c;
+  for (let i = 0; i < 40 && luminance(x) > max; i++) x = x.map((v) => v * 0.92);
+  return x;
+};
+const mixWhite = (c: number[], w: number) => c.map((v) => v + (255 - v) * w);
+/** Guest pages use the host's colour (buttons, pins, highlights), made dark enough for white text. */
+function applyAccent(hex: string | undefined) {
+  const st = document.documentElement.style;
+  const keys = ['--tc-accent', '--tc-accent-ink', '--tc-accent-soft', '--tc-accent-line'];
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return keys.forEach((k) => st.removeProperty(k));
+  const c = darkenTo(hexRgb(hex), 0.2);
+  st.setProperty('--tc-accent', rgbHex(c));
+  st.setProperty('--tc-accent-ink', rgbHex(darkenTo(c, 0.13)));
+  st.setProperty('--tc-accent-soft', rgbHex(mixWhite(c, 0.9)));
+  st.setProperty('--tc-accent-line', rgbHex(mixWhite(c, 0.7)));
+}
+
 function show(orig: Property, tr: Record<string, string>, closeable: boolean, mode: Mode = 'cloud') {
   const p = localize(orig, tr);
+  applyAccent(orig.accent);
   const translated = lang !== orig.lang && Object.keys(tr).length > 0;
   const wantTabs = p.requests.enabled;
   const key = `${p.code}|${wantTabs}|${mode}`;
@@ -87,9 +118,9 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
       <div class="tcg-pane" data-pane="home"></div>
       ${wantTabs ? '<div class="tcg-pane" data-pane="requests" hidden></div>' : ''}
       <nav class="tcg-tabs">
-        <button data-tab="faq"><span class="i">❓</span>${t('FAQ')}</button>
-        <button data-tab="home" class="on"><span class="i">🏠</span>${t('Home')}</button>
-        ${wantTabs ? `<button data-tab="requests"><span class="i">🛎️</span>${t('Requests')}<b class="badge" hidden></b></button>` : ''}
+        <button data-tab="faq">${I.faq}<span>${t('FAQ')}</span></button>
+        <button data-tab="home" class="on">${I.home}<span>${t('Home')}</span></button>
+        ${wantTabs ? `<button data-tab="requests">${I.requests}<span>${t('Requests')}</span><b class="badge" hidden></b></button>` : ''}
       </nav>
     </div>`;
   const home = app.querySelector<HTMLElement>('[data-pane="home"]')!;
@@ -163,24 +194,33 @@ function destroyAll() {
 }
 
 function askCode(error?: string) {
+  applyAccent(undefined);
+  document.title = 'Take Care';
   app.innerHTML = `
-    <form class="ask">
-      <div class="logo">🏠</div>
-      <h1>Take Care</h1>
-      <p>${t('Enter the code from your host')}</p>
-      <input name="code" autocomplete="off" autocapitalize="characters" placeholder="${t('Stay code')}" required>
-      <button>${t('Open')}</button>
-      <p class="err" hidden></p>
-      <a href="?demo">${t('Try the demo')}</a>
-      <a href="#" data-lang>🌐 ${t('Language')}</a>
-    </form>`;
+    <main class="ask">
+      <div class="ask-card">
+        <div class="ask-mark">${I.home}</div>
+        <h1>Take Care</h1>
+        <p class="lead">${t('Enter the code from your host')}</p>
+        <form>
+          <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${t('Stay code')}" aria-label="${t('Stay code')}" required>
+          <button class="go">${t('Open')}</button>
+          <p class="err" hidden></p>
+        </form>
+        <div class="ask-links">
+          <a href="?demo">${I.play}${t('Try the demo')}</a>
+          <button type="button" data-lang>${I.globe}${t('Language')}</button>
+        </div>
+      </div>
+    </main>`;
   const form = app.querySelector('form')!;
+  const ask = app.querySelector<HTMLElement>('.ask')!;
   if (error) {
     const el = form.querySelector<HTMLElement>('.err')!;
     el.hidden = false;
     el.textContent = error;
   }
-  form.querySelector<HTMLElement>('[data-lang]')!.onclick = (e) => {
+  ask.querySelector<HTMLElement>('[data-lang]')!.onclick = (e) => {
     e.preventDefault();
     void changeLanguage();
   };
@@ -212,7 +252,7 @@ async function openStay(code: string) {
   // 1) instant: the copy saved on this phone (per language)
   const cached = readCache(code);
   if (cached) show(cached.p, cached.tr, true);
-  else app.innerHTML = `<p class="loading">${t('Loading…')}</p>`;
+  else app.innerHTML = `<div class="loading" role="status"><span class="spin"></span>${t('Loading…')}</div>`;
 
   // 2) fresh copy from the server; re-render only if the host changed something
   if (!cloudConfigured) return cached ? undefined : askCode(t('This site is not connected to a server yet.'));

@@ -5,6 +5,7 @@ import type { GuestRequest, RequestPreset, RequestStatus } from '../../../shared
 import { QUESTION_KIND, STATUS_STEPS, STATUS_TEXT, isOpen } from '../../../shared/requests';
 import type { Property } from '../../../shared/types';
 import { unkeep, type Lang, type T } from '../../../shared/i18n';
+import { I, requestIcon } from './icons';
 
 export interface RequestsApi {
   /** All requests of this phone for this stay. readId: the thread being viewed (clears its unread badge). */
@@ -127,7 +128,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
           ? last.body
           : t(STATUS_TEXT[r.status]);
       return `<button class="tcr-card ${r.guest_unread ? 'unread' : ''}" data-open="${r.id}">
-        <span class="ic">${esc(r.icon || '💬')}</span>
+        <span class="ic">${requestIcon(r.kind, r.icon)}</span>
         <span class="tx">
           <b>${esc(titleOf(r))}</b>
           <small>${esc(line)}</small>
@@ -137,15 +138,15 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     };
     page.innerHTML = `
       <div class="tcr-body">
-        ${opts.notice ? `<p class="tcr-notice">${esc(opts.notice)}</p>` : ''}
+        ${opts.notice ? `<p class="tcr-notice">${I.info}<span>${esc(opts.notice)}</span></p>` : ''}
         <h1>${esc(t('Need something?'))}</h1>
         <p class="tcr-muted">${esc(t('Tap a request and your host will be notified right away.'))}</p>
         <div class="tcr-grid">
           ${presets()
-            .map((p) => `<button class="tcr-preset" data-preset="${esc(p.id)}"><span>${esc(p.icon)}</span>${esc(unkeep(p.label))}</button>`)
+            .map((p) => `<button class="tcr-preset" data-preset="${esc(p.id)}"><span class="ic">${requestIcon(p.id, p.icon)}</span><span class="nm">${esc(unkeep(p.label)).replace(/(\S)-(\S)/g, '$1‑$2') /* no line break at "check-out" */}</span></button>`)
             .join('')}
         </div>
-        <button class="tcr-ask" data-ask>💬 ${esc(t('Ask the host a question'))}</button>
+        <button class="tcr-ask" data-ask>${I.chat}<span>${esc(t('Ask the host a question'))}</span></button>
         ${error ? `<p class="tcr-error">${esc(error)}</p>` : ''}
         ${open.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${open.map(card).join('')}</div>` : ''}
         ${closed.length ? `<h2>${esc(t('Earlier'))}</h2><div class="tcr-list">${closed.map(card).join('')}</div>` : ''}
@@ -176,14 +177,19 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     page.innerHTML = `
       <div class="tcr-thread">
         <div class="tcr-thead">
-          <button class="tcr-back" data-back aria-label="Back">‹</button>
-          <span class="ic">${esc(r.icon || '💬')}</span>
+          <button class="tcr-back" data-back aria-label="${esc(t('Back'))}">${I.back}</button>
+          <span class="ic">${requestIcon(r.kind, r.icon)}</span>
           <b>${esc(titleOf(r))}</b>
         </div>
         <div class="tcr-scroll">
-          ${justSent === r.id ? `<div class="tcr-banner">✅ ${esc(t('Your request has been sent. The host is being notified.'))}</div>` : ''}
           ${steps}
-          <p class="tcr-status s-${r.status}">${esc(t(STATUS_TEXT[r.status]))}</p>
+          ${
+            justSent === r.id && r.status === 'new'
+              ? `<div class="tcr-banner">${I.done}<span>${esc(t('Your request has been sent. The host is being notified.'))}</span></div>`
+              : r.status === 'cancelled'
+                ? ''
+                : `<p class="tcr-status s-${r.status}">${esc(t(STATUS_TEXT[r.status]))}</p>`
+          }
           <div class="tcr-msgs">
             ${r.messages
               .map((m) => {
@@ -199,7 +205,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         </div>
         <form class="tcr-input">
           <textarea rows="1" maxlength="1000" placeholder="${esc(t('Write to the host…'))}"></textarea>
-          <button class="send" aria-label="${esc(t('Send'))}">➤</button>
+          <button class="send" aria-label="${esc(t('Send'))}">${I.send}</button>
         </form>
       </div>`;
     page.querySelector<HTMLElement>('[data-back]')!.onclick = () => {
@@ -262,7 +268,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     sheet.innerHTML = `
       <div class="tcr-sheet-bg" data-x></div>
       <form class="tcr-sheet-card">
-        <div class="tcr-sheet-title"><span>${esc(preset?.icon ?? '💬')}</span>${esc(preset ? unkeep(preset.label) : t('Ask the host'))}</div>
+        <div class="tcr-sheet-title"><span class="ic">${requestIcon(preset?.id ?? QUESTION_KIND, preset?.icon)}</span>${esc(preset ? unkeep(preset.label) : t('Ask the host'))}</div>
         <textarea maxlength="1000" rows="3" placeholder="${esc(t(isQuestion ? 'Your question…' : 'Add a note (optional), e.g. how many, when…'))}" ${isQuestion ? 'required' : ''}></textarea>
         <p class="tcr-error" hidden></p>
         <div class="tcr-row">

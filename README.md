@@ -102,6 +102,12 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 - Khách: cây mục lục luôn hiện bên trái trên màn hình rộng; trên điện thoại bấm ☰ để mở.
 - Thanh dưới: **Hỏi đáp · Trang chủ · Yêu cầu**. Tab Hỏi đáp gom mọi câu hỏi theo khu vực, có ô tìm, nút *Xem trên ảnh* và *Hỏi chủ nhà*. Host bấm ☆ cạnh câu hỏi để đưa nó lên đầu tab.
 
+## Giao diện khách
+- Một bộ biểu tượng nét đơn (Lucide, giấy phép ISC) thay cho emoji, nên trông giống nhau trên mọi máy. Nút yêu cầu do host tự thêm vẫn dùng emoji host chọn.
+- Font Inter (đi kèm web, có đủ dấu tiếng Việt; chữ Hoa/Hàn/Nhật dùng font của máy).
+- **Màu trang khách**: Stay settings → chọn 1 trong 8 màu hoặc màu bất kỳ. Nút, ghim, chỗ đang chọn đổi theo màu đó; màu quá sáng được tự làm đậm để chữ trắng vẫn dễ đọc.
+- Tên trên ảnh tự tránh mép ảnh và tránh đè nhau; không đủ chỗ thì ẩn tên (bấm vào ghim vẫn mở được).
+
 ## Đồng bộ web ↔ app
 - Tự lưu sau mỗi lần sửa (khoảng 1 giây).
 - Nếu cùng một căn nhà đang được sửa ở hai nơi, nơi lưu sau sẽ được báo "changed on another device" và tải lại bản mới nhất, không ghi đè mất dữ liệu.

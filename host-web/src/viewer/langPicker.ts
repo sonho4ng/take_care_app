@@ -1,6 +1,7 @@
 // Guest language picker: shown on the first visit, and from the 🌐 button.
 import { LANGS, guessLang, makeT, type Lang } from '../../../shared/i18n';
 import { GUEST_TEXT } from '../../../shared/guestText';
+import { I } from './icons';
 
 /** Resolves with the chosen language (or the current one when closed without choosing). */
 export function pickLanguage(current: Lang | null, firstTime: boolean): Promise<Lang> {
@@ -11,7 +12,7 @@ export function pickLanguage(current: Lang | null, firstTime: boolean): Promise<
     box.className = 'tcl' + (firstTime ? ' full' : '');
     box.innerHTML = `
       <div class="tcl-card" role="dialog" aria-modal="true">
-        <div class="globe">🌐</div>
+        <div class="globe">${I.globe}</div>
         <h2>${t('Choose your language')}</h2>
         <p>Language · Ngôn ngữ · 语言 · 언어 · 言語 · Langue</p>
         <div class="grid">${LANGS.map(
