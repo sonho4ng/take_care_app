@@ -1,6 +1,6 @@
 // Everything that talks to Supabase (login, properties, 360 photo uploads).
 import { createClient, type Session } from '@supabase/supabase-js';
-import type { Property } from '../../shared/types';
+import type { Img, Property } from '../../shared/types';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -107,10 +107,11 @@ export async function deleteProperty(id: string) {
   if (error) throw error;
 }
 
-export async function fetchStay(code: string): Promise<Property | null> {
+/** Raw stay data for guests (normalize it before use), or null if the code does not exist. */
+export async function fetchStay(code: string): Promise<unknown> {
   const { data, error } = await sb().rpc('get_stay', { p_code: code });
   if (error) throw error;
-  return (data as Property) ?? null;
+  return data ?? null;
 }
 
 function friendly(error: { code?: string; message: string }): Error {
@@ -119,42 +120,102 @@ function friendly(error: { code?: string; message: string }): Error {
   return new Error(error.message);
 }
 
-// ---------------- 360 photos ----------------
-const MAX_WIDTH = 8192; // larger panoramas fail on many phones' GPUs
+// ---------------- photos & video ----------------
+const BUCKET = 'media';
+const YEAR = '31536000'; // file names never change, so browsers/CDN may keep them for a year
+const SIZES = [320, 1280, 2560]; // thumb, medium (phones), full (zoom)
 
-/** Downscale very large panoramas and re-encode as JPEG. Returns the original file if small enough. */
-async function prepareImage(file: File): Promise<{ blob: Blob; width: number; height: number }> {
-  const bitmap = await createImageBitmap(file);
-  const { width, height } = bitmap;
-  if (width <= MAX_WIDTH && file.type === 'image/jpeg') {
-    bitmap.close();
-    return { blob: file, width, height };
-  }
-  const scale = Math.min(1, MAX_WIDTH / width);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process the image.'))), 'image/jpeg', 0.88),
-  );
-  return { blob, width: canvas.width, height: canvas.height };
+async function userId(): Promise<string> {
+  const user = (await sb().auth.getUser()).data.user;
+  if (!user) throw new Error('Please sign in again.');
+  return user.id;
 }
 
-/** Uploads a 360 photo and returns its public URL. */
-export async function uploadPanorama(file: File, propertyId: string): Promise<{ url: string; warning?: string }> {
-  const client = sb();
-  const user = (await client.auth.getUser()).data.user;
-  if (!user) throw new Error('Please sign in again.');
-  const { blob, width, height } = await prepareImage(file);
-  const ratio = width / height;
-  const warning =
-    Math.abs(ratio - 2) > 0.05
-      ? `This photo is ${width}×${height}. A 360° photo should be twice as wide as it is tall (equirectangular), so it may look distorted.`
-      : undefined;
-  const path = `${user.id}/${propertyId}/${crypto.randomUUID()}.jpg`;
-  const { error } = await client.storage.from('panoramas').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
-  if (error) throw error;
-  return { url: client.storage.from('panoramas').getPublicUrl(path).data.publicUrl, warning };
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+/** WebP if this browser can make it (smaller), else JPEG. */
+async function encode(canvas: HTMLCanvasElement): Promise<{ blob: Blob; ext: string; type: string }> {
+  const webp = await canvasBlob(canvas, 'image/webp', 0.82);
+  if (webp && webp.type === 'image/webp') return { blob: webp, ext: 'webp', type: 'image/webp' };
+  const jpg = await canvasBlob(canvas, 'image/jpeg', 0.85);
+  if (!jpg) throw new Error('Could not process the image.');
+  return { blob: jpg, ext: 'jpg', type: 'image/jpeg' };
+}
+
+async function upload(path: string, blob: Blob, contentType: string): Promise<string> {
+  const { error } = await sb().storage.from(BUCKET).upload(path, blob, { contentType, cacheControl: YEAR, upsert: false });
+  if (error) {
+    if (/bucket not found/i.test(error.message)) throw new Error('Storage is not set up: run supabase/migrations/20261207000000_v2_media.sql in Supabase.');
+    throw error;
+  }
+  return sb().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Makes 3 sizes of a photo in the browser (no server work) and uploads them. */
+export async function uploadPhoto(file: File | Blob, propertyId: string): Promise<Img> {
+  const uid = await userId();
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+  const { width, height } = bitmap;
+  const base = `${uid}/${propertyId}/${crypto.randomUUID()}`;
+  const src: Img['src'] = [];
+  // e.g. 4000 px wide → 320, 1280, 2560; 1000 px wide → 320, 1000
+  const widths = [...new Set(SIZES.map((s) => Math.min(s, width)))];
+  for (const w of widths) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = Math.round((height * w) / width);
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const { blob, ext, type } = await encode(canvas);
+    src.push({ w, url: await upload(`${base}-${w}.${ext}`, blob, type) });
+  }
+  bitmap.close();
+  const full = src[src.length - 1].w;
+  return { w: full, h: Math.round((height * full) / width), src };
+}
+
+export const MAX_VIDEO_MB = 50;
+
+/** Uploads the way-in video and a poster frame. */
+export async function uploadVideo(file: File, propertyId: string): Promise<{ url: string; poster?: string }> {
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`The video is larger than ${MAX_VIDEO_MB} MB. Please shorten or compress it, or use a YouTube link.`);
+  const uid = await userId();
+  const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
+  const url = await upload(`${uid}/${propertyId}/${crypto.randomUUID()}.${ext}`, file, file.type || 'video/mp4');
+  let poster: string | undefined;
+  try {
+    const frame = await videoFrame(file);
+    if (frame) poster = (await uploadPhoto(frame, propertyId)).src[0].url;
+  } catch {
+    // poster is optional
+  }
+  return { url, poster };
+}
+
+/** First frame (at ~1s) of a video, as an image. */
+function videoFrame(file: File): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.src = URL.createObjectURL(file);
+    const done = (b: Blob | null) => {
+      URL.revokeObjectURL(v.src);
+      resolve(b);
+    };
+    v.onloadeddata = () => (v.currentTime = Math.min(1, v.duration / 2 || 0));
+    v.onseeked = () => {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext('2d')!.drawImage(v, 0, 0);
+      c.toBlob(done, 'image/jpeg', 0.85);
+    };
+    v.onerror = () => done(null);
+    setTimeout(() => done(null), 8000);
+  });
 }

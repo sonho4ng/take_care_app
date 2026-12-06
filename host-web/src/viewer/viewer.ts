@@ -1,0 +1,520 @@
+// Guest viewer: walk the entity tree (house → rooms → objects → points) on normal photos.
+// Used by the guest page, the host preview and (through the guest page) the mobile app.
+import './viewer.css';
+import type { Entity, Img, Property } from '../../../shared/types';
+import { iconOf } from '../../../shared/templates';
+import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
+
+export interface ViewerOptions {
+  /** show ✕ (leave this stay) */
+  closeButton?: boolean;
+  onClose?: () => void;
+  /** use browser history so the phone's back button walks back */
+  useHistory?: boolean;
+}
+
+interface Route {
+  e: string; // entity id
+  v?: number; // view index
+  hl?: string; // child id to highlight (pulse)
+  q?: string; // faq id to open
+}
+
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0111/g, 'd')
+    .replace(/[^a-z0-9\s]/g, '');
+
+function youtubeId(url: string): string | null {
+  const m = url.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{6,})/);
+  return m ? m[1] : null;
+}
+
+function send(msg: object) {
+  const w = window as any;
+  if (w.ReactNativeWebView) w.ReactNativeWebView.postMessage(JSON.stringify(msg));
+}
+
+const saveData = () => !!(navigator as any).connection?.saveData;
+
+export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOptions = {}) {
+  let p = initial;
+  let index = indexTree(p.root);
+  let route: Route = { e: p.root.id };
+  const pulseTimers: number[] = [];
+
+  host.classList.add('tcv');
+  host.innerHTML = `
+    <header class="tcv-top">
+      <button class="tcv-icon" data-act="up" aria-label="Back">←</button>
+      <nav class="tcv-crumbs"></nav>
+      <button class="tcv-icon" data-act="search" aria-label="Search">🔍</button>
+      <button class="tcv-icon" data-act="tree" aria-label="Everything">☰</button>
+      ${opts.closeButton ? '<button class="tcv-icon" data-act="close" aria-label="Close">✕</button>' : ''}
+    </header>
+    <main class="tcv-page"></main>
+    <div class="tcv-overlay" data-ov="search" hidden>
+      <div class="tcv-ov-head"><input type="search" placeholder="Search anything… wifi, remote, trash" autocomplete="off"><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <ul class="tcv-results"></ul>
+    </div>
+    <div class="tcv-overlay" data-ov="tree" hidden>
+      <div class="tcv-ov-head"><b>Everything in this stay</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-tree"></div>
+    </div>
+    <div class="tcv-overlay tcv-dark" data-ov="zoom" hidden>
+      <div class="tcv-ov-head"><span></span><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-zoom"><img alt=""></div>
+    </div>
+    <div class="tcv-overlay tcv-dark" data-ov="video" hidden>
+      <div class="tcv-ov-head"><b>Way in</b><button class="tcv-icon" data-act="ov-close">✕</button></div>
+      <div class="tcv-video"></div>
+    </div>`;
+
+  const $ = <T extends HTMLElement = HTMLElement>(sel: string) => host.querySelector(sel) as T;
+  const page = $('.tcv-page');
+
+  // ---------------- navigation ----------------
+  function go(r: Route, replace = false) {
+    route = r;
+    if (opts.useHistory) {
+      const url = new URL(location.href);
+      url.hash = r.e === p.root.id && r.v === undefined ? '' : `e=${r.e}${r.v !== undefined ? `&v=${r.v}` : ''}`;
+      if (replace) history.replaceState({ tc: r }, '', url);
+      else history.pushState({ tc: r }, '', url);
+    }
+    render();
+  }
+  // ---- zoom-in transition when going DOWN to a child ----
+  let enterOrigin: string | null = null; // transform-origin for the next photo's entrance
+  let zooming = false;
+  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  function firstImageOf(id: string): Img | null {
+    const c = index.get(id)?.e;
+    const v = c?.views.find((x) => x.image);
+    return v?.image ?? null;
+  }
+
+  /** The current photo grows into the child's pin, then the child's photo opens from that spot. */
+  async function zoomInto(childId: string) {
+    if (zooming) return;
+    const photo = page.querySelector<HTMLElement>('.tcv-photo');
+    const visible = photo && photo.getBoundingClientRect().bottom > 60;
+    // A child without its own photo is shown on this same photo (pin flashing): no zoom.
+    const next = firstImageOf(childId);
+    if (!photo || !visible || !next || reducedMotion()) return go({ e: childId });
+    zooming = true;
+    const pin = photo.querySelector<HTMLElement>(`[data-pin="${CSS.escape(childId)}"]`);
+    const origin = pin ? `${pin.style.left} ${pin.style.top}` : '50% 50%';
+
+    // load the child's photo while zooming, so it is ready when the animation ends
+    const ready = new Promise<void>((res) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.src = pickSrc(next, 1280);
+      im.decode().then(res, res);
+      setTimeout(res, 900);
+    });
+
+    page.scrollTo({ top: 0 });
+    photo.style.transformOrigin = origin;
+    photo.classList.add('tcv-leave');
+    await Promise.all([new Promise((r) => setTimeout(r, 420)), ready]);
+    enterOrigin = origin;
+    zooming = false;
+    go({ e: childId });
+  }
+
+  function isChildOfCurrent(id: string) {
+    return index.get(id)?.parent?.id === route.e;
+  }
+
+  function onPop(ev: PopStateEvent) {
+    route = (ev.state && ev.state.tc) || routeFromHash() || { e: p.root.id };
+    closeOverlays();
+    render();
+  }
+  function routeFromHash(): Route | null {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const e = h.get('e');
+    if (!e || !index.has(e)) return null;
+    const v = h.get('v');
+    return { e, v: v !== null ? Number(v) : undefined };
+  }
+  if (opts.useHistory) {
+    route = routeFromHash() ?? route;
+    history.replaceState({ tc: route }, '', location.href);
+    window.addEventListener('popstate', onPop);
+  }
+
+  function up() {
+    const cur = index.get(route.e);
+    if (cur?.parent) {
+      const vi = pinnedViewIndex(cur.parent, cur.e.id);
+      go({ e: cur.parent.id, v: vi >= 0 ? vi : undefined, hl: cur.e.id });
+    }
+  }
+
+  // ---------------- render ----------------
+  function render() {
+    for (const t of pulseTimers.splice(0)) clearTimeout(t);
+    if (!index.has(route.e)) route = { e: p.root.id };
+    const { e, parent } = index.get(route.e)!;
+    const isRoot = !parent;
+
+    // header
+    $('[data-act="up"]').style.visibility = isRoot ? 'hidden' : 'visible';
+    const ids = pathTo(p.root, e.id);
+    $('.tcv-crumbs').innerHTML = ids
+      .map((id, i) => {
+        const x = index.get(id)!.e;
+        const label = i === 0 ? '🏠' : esc(x.name);
+        return i === ids.length - 1 ? `<span>${label}</span>` : `<button data-go="${id}">${label}</button><i>›</i>`;
+      })
+      .join('');
+    $('.tcv-crumbs').scrollLeft = 1e6;
+    document.title = isRoot ? p.name : `${e.name} · ${p.name}`;
+
+    // which photo: own view, or the parent's photo where this entity is pinned
+    const views = e.views.filter((v) => v.image);
+    let photoOwner = e;
+    let viewIdx = Math.min(Math.max(route.v ?? 0, 0), Math.max(views.length - 1, 0));
+    let highlight = route.hl;
+    let locationMode = false;
+    if (!views.length && parent) {
+      const pi = pinnedViewIndex(parent, e.id);
+      if (pi >= 0) {
+        photoOwner = parent;
+        viewIdx = pi;
+        highlight = e.id;
+        locationMode = true;
+      }
+    }
+    const ownerViews = photoOwner.views.filter((v) => v.image);
+    const view = ownerViews[viewIdx];
+
+    let html = '';
+    if (view?.image) {
+      const im = view.image;
+      const ratio = im.w / im.h;
+      html += `<div class="tcv-photo-wrap"><div class="tcv-photo" style="aspect-ratio:${im.w}/${im.h};width:min(100%, calc(62vh * ${ratio.toFixed(4)}))">
+        <img alt="${esc(view.label)}" src="${esc(pickSrc(im, 1280))}" srcset="${esc(srcset(im))}" sizes="(max-width: 900px) 100vw, 900px" decoding="async" crossorigin="anonymous" draggable="false">
+        ${view.pins
+          .map((pin) => {
+            const c = index.get(pin.childId)?.e;
+            if (!c) return '';
+            const dim = locationMode && c.id !== e.id ? ' dim' : '';
+            return `<button class="tcv-pin${dim}" data-pin="${c.id}" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${iconOf(c.type)}</span><span class="lb">${esc(c.name)}</span></button>`;
+          })
+          .join('')}
+        ${ownerViews.length > 1 ? `<div class="tcv-dots">${ownerViews.map((_, i) => `<i class="${i === viewIdx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+        <button class="tcv-zoom-btn" data-act="zoom" aria-label="Zoom">⤢</button>
+      </div></div>`;
+      if (!locationMode && ownerViews.length > 1) {
+        html += `<div class="tcv-views">${ownerViews
+          .map(
+            (v, i) =>
+              `<button data-view="${i}" class="${i === viewIdx ? 'on' : ''}"><img src="${esc(thumbUrl(v.image!))}" alt="" crossorigin="anonymous" loading="lazy"><span>${esc(v.label || `View ${i + 1}`)}</span></button>`,
+          )
+          .join('')}</div>`;
+      }
+    }
+
+    html += `<section class="tcv-body">`;
+    if (isRoot) {
+      html += `<h1>${esc(p.name)}</h1>`;
+      if (p.address) html += `<p class="tcv-muted">📍 ${esc(p.address)}</p>`;
+      if (p.welcome) html += `<p class="tcv-desc">${esc(p.welcome)}</p>`;
+      if (p.wayInVideo?.url) {
+        const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
+        html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span>▶ Way in${p.wayInVideo.caption ? ` — ${esc(p.wayInVideo.caption)}` : ''}</span></button>`;
+      }
+      html += `<button class="tcv-searchbar" data-act="search">🔍 Search: wifi, remote, trash…</button>`;
+      if (e.description) html += `<p class="tcv-desc">${esc(e.description)}</p>`;
+    } else {
+      html += `<h1><span>${iconOf(e.type)}</span> ${esc(e.name)}</h1>`;
+      if (locationMode) html += `<p class="tcv-muted">📍 In ${esc(parent!.name)} — the flashing pin on the photo</p>`;
+      else if (parent && pinnedViewIndex(parent, e.id) >= 0) html += `<button class="tcv-link" data-act="where">📍 Show where it is in ${esc(parent.name)}</button>`;
+      if (e.description) html += `<p class="tcv-desc">${esc(e.description)}</p>`;
+    }
+
+    if (e.faqs.length) {
+      html += `<h2>Questions</h2>${e.faqs
+        .map((f) => `<details data-faq="${f.id}"${f.id === route.q ? ' open' : ''}><summary>${esc(f.question)}</summary><div>${esc(f.answer)}</div></details>`)
+        .join('')}`;
+    }
+    if (e.children.length) {
+      html += `<h2>${isRoot ? 'Places' : 'Inside'}</h2><div class="tcv-cards">${e.children
+        .map((c) => {
+          const v = c.views.find((x) => x.image);
+          const pic = v ? `<img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="ic">${iconOf(c.type)}</span>`;
+          const meta = [c.children.length ? `${c.children.length} inside` : '', c.faqs.length ? `${c.faqs.length} Q&A` : ''].filter(Boolean).join(' · ');
+          return `<button class="tcv-card" data-go="${c.id}">${pic}<span class="nm">${esc(c.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}</button>`;
+        })
+        .join('')}</div>`;
+    }
+    if (!isRoot && !e.description && !e.faqs.length && !e.children.length) html += `<p class="tcv-muted">No details yet.</p>`;
+    html += `</section>`;
+
+    page.innerHTML = html;
+    page.scrollTop = 0;
+
+    // entrance after a zoom-in: the new photo opens from where the pin was
+    const entering = page.querySelector<HTMLElement>('.tcv-photo');
+    if (enterOrigin) {
+      if (entering) {
+        entering.style.transformOrigin = enterOrigin;
+        entering.classList.add('tcv-enter');
+        entering.addEventListener('animationend', () => entering.classList.remove('tcv-enter'), { once: true });
+      }
+      page.querySelector('.tcv-body')?.classList.add('tcv-fade');
+      enterOrigin = null;
+    }
+
+    // pins
+    page.querySelectorAll<HTMLElement>('[data-pin]').forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const id = b.dataset.pin!;
+        if (locationMode && id === e.id) return pulse(id);
+        if (isChildOfCurrent(id)) void zoomInto(id);
+        else go({ e: id });
+      };
+    });
+    if (highlight) pulse(highlight);
+    // open FAQ from search
+    if (route.q) page.querySelector(`[data-faq="${CSS.escape(route.q)}"]`)?.scrollIntoView({ block: 'center' });
+    // view tabs + swipe
+    page.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => {
+      b.onclick = () => go({ e: e.id, v: Number(b.dataset.view) }, true);
+    });
+    const photo = page.querySelector<HTMLElement>('.tcv-photo');
+    if (photo && view?.image) {
+      if (!locationMode && ownerViews.length > 1) bindSwipe(photo, (dir) => {
+        const next = viewIdx + dir;
+        if (next >= 0 && next < ownerViews.length) go({ e: e.id, v: next }, true);
+      });
+      photo.querySelector<HTMLElement>('[data-act="zoom"]')!.onclick = () => openZoom(view.image!, view.label || photoOwner.name);
+    }
+    preload(e, ownerViews.map((v) => v.image!), viewIdx);
+  }
+
+  function pulse(id: string) {
+    const el = page.querySelector(`[data-pin="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.classList.remove('pulse');
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add('pulse');
+    pulseTimers.push(window.setTimeout(() => el.classList.remove('pulse'), 4000));
+  }
+
+  function bindSwipe(el: HTMLElement, cb: (dir: 1 | -1) => void) {
+    let x0 = 0;
+    let y0 = 0;
+    el.addEventListener('touchstart', (e) => {
+      x0 = e.touches[0].clientX;
+      y0 = e.touches[0].clientY;
+    }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - x0;
+      const dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) cb(dx < 0 ? 1 : -1);
+    });
+  }
+
+  // Load the other views and children's thumbnails in the background (not on data saver).
+  function preload(e: Entity, imgs: Img[], current: number) {
+    if (saveData()) return;
+    const run = () => {
+      const want = Math.min(window.innerWidth * (window.devicePixelRatio || 1), 1280);
+      imgs.forEach((im, i) => {
+        if (i !== current) new Image().src = pickSrc(im, want);
+      });
+      for (const c of e.children) {
+        const v = c.views.find((x) => x.image);
+        if (v) new Image().src = thumbUrl(v.image!);
+      }
+    };
+    const ric = (window as any).requestIdleCallback as ((cb: () => void) => void) | undefined;
+    if (ric) ric(run);
+    else setTimeout(run, 400);
+  }
+
+  // ---------------- overlays ----------------
+  function closeOverlays() {
+    host.querySelectorAll<HTMLElement>('.tcv-overlay').forEach((o) => (o.hidden = true));
+    $('.tcv-video').innerHTML = '';
+  }
+  function openOverlay(name: string) {
+    closeOverlays();
+    $(`[data-ov="${name}"]`).hidden = false;
+  }
+
+  function openZoom(im: Img, label: string) {
+    openOverlay('zoom');
+    $('[data-ov="zoom"] .tcv-ov-head span').textContent = label;
+    const box = $('.tcv-zoom');
+    const imgEl = box.querySelector('img')!;
+    box.classList.remove('big');
+    imgEl.src = pickSrc(im, 1280);
+    const full = fullUrl(im);
+    if (full !== imgEl.src) {
+      const hi = new Image();
+      hi.onload = () => (imgEl.src = full);
+      hi.src = full;
+    }
+    imgEl.onclick = (ev) => {
+      const r = imgEl.getBoundingClientRect();
+      const fx = (ev.clientX - r.left) / r.width;
+      const fy = (ev.clientY - r.top) / r.height;
+      box.classList.toggle('big');
+      if (box.classList.contains('big')) {
+        box.scrollLeft = fx * imgEl.offsetWidth - box.clientWidth / 2;
+        box.scrollTop = fy * imgEl.offsetHeight - box.clientHeight / 2;
+      }
+    };
+  }
+
+  function openVideo() {
+    const v = p.wayInVideo;
+    if (!v) return;
+    openOverlay('video');
+    const box = $('.tcv-video');
+    if (v.kind === 'youtube') {
+      const id = youtubeId(v.url);
+      box.innerHTML = id
+        ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+        : `<p>This video link is not valid.</p>`;
+    } else {
+      box.innerHTML = `<video controls playsinline autoplay preload="metadata" ${v.poster ? `poster="${esc(v.poster)}"` : ''} src="${esc(v.url)}"></video>`;
+    }
+    if (v.caption) box.insertAdjacentHTML('beforeend', `<p>${esc(v.caption)}</p>`);
+  }
+
+  // search
+  type Hit = { e: Entity; q?: string; title: string; text: string };
+  let hits: Hit[] = [];
+  function buildSearch() {
+    hits = [];
+    index.forEach(({ e }) => {
+      if (e.id !== p.root.id) hits.push({ e, title: e.name, text: norm(`${e.name} ${e.description} ${e.type}`) });
+      for (const f of e.faqs) hits.push({ e, q: f.id, title: f.question, text: norm(`${f.question} ${f.answer} ${e.name}`) });
+    });
+  }
+  function where(e: Entity) {
+    return pathTo(p.root, e.id)
+      .slice(1)
+      .map((id) => index.get(id)!.e.name)
+      .join(' › ');
+  }
+  function renderResults() {
+    const input = $<HTMLInputElement>('[data-ov="search"] input');
+    const tokens = norm(input.value).split(/\s+/).filter(Boolean);
+    const list = $('.tcv-results');
+    // best first: the title matches, then questions, then matches only in descriptions/answers
+    const score = (h: Hit) => {
+      const title = norm(h.title);
+      return (tokens.every((t) => title.includes(t)) ? 0 : 2) + (h.q ? 1 : 0);
+    };
+    const found = tokens.length
+      ? hits
+          .filter((h) => tokens.every((t) => h.text.includes(t)))
+          .map((h, i) => ({ h, s: score(h), i }))
+          .sort((a, b) => a.s - b.s || a.i - b.i)
+          .map((x) => x.h)
+          .slice(0, 50)
+      : hits.filter((h) => h.q).slice(0, 50);
+    if (!found.length) {
+      list.innerHTML = `<li class="none">Nothing found. Please message your host.</li>`;
+      return;
+    }
+    list.innerHTML = found
+      .map(
+        (h, i) =>
+          `<li><button data-hit="${i}"><span class="ic">${h.q ? '❓' : iconOf(h.e.type)}</span><span><b>${esc(h.title)}</b><small>${esc(where(h.e))}</small></span></button></li>`,
+      )
+      .join('');
+    list.querySelectorAll<HTMLElement>('[data-hit]').forEach((b) => {
+      b.onclick = () => {
+        const h = found[Number(b.dataset.hit)];
+        closeOverlays();
+        go({ e: h.e.id, q: h.q });
+      };
+    });
+  }
+
+  function renderTree() {
+    const walk = (e: Entity, depth: number): string =>
+      `<button data-go="${e.id}" style="padding-left:${12 + depth * 18}px" class="${e.id === route.e ? 'on' : ''}"><span>${depth ? iconOf(e.type) : '🏠'}</span> ${esc(depth ? e.name : p.name)}${e.faqs.length ? ` <small>${e.faqs.length} Q&A</small>` : ''}</button>` +
+      e.children.map((c) => walk(c, depth + 1)).join('');
+    $('.tcv-tree').innerHTML = walk(p.root, 0);
+  }
+
+  // ---------------- events (delegated) ----------------
+  host.addEventListener('click', (ev) => {
+    const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-act], [data-go]');
+    if (!t || !host.contains(t)) return;
+    if (t.dataset.go) {
+      const id = t.dataset.go;
+      // cards on the page that open a child → zoom-in; breadcrumbs / tree → plain jump
+      const down = t.classList.contains('tcv-card') && isChildOfCurrent(id);
+      closeOverlays();
+      if (down) void zoomInto(id);
+      else go({ e: id });
+      return;
+    }
+    switch (t.dataset.act) {
+      case 'up':
+        up();
+        break;
+      case 'search':
+        openOverlay('search');
+        renderResults();
+        $<HTMLInputElement>('[data-ov="search"] input').focus();
+        break;
+      case 'tree':
+        openOverlay('tree');
+        renderTree();
+        break;
+      case 'video':
+        openVideo();
+        break;
+      case 'where': {
+        const cur = index.get(route.e);
+        if (cur?.parent) go({ e: cur.parent.id, v: pinnedViewIndex(cur.parent, cur.e.id), hl: cur.e.id });
+        break;
+      }
+      case 'ov-close':
+        closeOverlays();
+        break;
+      case 'close':
+        send({ type: 'close' });
+        opts.onClose?.();
+        break;
+    }
+  });
+  $<HTMLInputElement>('[data-ov="search"] input').addEventListener('input', renderResults);
+
+  buildSearch();
+  render();
+
+  return {
+    /** New data (e.g. host saved): keep the guest where they are if possible. */
+    update(next: Property) {
+      p = next;
+      index = indexTree(p.root);
+      buildSearch();
+      render();
+    },
+    destroy() {
+      window.removeEventListener('popstate', onPop);
+      host.innerHTML = '';
+      host.classList.remove('tcv');
+    },
+  };
+}

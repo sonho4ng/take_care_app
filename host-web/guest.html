@@ -6,15 +6,15 @@
   <link rel="icon" href="data:,">
   <link rel="manifest" href="guest.webmanifest">
   <link rel="apple-touch-icon" href="icons/guest-180.png">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Take Care">
   <title>Take Care</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    iframe { border: 0; width: 100%; height: 100%; display: block; }
+    html, body { margin: 0; height: 100%; background: #111; color: #eee; overscroll-behavior: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #app { height: 100%; }
     .loading { text-align: center; padding-top: 40vh; color: #aaa; }
     .ask { max-width: 360px; margin: 0 auto; padding: 18vh 24px 24px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
     .ask .logo { font-size: 52px; }
@@ -27,6 +27,7 @@
   </style>
 </head>
 <body>
+  <div id="app"></div>
   <script type="module" src="/src/guest.ts"></script>
 </body>
 </html>

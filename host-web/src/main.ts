@@ -1,9 +1,8 @@
 // Host site: sign in → my stays → editor. Same page runs in the browser and inside the mobile app.
-import '@photo-sphere-viewer/core/index.css';
-import '@photo-sphere-viewer/markers-plugin/index.css';
 import './style.css';
 
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
+import { countDescendants, normalizeProperty } from '../../shared/tree';
 import {
   cloudConfigured,
   codeAvailable,
@@ -24,6 +23,14 @@ import { bindEditorActions, closeEditor, emptyProperty, flush, hasUnsavedChanges
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
 
 const CODE_RE = /^[A-Z0-9]{3,20}$/;
+
+function countPlaces(data: unknown): number {
+  try {
+    return countDescendants(normalizeProperty(structuredClone(data)).root);
+  } catch {
+    return 0;
+  }
+}
 
 // ---------------- auth ----------------
 type AuthMode = 'signin' | 'signup' | 'reset' | 'newpass';
@@ -116,8 +123,8 @@ async function renderStays() {
       .map(
         (r) => `<div class="stay-card" data-id="${r.id}">
           <div class="stay-main">
-            <div class="stay-name">${esc(r.data.name || '(no name)')}</div>
-            <div class="muted">Code <b>${esc(r.code)}</b> · ${r.data.scenes.length} places · updated ${new Date(r.updated_at).toLocaleString()}</div>
+            <div class="stay-name">${esc((r.data as any).name || '(no name)')}</div>
+            <div class="muted">Code <b>${esc(r.code)}</b> · ${countPlaces(r.data)} items · updated ${new Date(r.updated_at).toLocaleString()}</div>
           </div>
           <div class="stay-actions">
             <button class="primary" data-open>Open</button>
@@ -130,7 +137,7 @@ async function renderStays() {
       const r = rows.find((x) => x.id === card.dataset.id)!;
       card.querySelector<HTMLButtonElement>('[data-open]')!.onclick = () => openStay(r);
       card.querySelector<HTMLButtonElement>('[data-del]')!.onclick = async () => {
-        if (!confirm(`Delete "${r.data.name}"? Guests will no longer be able to open code ${r.code}.`)) return;
+        if (!confirm(`Delete "${(r.data as any).name}"? Guests will no longer be able to open code ${r.code}.`)) return;
         try {
           await deleteProperty(r.id);
         } catch (e) {
@@ -191,6 +198,7 @@ function bindHome() {
       busy('Creating…');
       if (!(await codeAvailable(code))) return fail(`Code ${code} is already used. Choose another one.`);
       const p = fromDemo ? { ...structuredClone(SAMPLE_PROPERTY), name, code } : emptyProperty(name, code);
+      if (fromDemo) p.root.name = name;
       const row = await createProperty(p);
       $('new-stay').hidden = true;
       openStay(row);

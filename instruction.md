@@ -1,4 +1,7 @@
-host chụp ảnh 360 độ ở ngoài và bên trong nhà
-tôi làm dịch vụ có các nút tiến lên lùi xuống hoặc vị trí thay đổi để khách chỉ nhấn vào và xoay để nhìn xung quanh nhà hoặc biết đường đi từ ngoài vào vị trí nhà
+App Take Care Customer, điểm quan trọng là cho khách cảm thấy mình nhìn thấy hết các tính năng của căn nhà
 
-tôi làm như ricoh tours, nhưng tôi sẽ giải quyết thêm vấn đề người dùng đặt câu hỏi trong nhà (vị trí cái này ở đâu, điều khiển hết pin,...), sẽ có drop down để tìm các câu hỏi có sẵn, và sẽ có định vị từng địa điểm trên nhà như điều khiển, máy giặt và các câu hỏi thường có với những đồ vật đó
+app bây giờ sẽ đổi thành 1 hierachical tree
+
+host chụp ảnh bao quát 1 phòng, trong phòng đó có tivi, tủ lạnh, máy giặt, mỗi đồ vật mà host cho rằng quan trọng thì sẽ là 1 entity, host sẽ chụp các entity đó, gắn description ở từng vị trí trên entity
+
+Ảnh bây giờ chỉ cần là ảnh thường, ko cần 360 độ 

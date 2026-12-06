@@ -1,13 +1,34 @@
-import type { ObjectType } from './types';
+import type { EntityType } from './types';
 
-export interface ObjectTemplate {
+export interface EntityTemplate {
   label: string;
   icon: string;
   questions: { question: string; answer: string }[];
 }
 
-// Common guest questions per object type. Hosts load these and edit the answers.
-export const OBJECT_TEMPLATES: Record<ObjectType, ObjectTemplate> = {
+// Icon + common guest questions per entity type. Hosts load these and edit the answers.
+export const ENTITY_TEMPLATES: Record<EntityType, EntityTemplate> = {
+  house: { label: 'House', icon: '🏠', questions: [] },
+  room: { label: 'Room', icon: '🚪', questions: [] },
+  living_room: { label: 'Living room', icon: '🛋️', questions: [] },
+  bedroom: {
+    label: 'Bedroom',
+    icon: '🛏️',
+    questions: [{ question: 'Where are extra blankets and pillows?', answer: 'In the top shelf of the wardrobe.' }],
+  },
+  bathroom: {
+    label: 'Bathroom',
+    icon: '🛁',
+    questions: [{ question: 'Where are spare towels?', answer: 'In the cabinet under the sink.' }],
+  },
+  kitchen: {
+    label: 'Kitchen',
+    icon: '🍳',
+    questions: [
+      { question: 'How do I use the stove?', answer: 'Press and hold the power button, then use + / - to set the heat.' },
+      { question: 'Where are the pots and pans?', answer: 'In the cabinet under the stove.' },
+    ],
+  },
   remote: {
     label: 'Remote control',
     icon: '🎛️',
@@ -32,6 +53,14 @@ export const OBJECT_TEMPLATES: Record<ObjectType, ObjectTemplate> = {
       { question: 'The air conditioner is not cold.', answer: 'Check MODE is COOL (snowflake icon) and close windows and doors.' },
     ],
   },
+  fridge: {
+    label: 'Fridge',
+    icon: '🧊',
+    questions: [
+      { question: 'How do I change the fridge temperature?', answer: 'Turn the dial inside the fridge: higher number = colder.' },
+      { question: 'Can I use the food in the fridge?', answer: 'Drinks in the door are free. Please leave other shelves for the next guests.' },
+    ],
+  },
   washer: {
     label: 'Washing machine',
     icon: '🧺',
@@ -44,9 +73,7 @@ export const OBJECT_TEMPLATES: Record<ObjectType, ObjectTemplate> = {
   water_heater: {
     label: 'Water heater',
     icon: '🚿',
-    questions: [
-      { question: 'There is no hot water.', answer: 'Turn on the water heater switch outside the bathroom and wait 15 minutes.' },
-    ],
+    questions: [{ question: 'There is no hot water.', answer: 'Turn on the water heater switch outside the bathroom and wait 15 minutes.' }],
   },
   wifi: {
     label: 'Wi-Fi router',
@@ -59,9 +86,7 @@ export const OBJECT_TEMPLATES: Record<ObjectType, ObjectTemplate> = {
   breaker: {
     label: 'Circuit breaker',
     icon: '⚡',
-    questions: [
-      { question: 'The power went out.', answer: 'Open the breaker box and switch all breakers back up. If it trips again, contact the host.' },
-    ],
+    questions: [{ question: 'The power went out.', answer: 'Open the breaker box and switch all breakers back up. If it trips again, contact the host.' }],
   },
   lockbox: {
     label: 'Key lockbox',
@@ -69,14 +94,6 @@ export const OBJECT_TEMPLATES: Record<ObjectType, ObjectTemplate> = {
     questions: [
       { question: 'How do I get the key?', answer: 'Enter the code from your booking message on the lockbox and slide it down.' },
       { question: 'Where do I leave the key at check-out?', answer: 'Put the key back in the lockbox and scramble the code.' },
-    ],
-  },
-  kitchen: {
-    label: 'Kitchen',
-    icon: '🍳',
-    questions: [
-      { question: 'How do I use the stove?', answer: 'Press and hold the power button, then use + / - to set the heat.' },
-      { question: 'Where are the pots and pans?', answer: 'In the cabinet under the stove.' },
     ],
   },
   trash: {
@@ -90,15 +107,12 @@ export const OBJECT_TEMPLATES: Record<ObjectType, ObjectTemplate> = {
   parking: {
     label: 'Parking',
     icon: '🅿️',
-    questions: [
-      { question: 'Where can I park?', answer: 'Park motorbikes inside the gate. Cars can park on the street after 6 PM.' },
-    ],
+    questions: [{ question: 'Where can I park?', answer: 'Park motorbikes inside the gate. Cars can park on the street after 6 PM.' }],
   },
-  other: {
-    label: 'Other',
-    icon: '📍',
-    questions: [],
-  },
+  point: { label: 'Point / detail', icon: '🔹', questions: [] },
+  other: { label: 'Other', icon: '📍', questions: [] },
 };
 
-export const OBJECT_TYPES = Object.keys(OBJECT_TEMPLATES) as ObjectType[];
+export const ENTITY_TYPES = Object.keys(ENTITY_TEMPLATES) as EntityType[];
+
+export const iconOf = (type: string) => ENTITY_TEMPLATES[type as EntityType]?.icon ?? '📍';

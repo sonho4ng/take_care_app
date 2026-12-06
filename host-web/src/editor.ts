@@ -1,56 +1,28 @@
-// The stay editor: places (360 photos), arrows, objects + FAQs, way-in routes.
-// Edits are saved to Supabase automatically (debounced), so web and app stay in sync.
-import { Viewer } from '@photo-sphere-viewer/core';
-import { MarkersPlugin } from '@photo-sphere-viewer/markers-plugin';
-import type { MarkerConfig } from '@photo-sphere-viewer/markers-plugin';
+// Stay editor v2: a tree of entities; each has up to 6 views (photos) with pins to its children,
+// plus description and FAQ. Saved to Supabase automatically, so web and app stay in sync.
 import QRCode from 'qrcode';
 
-import type { Hotspot, ObjectType, Property, Scene, SceneLink } from '../../shared/types';
-import { OBJECT_TEMPLATES, OBJECT_TYPES } from '../../shared/templates';
-import { buildViewerHtml } from '../../shared/viewerHtml';
-import { ConflictError, getProperty, saveProperty, uploadPanorama, type PropertyRow } from './cloud';
+import type { Entity, EntityType, Property, View } from '../../shared/types';
+import { MAX_VIEWS } from '../../shared/types';
+import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
+import { countDescendants, emptyProperty, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
+import { ConflictError, MAX_VIDEO_MB, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
-import { $, busy, esc, setTab, uid } from './ui';
+import { $, busy, esc, setTab } from './ui';
 
-type Selection = { kind: 'scene' } | { kind: 'link'; id: string } | { kind: 'hotspot'; id: string };
-type Tool = 'select' | 'link' | 'hotspot' | 'move';
+export { emptyProperty };
 
 let row: PropertyRow | null = null;
 let property: Property = emptyProperty();
-let sceneId: string | null = null;
-let selection: Selection = { kind: 'scene' };
-let tool: Tool = 'select';
-let newLinkTarget = '';
-let newHotspotType: ObjectType = 'remote';
-
-export function emptyProperty(name = '', code = ''): Property {
-  return { version: 1, code, name, address: '', welcome: '', scenes: [], routes: [] };
-}
-
-export function normalize(p: any): Property {
-  if (!p || p.version !== 1 || !Array.isArray(p.scenes)) throw new Error('Not a Take Care stay file.');
-  p.routes ??= [];
-  for (const s of p.scenes) {
-    s.links ??= [];
-    s.hotspots ??= [];
-    s.startYaw ??= 0;
-    s.startPitch ??= 0;
-    for (const h of s.hotspots) h.faqs ??= [];
-  }
-  return p as Property;
-}
+let index = indexTree(property.root);
+let selId = property.root.id;
+let viewIdx = 0;
+const collapsed = new Set<string>();
 
 const CODE_RE = /^[A-Z0-9]{3,20}$/;
-const scene = (): Scene | undefined => property.scenes.find((s) => s.id === sceneId);
-const sceneName = (id: string) => property.scenes.find((s) => s.id === id)?.name ?? '(deleted)';
-const selectedLink = (): SceneLink | undefined => {
-  const sel = selection;
-  return sel.kind === 'link' ? scene()?.links.find((l) => l.id === sel.id) : undefined;
-};
-const selectedHotspot = (): Hotspot | undefined => {
-  const sel = selection;
-  return sel.kind === 'hotspot' ? scene()?.hotspots.find((h) => h.id === sel.id) : undefined;
-};
+const sel = (): Entity => index.get(selId)?.e ?? property.root;
+const parentOf = (id: string) => index.get(id)?.parent ?? null;
+const reindex = () => (index = indexTree(property.root));
 
 // ---------------- saving (auto, debounced) ----------------
 let dirty = false;
@@ -68,9 +40,9 @@ function save() {
   status('Unsaved changes…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flush(), 800);
+  pushPreview();
 }
 
-/** Saves now if there are pending changes. */
 export async function flush(): Promise<void> {
   clearTimeout(saveTimer);
   if (saving) await saving;
@@ -99,26 +71,22 @@ export async function flush(): Promise<void> {
   saving = null;
 }
 
-export function hasUnsavedChanges() {
-  return dirty;
-}
+export const hasUnsavedChanges = () => dirty;
 
 async function reload() {
   if (!row) return;
-  const fresh = await getProperty(row.id);
-  openEditor(fresh, sceneId);
+  openEditor(await getProperty(row.id), selId);
 }
 
 // ---------------- open / close ----------------
-export function openEditor(r: PropertyRow, keepSceneId?: string | null) {
+export function openEditor(r: PropertyRow, keepSelId?: string) {
   row = r;
-  property = normalize(structuredClone(r.data));
+  property = normalizeProperty(structuredClone(r.data));
   property.code = r.code;
+  reindex();
+  selId = keepSelId && index.has(keepSelId) ? keepSelId : property.root.id;
+  viewIdx = 0;
   dirty = false;
-  sceneId = property.scenes.find((s) => s.id === keepSceneId)?.id ?? property.scenes[0]?.id ?? null;
-  selection = { kind: 'scene' };
-  tool = 'select';
-  destroyViewer();
   status('All changes saved ✓', 'ok');
   setTab('view');
   renderAll();
@@ -126,216 +94,104 @@ export function openEditor(r: PropertyRow, keepSceneId?: string | null) {
 
 export async function closeEditor() {
   await flush();
-  destroyViewer();
+  closePopover();
   row = null;
 }
 
-// ---------------- viewer ----------------
-let viewer: Viewer | null = null;
-let markers: MarkersPlugin | null = null;
-let loadedImage = '';
-
-function destroyViewer() {
-  viewer?.destroy();
-  viewer = null;
-  markers = null;
-  loadedImage = '';
-}
-
 export function resizeViewer() {
-  viewer?.autoSize();
+  /* photos are responsive; nothing to do */
 }
 
-function ensureViewer(): void {
-  const s = scene();
-  $('viewer-empty').hidden = !!s;
-  if (!s) {
-    destroyViewer();
-    return;
+function select(id: string, tab?: 'view' | 'right') {
+  selId = id;
+  viewIdx = 0;
+  // make sure it is visible in the tree
+  let p = parentOf(id);
+  while (p) {
+    collapsed.delete(p.id);
+    p = parentOf(p.id);
   }
-  if (viewer) return;
-  loadedImage = s.image;
-  viewer = new Viewer({
-    container: $('viewer'),
-    panorama: s.image,
-    defaultYaw: s.startYaw,
-    defaultPitch: s.startPitch,
-    navbar: ['zoom', 'move', 'fullscreen'],
-    loadingTxt: 'Loading…',
-    plugins: [[MarkersPlugin, {}]],
-  });
-  markers = viewer.getPlugin(MarkersPlugin) as MarkersPlugin;
-  viewer.addEventListener('ready', () => refreshMarkers(), { once: true });
-  viewer.addEventListener('click', ({ data }) => {
-    if (data.rightclick) return;
-    onPanoramaClick(data.yaw, data.pitch);
-  });
-  markers.addEventListener('select-marker', ({ marker }) => {
-    const d = marker.data as { kind: 'link' | 'hotspot'; id: string };
-    if (tool !== 'select') return;
-    selection = { kind: d.kind, id: d.id };
-    renderAll();
-  });
-}
-
-async function showScene(id: string, force = false) {
-  sceneId = id;
-  selection = { kind: 'scene' };
-  tool = 'select';
+  if (tab) setTab(tab);
   renderAll();
-  const s = scene();
-  if (!s || !viewer) return;
-  if (loadedImage === s.image && !force) return;
-  loadedImage = s.image;
-  markers?.clearMarkers();
-  try {
-    await viewer.setPanorama(s.image, { position: { yaw: s.startYaw, pitch: s.startPitch }, transition: false });
-  } catch (e) {
-    console.error(e);
-  }
-  if (sceneId === s.id) refreshMarkers();
 }
 
-function refreshMarkers() {
-  const s = scene();
-  if (!markers || !s) return;
-  const list: MarkerConfig[] = [];
-  for (const l of s.links) {
-    list.push({
-      id: 'link:' + l.id,
-      position: { yaw: l.yaw, pitch: l.pitch },
-      html: `<div class="tc-link"><div class="tc-arrow">➜</div><div class="tc-link-label">${esc(sceneName(l.to))}</div></div>`,
-      anchor: 'center center',
-      className: selection.kind === 'link' && selection.id === l.id ? 'tc-selected' : '',
-      data: { kind: 'link', id: l.id },
-    });
-  }
-  for (const h of s.hotspots) {
-    list.push({
-      id: 'hs:' + h.id,
-      position: { yaw: h.yaw, pitch: h.pitch },
-      html: `<div class="tc-pin">${OBJECT_TEMPLATES[h.type]?.icon ?? '📍'}</div>`,
-      anchor: 'center center',
-      tooltip: { content: esc(h.name), position: 'top center' },
-      className: selection.kind === 'hotspot' && selection.id === h.id ? 'tc-selected' : '',
-      data: { kind: 'hotspot', id: h.id },
-    });
-  }
-  markers.setMarkers(list);
+// ---------------- tree operations ----------------
+function addChild(parent: Entity, type: EntityType, name: string): Entity {
+  const t = ENTITY_TEMPLATES[type];
+  const child = newEntity({
+    name: name.trim() || t.label,
+    type,
+    faqs: t.questions.map((q) => ({ id: newId('f'), ...q })),
+  });
+  parent.children.push(child);
+  collapsed.delete(parent.id);
+  reindex();
+  return child;
 }
 
-function onPanoramaClick(yaw: number, pitch: number) {
-  const s = scene();
-  if (!s) return;
-  if (tool === 'link') {
-    if (!newLinkTarget) return alert('Choose which place the arrow leads to first.');
-    const link: SceneLink = { id: uid('l'), to: newLinkTarget, yaw, pitch };
-    s.links.push(link);
-    selection = { kind: 'link', id: link.id };
-  } else if (tool === 'hotspot') {
-    const t = OBJECT_TEMPLATES[newHotspotType];
-    const h: Hotspot = {
-      id: uid('h'),
-      name: t.label,
-      type: newHotspotType,
-      yaw,
-      pitch,
-      faqs: t.questions.map((q) => ({ id: uid('f'), ...q })),
-    };
-    s.hotspots.push(h);
-    selection = { kind: 'hotspot', id: h.id };
-    setTab('right'); // phones: jump to the questions
-  } else if (tool === 'move') {
-    const item = selectedLink() ?? selectedHotspot();
-    if (item) {
-      item.yaw = yaw;
-      item.pitch = pitch;
-    }
-  } else {
-    return;
-  }
-  tool = 'select';
-  changed();
+function removeEntity(e: Entity) {
+  const parent = parentOf(e.id);
+  if (!parent) return;
+  parent.children = parent.children.filter((c) => c !== e);
+  for (const v of parent.views) v.pins = v.pins.filter((p) => p.childId !== e.id);
+  reindex();
 }
 
-// ---------------- photo upload ----------------
-async function uploadPhoto(file: File): Promise<string | null> {
-  if (!row) return null;
-  try {
-    busy(`Uploading ${file.name}…`);
-    const { url, warning } = await uploadPanorama(file, row.id);
-    if (warning) alert(warning);
-    return url;
-  } catch (e) {
-    alert('Upload failed: ' + (e as Error).message);
-    return null;
-  } finally {
-    busy(null);
-  }
+function moveEntity(e: Entity, newParent: Entity) {
+  removeEntity(e);
+  newParent.children.push(e);
+  collapsed.delete(newParent.id);
+  reindex();
+}
+
+function moveSibling(e: Entity, d: -1 | 1) {
+  const parent = parentOf(e.id);
+  if (!parent) return;
+  const i = parent.children.indexOf(e);
+  const j = i + d;
+  if (j < 0 || j >= parent.children.length) return;
+  [parent.children[i], parent.children[j]] = [parent.children[j], parent.children[i]];
 }
 
 // ---------------- rendering ----------------
+function renderAll() {
+  closePopover();
+  renderLeft();
+  renderCenter();
+  renderRight();
+}
+
 function changed() {
   save();
   renderAll();
 }
 
-function renderAll() {
-  ensureViewer();
-  renderLeft();
-  renderToolbar();
-  renderRight();
-  refreshMarkers();
-  $('viewer-wrap').classList.toggle('placing', tool !== 'select');
-}
-
 function renderLeft() {
   const p = property;
+  const v = p.wayInVideo;
   const el = $('left');
   el.innerHTML = `
-    <h3>Stay</h3>
-    <label>Name</label><input data-f="name" value="${esc(p.name)}">
-    <label>Guest code (what guests type or scan)</label><input data-f="code" value="${esc(p.code)}" style="text-transform:uppercase">
-    <label>Address</label><input data-f="address" value="${esc(p.address)}">
-    <label>Welcome message</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
-
-    <h3>Places (360° photos)</h3>
-    <p class="muted">The first place is where guests start.</p>
-    ${p.scenes
-      .map(
-        (s, i) => `<div class="list-item ${s.id === sceneId ? 'cur' : ''}" data-scene="${s.id}">
-          <span class="name">${i + 1}. ${esc(s.name)}</span>
-          <span class="badge">➜${s.links.length} 📍${s.hotspots.length}</span>
-        </div>`,
-      )
-      .join('')}
-    <div class="box">
-      <label>New place name</label><input id="new-scene-name" placeholder="e.g. Living room">
-      <label>360° photo (equirectangular JPG from your 360 camera)</label>
-      <input id="new-scene-file" type="file" accept="image/jpeg,image/png,image/webp">
-      <details class="muted" style="margin-top:6px"><summary>or use an image URL</summary>
-        <input id="new-scene-url" placeholder="https://…/living-room.jpg" style="margin-top:6px">
-      </details>
-      <div style="margin-top:8px"><button id="add-scene" class="primary">+ Add place</button></div>
-    </div>
-
-    <h3>Way-in routes <button id="add-route" class="small">+ Route</button></h3>
-    <p class="muted">Ordered places from the street to the door. Guests tap "Way in" and walk step by step.</p>
-    ${p.routes
-      .map(
-        (r) => `<div class="box" data-route="${r.id}">
-          <div class="row"><input data-route-name value="${esc(r.name)}"><button class="small danger" data-route-del>Delete</button></div>
-          <div class="chips">${
-            r.sceneIds
-              .map((sid, i) => `<span class="chip">${i + 1}. ${esc(sceneName(sid))}<button data-step-del="${i}" title="Remove">✕</button></span>`)
-              .join('') || '<span class="muted">No steps yet</span>'
-          }</div>
-          <select data-step-add><option value="">+ Add step…</option>${p.scenes
-            .map((s) => `<option value="${s.id}">${esc(s.name)}</option>`)
-            .join('')}</select>
-        </div>`,
-      )
-      .join('')}
+    <details class="settings"${p.root.children.length ? '' : ' open'}>
+      <summary>⚙️ Stay settings</summary>
+      <label>Name</label><input data-f="name" value="${esc(p.name)}">
+      <label>Guest code (what guests type or scan)</label><input data-f="code" value="${esc(p.code)}" style="text-transform:uppercase">
+      <label>Address</label><input data-f="address" value="${esc(p.address)}">
+      <label>Welcome message</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
+      <label>Way-in video (optional)</label>
+      ${
+        v
+          ? `<div class="box">${v.kind === 'youtube' ? '▶ YouTube' : '🎬 Uploaded video'}: <a href="${esc(v.url)}" target="_blank">open</a>
+             <input id="video-caption" placeholder="Caption, e.g. From the main road to the gate" value="${esc(v.caption)}" style="margin-top:6px">
+             <button id="video-remove" class="small danger" style="margin-top:6px">Remove video</button></div>`
+          : `<div class="box">
+             <label class="button">🎬 Upload video (max ${MAX_VIDEO_MB} MB)<input id="video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden></label>
+             <div class="row" style="margin-top:8px"><input id="video-yt" placeholder="or paste a YouTube link"><button id="video-yt-add" class="small">Add</button></div>
+             </div>`
+      }
+    </details>
+    <h3>Everything in this stay</h3>
+    <div class="tree">${treeRows(p.root, 0)}</div>
+    <button id="tree-add" class="primary wide">+ Add inside "${esc(sel().id === p.root.id ? 'the house' : sel().name)}"</button>
   `;
 
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((input) => {
@@ -345,318 +201,462 @@ function renderLeft() {
       save();
     };
   });
-  el.querySelectorAll<HTMLElement>('[data-scene]').forEach((item) => {
-    item.onclick = () => {
-      setTab('view');
-      void showScene(item.dataset.scene!);
+  el.querySelectorAll<HTMLElement>('[data-sel]').forEach((r) => {
+    r.onclick = () => select(r.dataset.sel!, 'view');
+  });
+  el.querySelectorAll<HTMLElement>('[data-toggle]').forEach((b) => {
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      const id = b.dataset.toggle!;
+      if (collapsed.has(id)) collapsed.delete(id);
+      else collapsed.add(id);
+      renderLeft();
     };
   });
-  $('add-scene').onclick = async () => {
-    const name = $<HTMLInputElement>('new-scene-name').value.trim();
-    const file = $<HTMLInputElement>('new-scene-file').files?.[0];
-    const url = $<HTMLInputElement>('new-scene-url').value.trim();
-    if (!name) return alert('Enter a name for the place.');
-    if (!file && !url) return alert('Choose a 360° photo (or paste an image URL).');
-    const image = file ? await uploadPhoto(file) : url;
-    if (!image) return;
-    const s: Scene = { id: uid('s'), name, image, startYaw: 0, startPitch: 0, links: [], hotspots: [] };
-    property.scenes.push(s);
-    save();
-    setTab('view');
-    void showScene(s.id);
+  $('tree-add').onclick = () => {
+    setTab('right');
+    renderRight();
+    $<HTMLInputElement>('add-name')?.focus();
   };
-  $('add-route').onclick = () => {
-    property.routes.push({ id: uid('r'), name: 'Way in from the street', sceneIds: [] });
-    changed();
-  };
-  el.querySelectorAll<HTMLElement>('[data-route]').forEach((box) => {
-    const r = property.routes.find((x) => x.id === box.dataset.route)!;
-    box.querySelector<HTMLInputElement>('[data-route-name]')!.oninput = (e) => {
-      r.name = (e.target as HTMLInputElement).value;
+  if (v) {
+    $<HTMLInputElement>('video-caption').oninput = (e) => {
+      v.caption = (e.target as HTMLInputElement).value;
       save();
     };
-    box.querySelector<HTMLButtonElement>('[data-route-del]')!.onclick = () => {
-      if (!confirm(`Delete route "${r.name}"?`)) return;
-      property.routes = property.routes.filter((x) => x !== r);
+    $('video-remove').onclick = () => {
+      if (!confirm('Remove the way-in video?')) return;
+      property.wayInVideo = null;
       changed();
     };
-    box.querySelectorAll<HTMLButtonElement>('[data-step-del]').forEach((b) => {
-      b.onclick = () => {
-        r.sceneIds.splice(Number(b.dataset.stepDel), 1);
+  } else {
+    $<HTMLInputElement>('video-file').onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file || !row) return;
+      try {
+        busy(`Uploading video (${(file.size / 1048576).toFixed(1)} MB)…`);
+        const { url, poster } = await uploadVideo(file, row.id);
+        property.wayInVideo = { kind: 'file', url, poster, caption: '' };
         changed();
-      };
+      } catch (err) {
+        alert('Upload failed: ' + (err as Error).message);
+      } finally {
+        busy(null);
+      }
+    };
+    $('video-yt-add').onclick = () => {
+      const url = $<HTMLInputElement>('video-yt').value.trim();
+      if (!/(youtube\.com|youtu\.be)\//i.test(url)) return alert('Paste a YouTube link, e.g. https://youtu.be/…');
+      property.wayInVideo = { kind: 'youtube', url, caption: '' };
+      changed();
+    };
+  }
+}
+
+function treeRows(e: Entity, depth: number): string {
+  const isRoot = depth === 0;
+  const open = !collapsed.has(e.id);
+  const photos = e.views.filter((v) => v.image).length;
+  const badges = [photos ? `📷${photos}` : '', e.faqs.length ? `❓${e.faqs.length}` : ''].filter(Boolean).join(' ');
+  const row = `<div class="tree-row ${e.id === selId ? 'cur' : ''}" data-sel="${e.id}" style="padding-left:${6 + depth * 16}px">
+      ${e.children.length ? `<button class="tw" data-toggle="${e.id}">${open ? '▾' : '▸'}</button>` : '<span class="tw"></span>'}
+      <span class="ic">${iconOf(e.type)}</span>
+      <span class="nm">${esc(isRoot ? 'House overview' : e.name)}</span>
+      <span class="badge">${badges}</span>
+    </div>`;
+  return row + (open ? e.children.map((c) => treeRows(c, depth + 1)).join('') : '');
+}
+
+// ---------- center: views + photo + pins ----------
+function renderCenter() {
+  const e = sel();
+  const el = $('center');
+  viewIdx = Math.min(viewIdx, Math.max(e.views.length - 1, 0));
+  const view = e.views[viewIdx];
+  const isRoot = e.id === property.root.id;
+  const title = isRoot ? 'House overview — photo of the whole house' : `${iconOf(e.type)} ${esc(e.name)}`;
+
+  let html = `<div class="views-bar">
+      <b class="vb-title">${title}</b>
+      <div class="view-tabs">${e.views
+        .map(
+          (v, i) =>
+            `<button class="vtab ${i === viewIdx ? 'on' : ''}" data-view="${i}">${v.image ? `<img src="${esc(thumbUrl(v.image))}" alt="">` : '<span class="noimg">📷</span>'}<span>${esc(v.label || `View ${i + 1}`)}</span></button>`,
+        )
+        .join('')}
+        ${e.views.length < MAX_VIEWS ? `<button class="vtab add" id="view-add"><span class="noimg">＋</span><span>Add view</span></button>` : ''}
+      </div>
+    </div>`;
+
+  if (!view) {
+    html += `<div class="stage empty"><div>
+      <p><b>No photo yet.</b></p>
+      <p class="muted">${isRoot ? 'Add a photo of the whole house (front), then pin the rooms on it.' : 'Add a photo of this ' + (e.children.length ? 'place, then pin what is inside.' : 'item. You can pin details on it.')}</p>
+      <p class="muted">Up to ${MAX_VIEWS} views, e.g. "Front", "Inside", "Control panel".</p>
+      <button class="primary" id="view-add2">📷 Add a view</button></div></div>`;
+  } else {
+    html += `<div class="view-tools">
+        <input id="view-label" value="${esc(view.label)}" placeholder="View name, e.g. Front">
+        <label class="button small">${view.image ? 'Replace photo' : 'Choose photo'}<input id="view-file" type="file" accept="image/*" hidden></label>
+        <button class="small" id="view-left" ${viewIdx === 0 ? 'disabled' : ''} title="Move left">←</button>
+        <button class="small" id="view-right" ${viewIdx === e.views.length - 1 ? 'disabled' : ''} title="Move right">→</button>
+        <button class="small danger" id="view-del">Delete view</button>
+      </div>`;
+    if (!view.image) {
+      html += `<div class="stage empty"><label class="drop">📷 Take or choose a photo<input id="view-file2" type="file" accept="image/*" hidden></label></div>`;
+    } else {
+      const im = view.image;
+      html += `<div class="stage"><div class="ed-photo" id="ed-photo" style="aspect-ratio:${im.w}/${im.h};--r:${(im.w / im.h).toFixed(4)}">
+          <img src="${esc(pickSrc(im, 1280))}" srcset="${esc(srcset(im))}" sizes="900px" alt="" draggable="false">
+          ${view.pins
+            .map((pin) => {
+              const c = index.get(pin.childId)?.e;
+              return c
+                ? `<button class="ed-pin" data-pin="${c.id}" style="left:${pin.x * 100}%;top:${pin.y * 100}%"><span class="ic">${iconOf(c.type)}</span><span class="lb">${esc(c.name)}</span></button>`
+                : '';
+            })
+            .join('')}
+        </div></div>
+        <p class="muted stage-hint">Tap the photo to pin ${isRoot ? 'a room' : 'something inside'} · drag a pin to move it · tap a pin for options</p>`;
+    }
+  }
+  el.innerHTML = html;
+
+  el.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => {
+    b.onclick = () => {
+      viewIdx = Number(b.dataset.view);
+      renderCenter();
+    };
+  });
+  const addView = () => {
+    if (e.views.length >= MAX_VIEWS) return;
+    e.views.push({ id: newId('v'), label: e.views.length ? '' : isRoot ? 'Front' : 'Overview', image: null, pins: [] });
+    viewIdx = e.views.length - 1;
+    changed();
+    setTimeout(() => $<HTMLInputElement>('view-file2')?.click(), 50);
+  };
+  $('view-add') && ($('view-add').onclick = addView);
+  $('view-add2') && ($('view-add2').onclick = addView);
+  if (!view) return;
+
+  $<HTMLInputElement>('view-label').oninput = (ev) => {
+    view.label = (ev.target as HTMLInputElement).value;
+    save();
+  };
+  $<HTMLInputElement>('view-label').onchange = () => renderCenter();
+  const onFile = async (ev: Event) => {
+    const file = (ev.target as HTMLInputElement).files?.[0];
+    if (!file || !row) return;
+    try {
+      busy('Uploading photo…');
+      view.image = await uploadPhoto(file, row.id);
+      changed();
+    } catch (err) {
+      alert('Upload failed: ' + (err as Error).message);
+    } finally {
+      busy(null);
+    }
+  };
+  $<HTMLInputElement>('view-file').onchange = onFile;
+  $('view-file2') && ($<HTMLInputElement>('view-file2').onchange = onFile);
+  const swap = (d: number) => {
+    [e.views[viewIdx], e.views[viewIdx + d]] = [e.views[viewIdx + d], e.views[viewIdx]];
+    viewIdx += d;
+    changed();
+  };
+  $('view-left').onclick = () => swap(-1);
+  $('view-right').onclick = () => swap(1);
+  $('view-del').onclick = () => {
+    if (!confirm(`Delete the view "${view.label || 'View ' + (viewIdx + 1)}" and its pins?`)) return;
+    e.views.splice(viewIdx, 1);
+    viewIdx = Math.max(0, viewIdx - 1);
+    changed();
+  };
+
+  const photo = document.getElementById('ed-photo');
+  if (photo) bindPhoto(photo, e, view);
+}
+
+function bindPhoto(photo: HTMLElement, e: Entity, view: View) {
+  const posOf = (ev: PointerEvent | MouseEvent) => {
+    const r = photo.getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+      y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)),
+    };
+  };
+
+  // tap on empty photo → add a pin
+  photo.addEventListener('click', (ev) => {
+    if ((ev.target as HTMLElement).closest('.ed-pin, .popover')) return;
+    const { x, y } = posOf(ev);
+    openAddPinPopover(photo, e, view, x, y);
+  });
+
+  // pins: drag to move, tap for options
+  photo.querySelectorAll<HTMLElement>('.ed-pin').forEach((btn) => {
+    const pin = view.pins.find((p) => p.childId === btn.dataset.pin)!;
+    let start: { x: number; y: number } | null = null;
+    let moved = false;
+    btn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      btn.setPointerCapture(ev.pointerId);
+      start = { x: ev.clientX, y: ev.clientY };
+      moved = false;
     });
-    box.querySelector<HTMLSelectElement>('[data-step-add]')!.onchange = (e) => {
-      const v = (e.target as HTMLSelectElement).value;
-      if (v) r.sceneIds.push(v);
+    btn.addEventListener('pointermove', (ev) => {
+      if (!start) return;
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+      moved = true;
+      const { x, y } = posOf(ev);
+      btn.style.left = `${x * 100}%`;
+      btn.style.top = `${y * 100}%`;
+      pin.x = x;
+      pin.y = y;
+    });
+    btn.addEventListener('pointerup', (ev) => {
+      if (!start) return;
+      start = null;
+      ev.stopPropagation();
+      if (moved) save();
+      else openPinPopover(photo, e, view, pin.childId);
+    });
+    btn.addEventListener('click', (ev) => ev.stopPropagation());
+  });
+}
+
+// ---------- popovers on the photo ----------
+function closePopover() {
+  document.querySelectorAll('.popover').forEach((p) => p.remove());
+}
+
+function popover(photo: HTMLElement, x: number, y: number, html: string): HTMLElement {
+  closePopover();
+  const pop = document.createElement('div');
+  pop.className = 'popover';
+  pop.innerHTML = html;
+  pop.style.left = `${Math.min(x * 100, 70)}%`;
+  pop.style.top = `${Math.min(y * 100, 60)}%`;
+  pop.addEventListener('click', (ev) => ev.stopPropagation());
+  photo.appendChild(pop);
+  return pop;
+}
+
+function openAddPinPopover(photo: HTMLElement, e: Entity, view: View, x: number, y: number) {
+  const unpinned = e.children.filter((c) => !view.pins.some((p) => p.childId === c.id));
+  const isRoot = e.id === property.root.id;
+  const defType: EntityType = isRoot ? 'room' : e.type === 'room' || e.type.endsWith('room') || e.type === 'kitchen' ? 'other' : 'point';
+  const pop = popover(
+    photo,
+    x,
+    y,
+    `<div class="pop-title">Pin here</div>
+     ${unpinned.length ? `<div class="pop-list">${unpinned.map((c) => `<button data-existing="${c.id}">${iconOf(c.type)} ${esc(c.name)}</button>`).join('')}</div><div class="pop-sep">or new</div>` : ''}
+     <select id="pop-type">${ENTITY_TYPES.filter((t) => t !== 'house')
+       .map((t) => `<option value="${t}" ${t === defType ? 'selected' : ''}>${ENTITY_TEMPLATES[t].icon} ${ENTITY_TEMPLATES[t].label}</option>`)
+       .join('')}</select>
+     <input id="pop-name" placeholder="Name (e.g. ${isRoot ? 'Kitchen' : 'Power button'})">
+     <div class="row"><button class="primary" id="pop-add">Add</button><button id="pop-cancel">Cancel</button></div>`,
+  );
+  pop.querySelectorAll<HTMLElement>('[data-existing]').forEach((b) => {
+    b.onclick = () => {
+      view.pins.push({ childId: b.dataset.existing!, x, y });
       changed();
     };
   });
+  const nameInput = pop.querySelector<HTMLInputElement>('#pop-name')!;
+  const add = () => {
+    const type = pop.querySelector<HTMLSelectElement>('#pop-type')!.value as EntityType;
+    const child = addChild(e, type, nameInput.value);
+    view.pins.push({ childId: child.id, x, y });
+    changed();
+  };
+  pop.querySelector<HTMLElement>('#pop-add')!.onclick = add;
+  nameInput.onkeydown = (ev) => {
+    if (ev.key === 'Enter') add();
+  };
+  pop.querySelector<HTMLElement>('#pop-cancel')!.onclick = closePopover;
+  if (!unpinned.length) nameInput.focus();
 }
 
-function renderToolbar() {
-  const el = $('toolbar');
-  const s = scene();
-  if (!s) {
-    el.innerHTML = '<span class="muted">No place yet.</span>';
-    return;
-  }
-  const others = property.scenes.filter((x) => x.id !== s.id);
-  if (!others.some((o) => o.id === newLinkTarget)) newLinkTarget = others[0]?.id ?? '';
-  const hint =
-    tool === 'link'
-      ? 'Tap on the photo where the arrow should be (e.g. on the floor toward the door).'
-      : tool === 'hotspot'
-        ? 'Tap on the object in the photo.'
-        : tool === 'move'
-          ? 'Tap the new position.'
-          : '';
-  el.innerHTML = `
-    <b class="tb-title">${esc(s.name)}</b>
-    <span class="tb-spacer"></span>
-    <button data-tool="select" class="${tool === 'select' ? 'active' : ''}">🖐 Select</button>
-    <span class="tb-group">
-      <button data-tool="link" class="${tool === 'link' ? 'active' : ''}" ${others.length ? '' : 'disabled title="Add another place first"'}>➜ Arrow to</button>
-      <select id="link-target">${others.map((o) => `<option value="${o.id}" ${o.id === newLinkTarget ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
-    </span>
-    <span class="tb-group">
-      <button data-tool="hotspot" class="${tool === 'hotspot' ? 'active' : ''}">📍 Object</button>
-      <select id="hotspot-type">${OBJECT_TYPES.map((t) => `<option value="${t}" ${t === newHotspotType ? 'selected' : ''}>${OBJECT_TEMPLATES[t].icon} ${OBJECT_TEMPLATES[t].label}</option>`).join('')}</select>
-    </span>
-    ${hint ? `<div class="hint">${hint} <button class="small" data-tool="select">Cancel</button></div>` : ''}
-  `;
-  el.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => {
-    b.onclick = () => {
-      tool = b.dataset.tool as Tool;
-      renderAll();
-    };
-  });
-  $<HTMLSelectElement>('link-target').onchange = (e) => (newLinkTarget = (e.target as HTMLSelectElement).value);
-  $<HTMLSelectElement>('hotspot-type').onchange = (e) => (newHotspotType = (e.target as HTMLSelectElement).value as ObjectType);
+function openPinPopover(photo: HTMLElement, e: Entity, view: View, childId: string) {
+  const c = index.get(childId)?.e;
+  const pin = view.pins.find((p) => p.childId === childId);
+  if (!c || !pin) return;
+  const pop = popover(
+    photo,
+    pin.x,
+    pin.y,
+    `<div class="pop-title">${iconOf(c.type)} ${esc(c.name)}</div>
+     <button class="primary wide" id="pop-open">Open (add its photos &amp; details)</button>
+     <button class="wide" id="pop-unpin">Remove pin (keep the item)</button>
+     <button class="wide" id="pop-cancel">Close</button>`,
+  );
+  pop.querySelector<HTMLElement>('#pop-open')!.onclick = () => select(c.id, 'view');
+  pop.querySelector<HTMLElement>('#pop-unpin')!.onclick = () => {
+    view.pins = view.pins.filter((p) => p !== pin);
+    changed();
+  };
+  pop.querySelector<HTMLElement>('#pop-cancel')!.onclick = closePopover;
 }
 
+// ---------- right: details ----------
 function renderRight() {
+  const e = sel();
+  const isRoot = e.id === property.root.id;
+  const parent = parentOf(e.id);
   const el = $('right');
-  const s = scene();
-  if (!s) {
-    el.innerHTML = '<p class="muted">Add a place first (Stay &amp; places).</p>';
-    return;
-  }
-  const link = selectedLink();
-  const hs = selectedHotspot();
-  if (link) return renderLinkInspector(el, s, link);
-  if (hs) return renderHotspotInspector(el, s, hs);
-  selection = { kind: 'scene' };
-  renderSceneInspector(el, s);
-}
+  // valid new parents: not itself or its descendants
+  const banned = new Set<string>();
+  walk(e, (x) => banned.add(x.id));
+  const parents: { e: Entity; depth: number }[] = [];
+  walk(property.root, (x, _p, depth) => !banned.has(x.id) && parents.push({ e: x, depth }));
 
-function renderSceneInspector(el: HTMLElement, s: Scene) {
-  const idx = property.scenes.indexOf(s);
   el.innerHTML = `
-    <h3>Place</h3>
-    <label>Name</label><input id="s-name" value="${esc(s.name)}">
-    <label>360° photo</label>
-    <div class="row"><input id="s-image" value="${esc(s.image)}"><label class="button small">Replace…<input id="s-file" type="file" accept="image/jpeg,image/png,image/webp" hidden></label></div>
-    <label>Start view</label>
-    <button id="s-start">🎯 Use current view as start view</button>
-    <div class="row wrap" style="margin-top:12px">
-      <button id="s-up" ${idx === 0 ? 'disabled' : ''}>↑ Move up</button>
-      <button id="s-down" ${idx === property.scenes.length - 1 ? 'disabled' : ''}>↓ Move down</button>
-      <button id="s-del" class="danger">Delete place</button>
-    </div>
-
-    <h3>In this place</h3>
-    ${s.links.map((l) => `<div class="list-item" data-sel-link="${l.id}"><span class="name">➜ to ${esc(sceneName(l.to))}</span></div>`).join('')}
-    ${s.hotspots
-      .map(
-        (h) =>
-          `<div class="list-item" data-sel-hs="${h.id}"><span class="name">${OBJECT_TEMPLATES[h.type]?.icon ?? '📍'} ${esc(h.name)}</span><span class="badge">${h.faqs.length} Q</span></div>`,
-      )
-      .join('')}
-    ${s.links.length + s.hotspots.length ? '' : '<p class="muted">Nothing yet. Use the toolbar above the photo to add arrows and objects.</p>'}
-  `;
-  $<HTMLInputElement>('s-name').oninput = (e) => {
-    s.name = (e.target as HTMLInputElement).value;
-    save();
-  };
-  $<HTMLInputElement>('s-name').onchange = () => changed();
-  $<HTMLInputElement>('s-image').onchange = (e) => {
-    s.image = (e.target as HTMLInputElement).value.trim();
-    save();
-    void showScene(s.id, true);
-  };
-  $<HTMLInputElement>('s-file').onchange = async (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    const url = await uploadPhoto(file);
-    if (!url) return;
-    s.image = url;
-    save();
-    void showScene(s.id, true);
-  };
-  $('s-start').onclick = () => {
-    if (!viewer) return;
-    const pos = viewer.getPosition();
-    s.startYaw = pos.yaw;
-    s.startPitch = pos.pitch;
-    save();
-    alert('Start view saved.');
-  };
-  const move = (d: number) => {
-    property.scenes.splice(idx, 1);
-    property.scenes.splice(idx + d, 0, s);
-    changed();
-  };
-  $('s-up').onclick = () => move(-1);
-  $('s-down').onclick = () => move(1);
-  $('s-del').onclick = () => {
-    if (!confirm(`Delete "${s.name}" with all its arrows and objects?`)) return;
-    property.scenes = property.scenes.filter((x) => x !== s);
-    for (const o of property.scenes) o.links = o.links.filter((l) => l.to !== s.id);
-    for (const r of property.routes) r.sceneIds = r.sceneIds.filter((id) => id !== s.id);
-    save();
-    sceneId = property.scenes[0]?.id ?? null;
-    if (sceneId) void showScene(sceneId, true);
-    else renderAll();
-  };
-  el.querySelectorAll<HTMLElement>('[data-sel-link]').forEach((i) => {
-    i.onclick = () => {
-      selection = { kind: 'link', id: i.dataset.selLink! };
-      renderAll();
-      focusOn(selectedLink());
-    };
-  });
-  el.querySelectorAll<HTMLElement>('[data-sel-hs]').forEach((i) => {
-    i.onclick = () => {
-      selection = { kind: 'hotspot', id: i.dataset.selHs! };
-      renderAll();
-      focusOn(selectedHotspot());
-    };
-  });
-}
-
-function focusOn(item?: { yaw: number; pitch: number }) {
-  if (item && viewer) viewer.animate({ yaw: item.yaw, pitch: item.pitch, speed: '6rpm' });
-}
-
-function bindBack() {
-  $('back').onclick = () => {
-    selection = { kind: 'scene' };
-    tool = 'select';
-    renderAll();
-  };
-}
-const backButton = () => `<button id="back" class="small">← Back to place</button>`;
-const repositionHelp = '<p class="muted">Reposition: tap the button, then tap the new spot on the photo (360° tab on phones).</p>';
-
-function startMove() {
-  tool = 'move';
-  setTab('view');
-  renderAll();
-}
-
-function renderLinkInspector(el: HTMLElement, s: Scene, l: SceneLink) {
-  el.innerHTML = `
-    ${backButton()}
-    <h3 style="margin-top:14px">Arrow</h3>
-    <label>Leads to</label>
-    <select id="l-to">${property.scenes
-      .filter((x) => x.id !== s.id)
-      .map((o) => `<option value="${o.id}" ${o.id === l.to ? 'selected' : ''}>${esc(o.name)}</option>`)
-      .join('')}</select>
-    <div class="row wrap" style="margin-top:12px">
-      <button id="l-move">✥ Reposition</button>
-      <button id="l-go">Go to ${esc(sceneName(l.to))}</button>
-    </div>
-    ${repositionHelp}
-    <div style="margin-top:12px"><button id="l-del" class="danger">Delete arrow</button></div>
-  `;
-  bindBack();
-  $<HTMLSelectElement>('l-to').onchange = (e) => {
-    l.to = (e.target as HTMLSelectElement).value;
-    changed();
-  };
-  $('l-move').onclick = startMove;
-  $('l-go').onclick = () => {
-    setTab('view');
-    void showScene(l.to);
-  };
-  $('l-del').onclick = () => {
-    s.links = s.links.filter((x) => x !== l);
-    selection = { kind: 'scene' };
-    changed();
-  };
-}
-
-function renderHotspotInspector(el: HTMLElement, s: Scene, h: Hotspot) {
-  el.innerHTML = `
-    ${backButton()}
-    <h3 style="margin-top:14px">Object</h3>
-    <label>Name guests see</label><input id="h-name" value="${esc(h.name)}">
-    <label>Type</label>
-    <select id="h-type">${OBJECT_TYPES.map((t) => `<option value="${t}" ${t === h.type ? 'selected' : ''}>${OBJECT_TEMPLATES[t].icon} ${OBJECT_TEMPLATES[t].label}</option>`).join('')}</select>
-    <div class="row wrap" style="margin-top:10px">
-      <button id="h-move">✥ Reposition</button>
-      <button id="h-del" class="danger">Delete object</button>
-    </div>
+    ${parent ? `<button class="small" id="go-parent">← ${esc(parent.id === property.root.id ? 'House overview' : parent.name)}</button>` : ''}
+    <h3 style="margin-top:12px">${isRoot ? 'House overview' : 'Details'}</h3>
+    ${
+      isRoot
+        ? '<p class="muted">The first thing guests see: photos of the whole house with the rooms pinned on them.</p>'
+        : `<label>Name</label><input id="e-name" value="${esc(e.name)}">
+           <label>Type</label><select id="e-type">${ENTITY_TYPES.filter((t) => t !== 'house')
+             .map((t) => `<option value="${t}" ${t === e.type ? 'selected' : ''}>${ENTITY_TEMPLATES[t].icon} ${ENTITY_TEMPLATES[t].label}</option>`)
+             .join('')}</select>`
+    }
+    <label>Description</label><textarea id="e-desc" placeholder="What guests should know">${esc(e.description)}</textarea>
 
     <h3>Questions &amp; answers</h3>
-    ${h.faqs
+    ${e.faqs
       .map(
         (f) => `<div class="faq" data-faq="${f.id}">
-          <div class="row"><input data-q value="${esc(f.question)}" placeholder="Question"><button class="small danger" data-del title="Delete question">✕</button></div>
-          <textarea data-a placeholder="Answer">${esc(f.answer)}</textarea>
-        </div>`,
+          <div class="row"><input data-q value="${esc(f.question)}" placeholder="Question"><button class="small danger" data-del title="Delete">✕</button></div>
+          <textarea data-a placeholder="Answer">${esc(f.answer)}</textarea></div>`,
       )
       .join('')}
     <div class="row wrap">
-      <button id="h-add-q">+ Question</button>
-      <button id="h-add-tpl">+ Common questions for ${esc(OBJECT_TEMPLATES[h.type].label)}</button>
+      <button id="faq-add" class="small">+ Question</button>
+      ${ENTITY_TEMPLATES[e.type].questions.length ? `<button id="faq-tpl" class="small">+ Common questions</button>` : ''}
     </div>
+
+    <h3>Inside (${e.children.length})</h3>
+    ${e.children
+      .map((c) => {
+        const pinned = e.views.some((v) => v.pins.some((p) => p.childId === c.id));
+        return `<div class="list-item" data-open="${c.id}"><span class="name">${iconOf(c.type)} ${esc(c.name)}</span><span class="badge">${pinned ? '📍' : 'not pinned'}</span></div>`;
+      })
+      .join('')}
+    <div class="box">
+      <div class="row"><select id="add-type">${ENTITY_TYPES.filter((t) => t !== 'house')
+        .map((t) => `<option value="${t}" ${t === (isRoot ? 'room' : 'other') ? 'selected' : ''}>${ENTITY_TEMPLATES[t].icon} ${ENTITY_TEMPLATES[t].label}</option>`)
+        .join('')}</select></div>
+      <div class="row" style="margin-top:6px"><input id="add-name" placeholder="Name"><button id="add-btn" class="primary small">+ Add</button></div>
+      <p class="muted">Tip: tap the photo to add and pin in one step.</p>
+    </div>
+
+    ${
+      isRoot
+        ? ''
+        : `<h3>Organize</h3>
+      <div class="row wrap">
+        <button class="small" id="e-up">↑ Up</button><button class="small" id="e-down">↓ Down</button>
+      </div>
+      <label>Move into</label>
+      <select id="e-move"><option value="">— choose —</option>${parents
+        .map(({ e: x, depth }) => `<option value="${x.id}" ${x.id === parent?.id ? 'disabled' : ''}>${'  '.repeat(depth)}${depth ? iconOf(x.type) + ' ' + esc(x.name) : '🏠 House overview'}</option>`)
+        .join('')}</select>
+      <button class="danger wide" id="e-del">Delete "${esc(e.name)}"${e.children.length ? ` and ${countDescendants(e)} inside` : ''}</button>`
+    }
   `;
-  bindBack();
-  $<HTMLInputElement>('h-name').oninput = (e) => {
-    h.name = (e.target as HTMLInputElement).value;
+
+  $('go-parent') && ($('go-parent').onclick = () => select(parent!.id, 'view'));
+  if (!isRoot) {
+    $<HTMLInputElement>('e-name').oninput = (ev) => {
+      e.name = (ev.target as HTMLInputElement).value;
+      save();
+    };
+    $<HTMLInputElement>('e-name').onchange = () => {
+      renderLeft();
+      renderCenter();
+    };
+    $<HTMLSelectElement>('e-type').onchange = (ev) => {
+      e.type = (ev.target as HTMLSelectElement).value as EntityType;
+      changed();
+    };
+    $('e-up').onclick = () => {
+      moveSibling(e, -1);
+      changed();
+    };
+    $('e-down').onclick = () => {
+      moveSibling(e, 1);
+      changed();
+    };
+    $<HTMLSelectElement>('e-move').onchange = (ev) => {
+      const target = index.get((ev.target as HTMLSelectElement).value)?.e;
+      if (!target) return;
+      moveEntity(e, target);
+      changed();
+    };
+    $('e-del').onclick = () => {
+      const n = countDescendants(e);
+      if (!confirm(`Delete "${e.name}"${n ? ` and the ${n} item(s) inside it` : ''}? This cannot be undone.`)) return;
+      const p = parentOf(e.id)!;
+      removeEntity(e);
+      select(p.id);
+      save();
+    };
+  }
+  $<HTMLTextAreaElement>('e-desc').oninput = (ev) => {
+    e.description = (ev.target as HTMLTextAreaElement).value;
     save();
   };
-  $<HTMLInputElement>('h-name').onchange = () => refreshMarkers();
-  $<HTMLSelectElement>('h-type').onchange = (e) => {
-    h.type = (e.target as HTMLSelectElement).value as ObjectType;
-    changed();
-  };
-  $('h-move').onclick = startMove;
-  $('h-del').onclick = () => {
-    if (!confirm(`Delete "${h.name}" and its questions?`)) return;
-    s.hotspots = s.hotspots.filter((x) => x !== h);
-    selection = { kind: 'scene' };
-    changed();
-  };
   el.querySelectorAll<HTMLElement>('[data-faq]').forEach((box) => {
-    const f = h.faqs.find((x) => x.id === box.dataset.faq)!;
-    box.querySelector<HTMLInputElement>('[data-q]')!.oninput = (e) => {
-      f.question = (e.target as HTMLInputElement).value;
+    const f = e.faqs.find((x) => x.id === box.dataset.faq)!;
+    box.querySelector<HTMLInputElement>('[data-q]')!.oninput = (ev) => {
+      f.question = (ev.target as HTMLInputElement).value;
       save();
     };
-    box.querySelector<HTMLTextAreaElement>('[data-a]')!.oninput = (e) => {
-      f.answer = (e.target as HTMLTextAreaElement).value;
+    box.querySelector<HTMLTextAreaElement>('[data-a]')!.oninput = (ev) => {
+      f.answer = (ev.target as HTMLTextAreaElement).value;
       save();
     };
-    box.querySelector<HTMLButtonElement>('[data-del]')!.onclick = () => {
-      h.faqs = h.faqs.filter((x) => x !== f);
+    box.querySelector<HTMLElement>('[data-del]')!.onclick = () => {
+      e.faqs = e.faqs.filter((x) => x !== f);
       changed();
     };
   });
-  $('h-add-q').onclick = () => {
-    h.faqs.push({ id: uid('f'), question: '', answer: '' });
+  $('faq-add').onclick = () => {
+    e.faqs.push({ id: newId('f'), question: '', answer: '' });
     changed();
   };
-  $('h-add-tpl').onclick = () => {
-    const have = new Set(h.faqs.map((f) => f.question.trim().toLowerCase()));
-    const add = OBJECT_TEMPLATES[h.type].questions.filter((q) => !have.has(q.question.toLowerCase()));
-    if (!add.length) return alert('All common questions are already added.');
-    h.faqs.push(...add.map((q) => ({ id: uid('f'), ...q })));
-    changed();
+  $('faq-tpl') &&
+    ($('faq-tpl').onclick = () => {
+      const have = new Set(e.faqs.map((f) => f.question.trim().toLowerCase()));
+      const add = ENTITY_TEMPLATES[e.type].questions.filter((q) => !have.has(q.question.toLowerCase()));
+      if (!add.length) return alert('All common questions are already added.');
+      e.faqs.push(...add.map((q) => ({ id: newId('f'), ...q })));
+      changed();
+    });
+  el.querySelectorAll<HTMLElement>('[data-open]').forEach((r) => {
+    r.onclick = () => select(r.dataset.open!, 'view');
+  });
+  const addBtn = () => {
+    const type = $<HTMLSelectElement>('add-type').value as EntityType;
+    const child = addChild(e, type, $<HTMLInputElement>('add-name').value);
+    save();
+    renderLeft();
+    renderRight();
+    $<HTMLInputElement>('add-name').focus();
+    void child;
   };
+  $('add-btn').onclick = addBtn;
+  $<HTMLInputElement>('add-name').onkeydown = (ev) => {
+    if (ev.key === 'Enter') addBtn();
+  };
+}
+
+// ---------------- preview (guest view in an iframe) ----------------
+function pushPreview() {
+  const frame = $<HTMLIFrameElement>('preview-frame');
+  if (!$('preview').hidden) frame.contentWindow?.postMessage({ type: 'preview', property }, location.origin);
 }
 
 // ---------------- header actions ----------------
@@ -670,31 +670,33 @@ export function bindEditorActions() {
     URL.revokeObjectURL(a.href);
   };
   $('btn-import').onclick = () => $('file-import').click();
-  $<HTMLInputElement>('file-import').onchange = async (e) => {
-    const input = e.target as HTMLInputElement;
+  $<HTMLInputElement>('file-import').onchange = async (ev) => {
+    const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file || !row) return;
     try {
-      const p = normalize(JSON.parse(await file.text()));
+      const p = normalizeProperty(JSON.parse(await file.text()));
       if (!confirm('Replace everything in this stay with the imported file?')) return;
-      p.code = property.code; // keep this stay's code
+      p.code = property.code;
       property = p;
-      sceneId = property.scenes[0]?.id ?? null;
-      destroyViewer();
+      reindex();
+      selId = property.root.id;
       changed();
     } catch (err) {
       alert('Could not import: ' + (err as Error).message);
     }
   };
+  window.addEventListener('message', (ev) => {
+    if (ev.origin === location.origin && ev.data?.type === 'preview-ready') pushPreview();
+  });
   $('btn-preview').onclick = () => {
-    if (!property.scenes.length) return alert('Add at least one place first.');
-    $<HTMLIFrameElement>('preview-frame').srcdoc = buildViewerHtml(property);
     $('preview').hidden = false;
+    $<HTMLIFrameElement>('preview-frame').src = 'guest.html?preview=1';
   };
   $('preview-close').onclick = () => {
     $('preview').hidden = true;
-    $<HTMLIFrameElement>('preview-frame').srcdoc = '';
+    $<HTMLIFrameElement>('preview-frame').src = 'about:blank';
   };
   $('btn-share').onclick = async () => {
     await flush();
@@ -715,4 +717,7 @@ export function bindEditorActions() {
     $('share-copy').textContent = 'Copied ✓';
     setTimeout(() => ($('share-copy').textContent = 'Copy'), 1500);
   };
+  document.addEventListener('click', (ev) => {
+    if (!(ev.target as HTMLElement).closest('.popover, .ed-photo')) closePopover();
+  });
 }
