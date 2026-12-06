@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Take Care · Host editor</title>
+</head>
+<body>
+  <header>
+    <div class="brand">🏠 Take Care <span>Host editor</span></div>
+    <div class="actions">
+      <button id="btn-new">New</button>
+      <button id="btn-demo">Load demo</button>
+      <button id="btn-import">Import JSON</button>
+      <button id="btn-export">Export JSON</button>
+      <button id="btn-preview">👁 Guest preview</button>
+      <a href="guest.html" target="_blank" class="btn-link">↗ Open guest view</a>
+      <button id="btn-share" class="primary">📤 Share with guests</button>
+      <input id="file-import" type="file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+  <div id="layout">
+    <aside id="left"></aside>
+    <main>
+      <div id="toolbar"></div>
+      <div id="viewer-wrap">
+        <div id="viewer"></div>
+        <div id="viewer-empty">Add a 360° photo on the left to start.</div>
+      </div>
+    </main>
+    <aside id="right"></aside>
+  </div>
+  <div id="share" class="modal" hidden>
+    <div class="modal-card">
+      <button id="share-close" class="modal-x">✕</button>
+      <h2>Share with guests</h2>
+
+      <h3>Permanent link (recommended for printing)</h3>
+      <p class="muted">Stays the same when you edit. Works after the file <b id="share-file"></b> is uploaded to <code>host-web/public/stays/</code> on GitHub (button below).</p>
+      <div class="row"><input id="share-code-url" readonly><button data-copy="share-code-url">Copy</button></div>
+      <div class="row" style="margin-top:8px"><button id="share-download">⬇ Download <span id="share-file2"></span></button></div>
+      <div id="share-code-qr" class="qr"></div>
+
+      <h3>Quick link (no upload needed)</h3>
+      <p class="muted">All data is inside the link. After you edit, create a new link.</p>
+      <div class="row"><input id="share-quick-url" readonly><button data-copy="share-quick-url">Copy</button><a id="share-quick-open" class="btn-link" target="_blank">Open</a></div>
+      <div id="share-quick-qr" class="qr"></div>
+    </div>
+  </div>
+  <div id="preview" hidden>
+    <div class="phone">
+      <button id="preview-close">✕ Close preview</button>
+      <iframe id="preview-frame" title="Guest preview"></iframe>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
