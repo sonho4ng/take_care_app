@@ -304,3 +304,80 @@ Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lư�
   - Nếu không thấy câu trả lời: có nút **Hỏi chủ nhà**, mở tab Requests.
   - Host có thể **ghim** vài câu hay hỏi (ví dụ mật khẩu Wi-Fi, cách dùng bình nóng lạnh) lên đầu tab FAQ.
 - Cả 2 phần đều theo ngôn ngữ khách chọn.
+
+## 14. Đợt 2: Thông tin nhanh và liên hệ khẩn cấp (chờ duyệt)
+Mục tiêu: trong **10 phút đầu** khi đến nơi, khách thấy ngay những gì cần mà không phải tìm.
+
+### Phía khách: ô "Thông tin nhanh" ở đầu Trang chủ
+Nằm ngay dưới tên nhà, trên ô tìm kiếm. Chỉ hiện những ô host đã điền; host không điền gì thì không hiện ô này.
+- **Wi-Fi:** tên mạng và mật khẩu, mỗi thứ có nút **Copy**.
+- **Mã cửa / mã két khóa:** có nút Copy.
+- **Nhận phòng / trả phòng:** giờ, hiển thị theo định dạng giờ của ngôn ngữ khách (14:00 hoặc 2:00 PM).
+- **Liên hệ chủ nhà:** các nút **Gọi**, **Zalo**, **WhatsApp**, theo những gì host điền.
+  - Bấm Gọi là mở trình gọi điện của điện thoại.
+  - Bấm Zalo / WhatsApp là mở app đó, tới đúng cuộc trò chuyện với host.
+- **Khẩn cấp:** một dòng màu đỏ nhạt, bấm vào thì mở bảng:
+  - số chung của Việt Nam: **113** công an, **114** cứu hỏa, **115** cấp cứu (bấm là gọi);
+  - bệnh viện / phòng khám gần nhất do host điền (tên, địa chỉ, nút **Chỉ đường** mở Google Maps);
+  - số của chủ nhà.
+- Mật khẩu và mã giữ nguyên, không dịch. Ghi chú do host viết được dịch như mọi nội dung khác.
+- Ô này cũng hiện ở đầu tab **Hỏi đáp**, vì khách hay vào đó tìm mật khẩu Wi-Fi.
+
+### Phía host: mục "Thông tin nhanh" trong cột trái của trình chỉnh sửa
+- Các ô điền:
+  - Wi-Fi (tên mạng, mật khẩu);
+  - mã cửa (có thể để trống);
+  - giờ nhận phòng, giờ trả phòng;
+  - số điện thoại, Zalo, WhatsApp (mỗi thứ có thể bỏ trống);
+  - bệnh viện gần nhất (tên và địa chỉ);
+  - một dòng ghi chú ngắn (ví dụ "Wi-Fi tầng 2 yếu, dùng mạng _5G").
+- Ô xem thử bên phải cập nhật ngay khi gõ.
+- Nhà mới tạo: mục này mở sẵn, có gợi ý điền.
+- **Lưu ý cho host:** ai có mã nhà hoặc link đều thấy mã cửa. Nên đổi mã cửa sau mỗi lượt khách.
+
+### Kỹ thuật
+- Thêm `info` vào dữ liệu nhà: `{ wifiName, wifiPassword, doorCode, checkIn, checkOut, phone, zalo, whatsapp, hospitalName, hospitalAddress, note }`, mọi trường tùy chọn.
+- Bộ dịch: thêm `hospitalName` và `note` vào danh sách cần dịch. Mật khẩu, mã, số điện thoại, giờ thì không dịch.
+- Chữ cố định mới (Wi-Fi, Mật khẩu, Mã cửa, Nhận phòng, Trả phòng, Gọi, Khẩn cấp, Chỉ đường, Cấp cứu, Công an, Cứu hỏa…) có đủ 6 thứ tiếng.
+- Không cần sửa database (dữ liệu nằm trong JSON của nhà).
+
+## 15. Đợt 3: Dùng được khi không có mạng + bỏ màn chọn ngôn ngữ (chờ duyệt)
+
+### A. Không có mạng
+Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (mà mật khẩu Wi-Fi lại nằm trong app).
+- **Mở được trang khi mất mạng:** lưu phần khung của trang khách (HTML, JS, CSS, font) trên máy.
+  - Có mạng: luôn lấy bản mới.
+  - Mất mạng: dùng bản đã lưu.
+  - Hiện nay chỉ ảnh được lưu, nên mất mạng thì không mở được trang.
+- **Dữ liệu nhà:** đã lưu trên máy từ trước. Mất mạng vẫn hiện, kể cả Thông tin nhanh, Hỏi đáp và tìm kiếm.
+- **Ảnh:** sau lần mở đầu tiên, khi máy rảnh, tải ngầm ảnh cỡ vừa của các phòng và đồ vật để xem được khi mất mạng.
+  - Giới hạn khoảng **15 MB** mỗi máy. Không tải ngầm khi điện thoại bật tiết kiệm dữ liệu.
+  - Khi xong, cuối ngăn ☰ hiện dòng "✓ Đã lưu để xem khi không có mạng".
+  - **Đánh đổi:** gói Free của Supabase có 5 GB băng thông/tháng. 15 MB mỗi khách thì đủ cho khoảng 300 khách mới/tháng, tính cho tất cả các nhà. Nếu cần tiết kiệm hơn: chỉ tải ngầm ảnh của các phòng (khoảng 3–5 MB).
+- **Thanh báo "Đang ngoại tuyến":** một dải mỏng dưới thanh trên cùng, ghi "Không có mạng: bạn vẫn xem được hướng dẫn". Tự biến mất khi có mạng lại.
+- **Yêu cầu khi mất mạng:** khách vẫn bấm gửi được.
+  - Yêu cầu hiện trạng thái **"Chờ có mạng"** và tự gửi khi có mạng lại.
+  - Tin nhắn chat cũng vậy.
+- Video đường vào nhà và YouTube vẫn cần mạng (quá nặng để lưu).
+
+### B. Bỏ màn chọn ngôn ngữ lúc mở lần đầu
+- Lần đầu mở: **tự chọn theo ngôn ngữ của điện thoại**.
+  - Nếu là một trong 6 tiếng: dùng tiếng đó.
+  - Nếu không: dùng tiếng Anh.
+  - Không còn màn hình chặn.
+- **Vẫn đổi được ngôn ngữ trong app:**
+  - ☰ → **Ngôn ngữ** (đã có);
+  - nút Ngôn ngữ ở màn nhập mã (đã có);
+  - lần đầu mở, đầu Trang chủ có một dải nhỏ "Đang hiển thị: English · **Đổi**". Bấm ✕ hoặc chọn xong thì dải này không hiện lại.
+- Link có `?lang=` vẫn được ưu tiên (để host gửi link đúng tiếng cho khách).
+- App Expo: trang khách bên trong app làm y như vậy.
+
+### Thứ tự làm
+1. Đợt 2 (Thông tin nhanh, liên hệ, khẩn cấp).
+2. Đợt 3B (bỏ màn chọn ngôn ngữ): nhanh, làm ngay sau đợt 2.
+3. Đợt 3A (không có mạng).
+
+### Câu cần chốt
+1. Kênh liên hệ: **Gọi + Zalo + WhatsApp** là đủ chưa, hay thêm Messenger / Telegram / LINE / KakaoTalk (khách Hàn hay dùng)?
+2. Số khẩn cấp: chỉ cho Việt Nam (113/114/115), hay để host tự sửa (nếu có nhà ở nước khác)?
+3. Tải ngầm ảnh để xem khi mất mạng: **15 MB (tất cả ảnh)** hay **chỉ ảnh các phòng (khoảng 3–5 MB)**?
