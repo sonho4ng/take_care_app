@@ -22,7 +22,8 @@ export function onTab(fn: (t: Tab) => void) {
   tabListeners.push(fn);
 }
 
-export function showScreen(id: 'screen-config' | 'screen-auth' | 'screen-home' | 'screen-editor') {
+export type ScreenId = 'screen-config' | 'screen-auth' | 'screen-home' | 'screen-editor' | 'screen-requests';
+export function showScreen(id: ScreenId) {
   document.querySelectorAll<HTMLElement>('.screen').forEach((s) => (s.hidden = s.id !== id));
 }
 

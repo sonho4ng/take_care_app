@@ -1,3 +1,4 @@
+import { defaultRequestSettings } from './requests';
 import type { Entity, EntityType, Faq, Img, Pin, Property, View } from './types';
 
 // Demo stay. Images are small SVG illustrations served next to the guest page (host-web/public/demo/).
@@ -79,5 +80,6 @@ export const SAMPLE_PROPERTY: Property = {
   address: '12 Palm Road',
   welcome: 'Welcome! Tap a room on the photo, or search for anything at the top.',
   wayInVideo: null,
+  requests: defaultRequestSettings(),
   root,
 };

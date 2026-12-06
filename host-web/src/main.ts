@@ -19,9 +19,11 @@ import {
   signUp,
   type PropertyRow,
 } from './cloud';
+import { bindInbox, openInbox, startInbox, stopInbox } from './inbox';
 import { bindEditorActions, closeEditor, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
 
+const OPEN_REQUEST = 'take-care-open-request';
 const CODE_RE = /^[A-Z0-9]{3,20}$/;
 
 function countPlaces(data: unknown): number {
@@ -103,11 +105,17 @@ function bindAuth() {
 
 // ---------------- my stays ----------------
 async function goHome() {
+  startInbox();
   setUrlStay(null);
   showScreen('screen-home');
   const session = await getSession();
   $('home-email').textContent = session?.user.email ?? '';
   await renderStays();
+  const pending = sessionStorage.getItem(OPEN_REQUEST);
+  if (pending !== null) {
+    sessionStorage.removeItem(OPEN_REQUEST);
+    openInbox(pending || undefined);
+  }
 }
 
 async function renderStays() {
@@ -167,6 +175,7 @@ function setUrlStay(id: string | null) {
 
 function bindHome() {
   $('btn-signout').onclick = async () => {
+    stopInbox();
     await signOut();
     setAuthMode('signin');
     showScreen('screen-auth');
@@ -227,6 +236,7 @@ async function init() {
   bindAuth();
   bindHome();
   bindEditorActions();
+  bindInbox();
   document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => {
     b.onclick = () => ($(b.dataset.close!).hidden = true);
   });
@@ -249,12 +259,20 @@ async function init() {
     if (document.visibilityState === 'hidden') void flush();
   });
 
+  // Telegram 'Open in Take Care' button: ?requests=<id> (kept until signed in)
+  const reqParam = new URLSearchParams(location.search).get('requests');
+  if (reqParam !== null) {
+    sessionStorage.setItem(OPEN_REQUEST, reqParam);
+    history.replaceState(null, '', location.pathname);
+  }
+
   const recovering = location.hash.includes('type=recovery');
   onAuthChange((event) => {
     if (event === 'PASSWORD_RECOVERY') {
       setAuthMode('newpass');
       showScreen('screen-auth');
     } else if (event === 'SIGNED_OUT') {
+      stopInbox();
       setAuthMode('signin');
       showScreen('screen-auth');
     }
@@ -269,6 +287,8 @@ async function init() {
     setAuthMode('signin');
     return showScreen('screen-auth');
   }
+  startInbox();
+  if (sessionStorage.getItem(OPEN_REQUEST) !== null) return goHome();
   const stayId = new URLSearchParams(location.search).get('stay');
   if (stayId) {
     try {

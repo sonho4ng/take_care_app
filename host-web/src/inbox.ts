@@ -1,0 +1,393 @@
+// Host "Requests" inbox: guest requests and questions from all stays, live.
+// New guest messages: chime + browser notification + red badge. Telegram is set up from here too.
+import { HOST_STATUS_LABEL, QUICK_REPLIES, isOpen } from '../../shared/requests';
+import {
+  TELEGRAM_BOT,
+  deleteRequest,
+  listRequests,
+  listTelegramChats,
+  markRequestRead,
+  removeTelegramChat,
+  replyRequest,
+  setRequestStatus,
+  subscribeRequests,
+  telegramLink,
+  type HostRequest,
+} from './cloud';
+import { $, esc, inApp, showScreen, type ScreenId } from './ui';
+
+let rows: HostRequest[] = [];
+let filter: 'open' | 'closed' = 'open';
+let selected: string | null = null;
+let back: ScreenId = 'screen-home';
+let unsubscribe: (() => void) | null = null;
+let reloadTimer = 0;
+let pollTimer = 0;
+let started = false;
+const SOUND_KEY = 'take-care-sound';
+
+const visible = () => !$('screen-requests').hidden;
+
+// ---------------- start / stop (after sign in / sign out) ----------------
+export function startInbox() {
+  if (started) return;
+  started = true;
+  unsubscribe = subscribeRequests(scheduleReload, onGuestMessage);
+  void reload();
+  // safety net if the live connection drops
+  pollTimer = window.setInterval(() => document.visibilityState === 'visible' && void reload(), 60_000);
+}
+
+export function stopInbox() {
+  started = false;
+  unsubscribe?.();
+  unsubscribe = null;
+  clearInterval(pollTimer);
+  rows = [];
+  selected = null;
+  updateBadges();
+}
+
+function scheduleReload() {
+  clearTimeout(reloadTimer);
+  reloadTimer = window.setTimeout(() => void reload(), 250);
+}
+
+async function reload() {
+  try {
+    rows = await listRequests();
+  } catch (e) {
+    if (visible()) $('req-list').innerHTML = `<p class="msg err">${esc((e as Error).message)}</p>`;
+    return;
+  }
+  // The open thread is being read: keep it read.
+  const cur = rows.find((r) => r.id === selected);
+  if (cur && visible() && document.visibilityState === 'visible' && cur.host_unread > 0) {
+    cur.host_unread = 0;
+    void markRequestRead(cur.id).catch(() => {});
+  }
+  updateBadges();
+  if (visible()) render();
+}
+
+function unreadCount() {
+  return rows.filter((r) => r.host_unread > 0 || r.status === 'new').length;
+}
+
+function updateBadges() {
+  const n = unreadCount();
+  document.querySelectorAll<HTMLElement>('.req-badge').forEach((b) => {
+    b.hidden = n === 0;
+    b.textContent = String(n);
+  });
+  document.title = (n ? `(${n}) ` : '') + 'Take Care Host';
+}
+
+// ---------------- alerts ----------------
+function onGuestMessage(m: { request_id: string; body: string }) {
+  if (localStorage.getItem(SOUND_KEY) !== 'off') chime();
+  const reading = visible() && selected === m.request_id && document.visibilityState === 'visible';
+  if (!reading && 'Notification' in window && Notification.permission === 'granted') {
+    try {
+      const n = new Notification('🛎 Guest request', { body: m.body, tag: m.request_id });
+      n.onclick = () => {
+        window.focus();
+        openInbox(m.request_id);
+        n.close();
+      };
+    } catch {
+      // some mobile browsers only allow notifications from a service worker
+    }
+  }
+}
+
+let audio: AudioContext | null = null;
+function chime() {
+  try {
+    audio ??= new AudioContext();
+    const t = audio.currentTime;
+    [880, 1320].forEach((f, i) => {
+      const o = audio!.createOscillator();
+      const g = audio!.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + i * 0.18);
+      g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.35);
+      o.connect(g).connect(audio!.destination);
+      o.start(t + i * 0.18);
+      o.stop(t + i * 0.18 + 0.4);
+    });
+  } catch {
+    // no sound before the first click on the page (browser rule)
+  }
+}
+
+// ---------------- screen ----------------
+export function openInbox(requestId?: string) {
+  const cur = document.querySelector<HTMLElement>('.screen:not([hidden])');
+  if (cur && cur.id !== 'screen-requests') back = cur.id as ScreenId;
+  showScreen('screen-requests');
+  if (requestId) {
+    selected = requestId;
+    filter = 'open';
+  }
+  render();
+  void reload().then(() => selected && openThread(selected));
+}
+
+export function bindInbox() {
+  document.querySelectorAll<HTMLElement>('[data-open-requests]').forEach((b) => (b.onclick = () => openInbox()));
+  $('req-back').onclick = () => {
+    selected = null;
+    document.body.classList.remove('req-thread-open');
+    showScreen(back);
+  };
+  document.querySelectorAll<HTMLButtonElement>('#req-filter [data-f]').forEach((b) => {
+    b.onclick = () => {
+      filter = b.dataset.f as 'open' | 'closed';
+      render();
+    };
+  });
+  $('btn-alerts').onclick = openAlerts;
+}
+
+function render() {
+  document.querySelectorAll<HTMLButtonElement>('#req-filter [data-f]').forEach((b) => b.classList.toggle('active', b.dataset.f === filter));
+  const openN = rows.filter((r) => isOpen(r.status)).length;
+  $('req-count-open').textContent = openN ? String(openN) : '';
+  const list = rows.filter((r) => (filter === 'open' ? isOpen(r.status) : !isOpen(r.status)));
+  $('req-list').innerHTML = list.length
+    ? list
+        .map((r) => {
+          const last = r.request_messages[r.request_messages.length - 1];
+          const unread = r.host_unread > 0 || r.status === 'new';
+          return `<button class="req-item ${r.id === selected ? 'sel' : ''} ${unread ? 'unread' : ''}" data-id="${r.id}">
+            <span class="ic">${esc(r.icon || '💬')}</span>
+            <span class="tx">
+              <b>${esc(r.title)}</b>
+              <small>${esc(stayName(r))}</small>
+              <small class="last">${last ? (last.sender === 'host' ? 'You: ' : '') + esc(last.body) : ''}</small>
+            </span>
+            <span class="side"><span class="req-chip s-${r.status}">${HOST_STATUS_LABEL[r.status]}</span><em>${ago(r.updated_at)}</em></span>
+          </button>`;
+        })
+        .join('')
+    : `<div class="empty-state">${filter === 'open' ? 'No open requests. New guest requests appear here right away.' : 'Nothing finished in the last 30 days.'}</div>`;
+  $('req-list')
+    .querySelectorAll<HTMLElement>('.req-item')
+    .forEach((el) => (el.onclick = () => openThread(el.dataset.id!)));
+  renderThread();
+}
+
+function stayName(r: HostRequest) {
+  return r.properties ? `${r.properties.name || 'Stay'} · ${r.properties.code}` : '';
+}
+
+function ago(iso: string) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function openThread(id: string) {
+  selected = id;
+  document.body.classList.add('req-thread-open');
+  const r = rows.find((x) => x.id === id);
+  if (r) {
+    if (!isOpen(r.status) && filter === 'open') filter = 'closed';
+    // Opening it tells the guest "Seen".
+    if (r.status === 'new') {
+      r.status = 'seen';
+      r.host_unread = 0;
+      void setRequestStatus(id, 'seen').catch(() => {});
+    } else if (r.host_unread > 0) {
+      r.host_unread = 0;
+      void markRequestRead(id).catch(() => {});
+    }
+    updateBadges();
+  }
+  render();
+}
+
+function renderThread() {
+  const el = $('req-thread');
+  const r = rows.find((x) => x.id === selected);
+  if (!r) {
+    el.innerHTML = `<div class="req-empty">Choose a request on the left.</div>`;
+    return;
+  }
+  const draft = el.querySelector<HTMLTextAreaElement>('#req-text')?.value ?? '';
+  const statusBtn = (s: 'in_progress' | 'done', label: string) =>
+    `<button class="st ${r.status === s ? 'on' : ''}" data-status="${s}" ${r.status === 'cancelled' ? 'disabled' : ''}>${label}</button>`;
+  el.innerHTML = `
+    <div class="req-thead">
+      <button class="mobile-only" id="req-list-back">←</button>
+      <span class="ic">${esc(r.icon || '💬')}</span>
+      <div class="tt"><b>${esc(r.title)}</b><small>${esc(stayName(r))} · ${new Date(r.created_at).toLocaleString()}</small></div>
+      <span class="req-chip s-${r.status}">${HOST_STATUS_LABEL[r.status]}</span>
+    </div>
+    <div class="req-status-row">
+      ${statusBtn('in_progress', '🔧 In progress')}
+      ${statusBtn('done', '✅ Done')}
+      <span class="muted">The guest sees the status right away.</span>
+    </div>
+    <div class="req-msgs" id="req-msgs">
+      ${r.request_messages
+        .map(
+          (m) => `<div class="req-msg ${m.sender}">
+            <div class="bubble">${esc(m.body)}</div>
+            <small>${m.sender === 'guest' ? 'Guest' : 'You' + (m.via === 'telegram' ? ' (Telegram)' : '')} · ${new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>
+          </div>`,
+        )
+        .join('')}
+      ${r.status === 'cancelled' ? '<p class="muted center">The guest cancelled this request.</p>' : ''}
+    </div>
+    <div class="req-quick">${QUICK_REPLIES.map((q) => `<button data-quick="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <form class="req-reply" id="req-reply">
+      <textarea id="req-text" rows="2" maxlength="1000" placeholder="Reply to the guest…"></textarea>
+      <button class="primary">Send</button>
+    </form>
+    <button class="link-danger" id="req-delete">Delete this request</button>`;
+  const ta = $<HTMLTextAreaElement>('req-text');
+  ta.value = draft;
+  const msgs = $('req-msgs');
+  msgs.scrollTop = msgs.scrollHeight;
+  el.querySelector<HTMLElement>('#req-list-back')!.onclick = () => {
+    selected = null;
+    document.body.classList.remove('req-thread-open');
+    render();
+  };
+  el.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((b) => {
+    b.onclick = async () => {
+      const s = b.dataset.status as 'in_progress' | 'done';
+      try {
+        await setRequestStatus(r.id, s);
+        r.status = s;
+        render();
+      } catch (e) {
+        alert((e as Error).message);
+      }
+    };
+  });
+  el.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((b) => {
+    b.onclick = () => {
+      ta.value = b.dataset.quick!;
+      ta.focus();
+    };
+  });
+  ta.onkeydown = (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $<HTMLFormElement>('req-reply').requestSubmit();
+  };
+  $<HTMLFormElement>('req-reply').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = ta.value.trim();
+    if (!body) return;
+    const btn = el.querySelector<HTMLButtonElement>('.req-reply button')!;
+    btn.disabled = true;
+    try {
+      await replyRequest(r.id, body);
+      ta.value = '';
+      await reload();
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('req-delete').onclick = async () => {
+    if (!confirm('Delete this request and its messages?')) return;
+    try {
+      await deleteRequest(r.id);
+      selected = null;
+      document.body.classList.remove('req-thread-open');
+      await reload();
+    } catch (err) {
+      alert((err as Error).message);
+    }
+  };
+}
+
+// ---------------- notifications settings ----------------
+async function openAlerts() {
+  $('alerts').hidden = false;
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const sound = localStorage.getItem(SOUND_KEY) !== 'off';
+  $('alerts-body').innerHTML = `
+    <h3>📱 Telegram</h3>
+    <p class="muted">Get every guest request on your phone, even when this page is closed. Tap <b>In progress</b> / <b>Done</b> or reply right in Telegram.</p>
+    <div id="tg-chats"><p class="muted">Loading…</p></div>
+    ${TELEGRAM_BOT ? '<button class="primary" id="tg-connect">Connect Telegram</button>' : '<p class="msg err">Telegram bot is not set up on this site.</p>'}
+    <p class="muted small" id="tg-hint" hidden>Telegram opened in a new tab: tap <b>Start</b> there. This list updates by itself.</p>
+    <h3>💻 On this computer</h3>
+    <label class="check"><input type="checkbox" id="al-sound" ${sound ? 'checked' : ''}> Play a sound for new requests</label>
+    ${
+      perm === 'granted'
+        ? '<p class="muted">✅ Browser notifications are on (while this page is open).</p>'
+        : perm === 'denied'
+          ? '<p class="muted">Browser notifications are blocked. Allow them in the browser’s site settings.</p>'
+          : perm === 'unsupported'
+            ? ''
+            : '<button id="al-notify">Turn on browser notifications</button>'
+    }`;
+  $<HTMLInputElement>('al-sound').onchange = (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    localStorage.setItem(SOUND_KEY, on ? 'on' : 'off');
+    if (on) chime();
+  };
+  const n = document.getElementById('al-notify');
+  if (n)
+    n.onclick = async () => {
+      await Notification.requestPermission();
+      void openAlerts();
+    };
+  const connect = document.getElementById('tg-connect');
+  if (connect)
+    connect.onclick = async () => {
+      // In the mobile app the link goes to the Telegram app; on a computer, a new tab.
+      const win = inApp ? null : window.open('', '_blank');
+      try {
+        const url = await telegramLink();
+        if (win) win.location.href = url;
+        else location.href = url;
+        $('tg-hint').hidden = false;
+        watchChats();
+      } catch (e) {
+        win?.close();
+        alert((e as Error).message);
+      }
+    };
+  await renderChats();
+}
+
+let watch = 0;
+function watchChats() {
+  clearInterval(watch);
+  let n = 0;
+  watch = window.setInterval(async () => {
+    if ($('alerts').hidden || ++n > 60) return clearInterval(watch);
+    await renderChats();
+  }, 3000);
+}
+
+async function renderChats() {
+  const el = document.getElementById('tg-chats');
+  if (!el) return;
+  try {
+    const chats = await listTelegramChats();
+    el.innerHTML = chats.length
+      ? `<ul class="tg-list">${chats
+          .map((c) => `<li>✅ ${esc(c.name || 'Telegram chat')} <button class="link-danger" data-rm="${c.chat_id}">Disconnect</button></li>`)
+          .join('')}</ul>`
+      : '<p class="muted">Not connected yet.</p>';
+    el.querySelectorAll<HTMLElement>('[data-rm]').forEach((b) => {
+      b.onclick = async () => {
+        await removeTelegramChat(Number(b.dataset.rm));
+        await renderChats();
+      };
+    });
+  } catch (e) {
+    el.innerHTML = `<p class="msg err">${esc((e as Error).message)}</p>`;
+  }
+}

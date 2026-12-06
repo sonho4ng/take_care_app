@@ -1,5 +1,6 @@
 // Data format v2: a tree of entities (house → rooms → objects → points…), normal photos.
 // Shared by the host editor and the guest viewer.
+import type { RequestSettings } from './requests';
 
 export type EntityType =
   | 'house'
@@ -75,5 +76,6 @@ export interface Property {
   address: string;
   welcome: string;
   wayInVideo: WayInVideo | null;
+  requests: RequestSettings; // the guest "Requests" tab
   root: Entity; // the house itself
 }

@@ -44,6 +44,7 @@
     <header>
       <div class="brand">🏠 Take Care <span>Host</span></div>
       <div class="actions">
+        <button data-open-requests class="req-btn">🛎 Requests<b class="req-badge" hidden></b></button>
         <span id="home-email" class="muted"></span>
         <button id="btn-signout">Sign out</button>
       </div>
@@ -67,6 +68,7 @@
       <div class="actions">
         <button id="btn-import" class="desktop-only">Import JSON</button>
         <button id="btn-export" class="desktop-only">Export JSON</button>
+        <button data-open-requests class="req-btn">🛎 Requests<b class="req-badge" hidden></b></button>
         <button id="btn-preview">👁 Preview</button>
         <button id="btn-share" class="primary">📤 Share</button>
         <input id="file-import" type="file" accept="application/json,.json" hidden>
@@ -82,6 +84,38 @@
       <button data-tab="view">🖼 Photos</button>
       <button data-tab="right">✏️ Details</button>
     </nav>
+  </div>
+
+  <!-- guest requests -->
+  <div id="screen-requests" class="screen" hidden>
+    <header>
+      <div class="row-left">
+        <button id="req-back">← Back</button>
+        <b class="req-title">🛎 Guest requests</b>
+      </div>
+      <div class="actions">
+        <button id="btn-alerts">🔔 Notifications</button>
+      </div>
+    </header>
+    <div id="req-layout">
+      <aside id="req-side">
+        <div id="req-filter" class="seg">
+          <button data-f="open" class="active">Open <b id="req-count-open"></b></button>
+          <button data-f="closed">Done</button>
+        </div>
+        <div id="req-list"></div>
+      </aside>
+      <main id="req-thread"></main>
+    </div>
+  </div>
+
+  <!-- notifications -->
+  <div id="alerts" class="modal" hidden>
+    <div class="modal-card">
+      <button class="modal-x" data-close="alerts">✕</button>
+      <h2>Notifications</h2>
+      <div id="alerts-body"></div>
+    </div>
   </div>
 
   <!-- new stay -->

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HOST_WEB_URL } from './config';
@@ -9,7 +9,7 @@ interface Props {
 }
 
 /**
- * Host mode: the same host editor as the website (sign-in, stays, 360 uploads),
+ * Host mode: the same host site as the web (sign-in, stays, photos, guest requests),
  * so everything stays in sync between web and app.
  */
 export function HostScreen({ onClose }: Props) {
@@ -69,6 +69,13 @@ export function HostScreen({ onClose }: Props) {
           startInLoadingState
           renderLoading={() => <ActivityIndicator style={StyleSheet.absoluteFill} />}
           onNavigationStateChange={(s: WebViewNavigation) => setCanGoBack(s.canGoBack)}
+          // Links outside the host site (e.g. Connect Telegram → t.me) open in Telegram / the browser.
+          onShouldStartLoadWithRequest={(r) => {
+            if (r.url.startsWith(HOST_WEB_URL) || r.url.startsWith('about:') || r.url.startsWith('blob:') || r.url.startsWith('data:')) return true;
+            if (/^https?:/i.test(r.url) && !r.isTopFrame) return true;
+            void Linking.openURL(r.url).catch(() => {});
+            return false;
+          }}
           onError={() => setFailed(true)}
         />
       )}

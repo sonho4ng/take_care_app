@@ -1,4 +1,5 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
+import { defaultRequestSettings } from './requests';
 import type { Entity, Img, Property } from './types';
 
 export function newId(prefix: string): string {
@@ -17,6 +18,7 @@ export function emptyProperty(name = '', code = ''): Property {
     address: '',
     welcome: '',
     wayInVideo: null,
+    requests: defaultRequestSettings(),
     root: newEntity({ name: 'Overview', type: 'house' }),
   };
 }
@@ -69,6 +71,8 @@ export function normalizeProperty(raw: any): Property {
   if (raw.version === 1 && Array.isArray(raw.scenes)) return upgradeV1(raw);
   if (raw.version !== 2 || !raw.root) throw new Error('Not a Take Care stay.');
   raw.wayInVideo ??= null;
+  if (!raw.requests || !Array.isArray(raw.requests.presets)) raw.requests = defaultRequestSettings();
+  raw.requests.enabled = raw.requests.enabled !== false;
   raw.address ??= '';
   raw.welcome ??= '';
   walk(raw.root, (e: any) => {

@@ -1,6 +1,8 @@
-// Everything that talks to Supabase (login, properties, 360 photo uploads).
+// Everything that talks to Supabase (login, properties, photo/video uploads, guest requests).
 import { createClient, type Session } from '@supabase/supabase-js';
 import type { Img, Property } from '../../shared/types';
+import type { GuestRequest, RequestMessage, RequestStatus } from '../../shared/requests';
+import type { RequestsApi } from './viewer/requests';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -218,4 +220,119 @@ function videoFrame(file: File): Promise<Blob | null> {
     v.onerror = () => done(null);
     setTimeout(() => done(null), 8000);
   });
+}
+
+// ---------------- guest requests: guest side (no login) ----------------
+const TOKEN_KEY = 'take-care-guest-token';
+
+/** Secret id of this phone, so a guest only ever sees their own requests. */
+export function guestToken(): string {
+  let t = localStorage.getItem(TOKEN_KEY);
+  if (!t || !/^[0-9a-f-]{36}$/.test(t)) {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    t = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    localStorage.setItem(TOKEN_KEY, t);
+  }
+  return t;
+}
+
+export function cloudRequestsApi(code: string): RequestsApi {
+  const base = () => ({ p_code: code, p_token: guestToken() });
+  const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await sb().rpc(fn, { ...base(), ...args });
+    if (error) throw new Error(error.message);
+    return data as T;
+  };
+  return {
+    list: async (readId) => (await call<GuestRequest[]>('guest_requests', readId ? { p_read: readId } : {})) ?? [],
+    create: (kind, title, icon, note) =>
+      call<string>('guest_create_request', { p_kind: kind, p_title: title, p_icon: icon, p_note: note }),
+    send: (requestId, body) => call<void>('guest_send_message', { p_request: requestId, p_body: body }),
+    cancel: (requestId) => call<void>('guest_cancel_request', { p_request: requestId }),
+  };
+}
+
+// ---------------- guest requests: host side ----------------
+export interface HostRequest {
+  id: string;
+  property_id: string;
+  kind: string;
+  title: string;
+  icon: string;
+  status: RequestStatus;
+  host_unread: number;
+  created_at: string;
+  updated_at: string;
+  properties: { code: string; name: string | null } | null;
+  request_messages: (RequestMessage & { via: string })[];
+}
+
+export async function listRequests(): Promise<HostRequest[]> {
+  const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const { data, error } = await sb()
+    .from('requests')
+    .select('id, property_id, kind, title, icon, status, host_unread, created_at, updated_at, properties(code, name:data->>name), request_messages(id, sender, body, via, created_at)')
+    .or(`status.in.(new,seen,in_progress),updated_at.gt.${since}`)
+    .order('updated_at', { ascending: false })
+    .order('id', { referencedTable: 'request_messages', ascending: true })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as HostRequest[];
+}
+
+export async function setRequestStatus(id: string, status: 'seen' | 'in_progress' | 'done') {
+  const { error } = await sb().from('requests').update({ status, host_unread: 0 }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function markRequestRead(id: string) {
+  const { error } = await sb().from('requests').update({ host_unread: 0 }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function replyRequest(id: string, body: string) {
+  const { error } = await sb().from('request_messages').insert({ request_id: id, sender: 'host', body });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteRequest(id: string) {
+  const { error } = await sb().from('requests').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/** Live updates: any change to the host's requests, and each new guest message. */
+export function subscribeRequests(onChange: () => void, onGuestMessage: (m: { request_id: string; body: string }) => void) {
+  const ch = sb()
+    .channel('host-requests')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, () => onChange())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'request_messages' }, (p) => {
+      const m = p.new as { request_id: string; body: string; sender: string };
+      if (m.sender === 'guest') onGuestMessage(m);
+      onChange();
+    })
+    .subscribe();
+  return () => void sb().removeChannel(ch);
+}
+
+// ---------------- Telegram ----------------
+export const TELEGRAM_BOT = (import.meta.env.VITE_TELEGRAM_BOT as string | undefined) ?? '';
+
+export async function telegramLink(): Promise<string> {
+  const { data, error } = await sb().rpc('telegram_link_code');
+  if (error) throw new Error(error.message);
+  return `https://t.me/${TELEGRAM_BOT}?start=${data}`;
+}
+
+export async function listTelegramChats(): Promise<{ chat_id: number; name: string }[]> {
+  const { data, error } = await sb().from('telegram_links').select('chat_id, name').order('created_at');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function removeTelegramChat(chatId: number) {
+  const { error } = await sb().from('telegram_links').delete().eq('chat_id', chatId);
+  if (error) throw new Error(error.message);
 }

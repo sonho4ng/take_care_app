@@ -111,3 +111,72 @@ Nguyên tắc: **mỗi ảnh chỉ tải một lần, và chỉ tải cỡ vừa
 **Ước tính:** một khách xem 30 entity, mỗi entity 2 view.
 - Nếu mỗi lần đều tải ảnh gốc: khoảng 60 MB.
 - Theo cách trên: khoảng 10 MB cho lần đầu, và gần 0 MB cho những lần mở lại sau.
+
+## 11. Phần 2: Yêu cầu và hỏi đáp với host (chờ duyệt)
+Ứng dụng của khách giờ có 2 phần: **Ngôi nhà** (phần hướng dẫn đã làm) và **Yêu cầu** (phần mới).
+
+### Đã chốt
+- Host nhận thông báo theo 2 cách:
+  - **Trong web/app host**: cập nhật ngay, có tiếng chuông và thông báo của trình duyệt.
+  - **Telegram**: bot nhắn vào điện thoại kể cả khi host không mở web.
+- Mỗi yêu cầu là **1 cuộc chat** giữa khách và host, kèm trạng thái.
+- Có **mẫu yêu cầu sẵn**; mỗi căn nhà bật/tắt, sửa hoặc thêm mẫu riêng.
+- Khách **không cần nhập gì** về bản thân. Mỗi máy của khách tự có 1 mã bí mật, nên khách chỉ thấy yêu cầu của chính mình. Đổi máy hoặc xóa dữ liệu trình duyệt thì mất lịch sử cũ.
+
+### Khách
+- Thanh dưới có 2 nút: **🏠 Home** và **🛎 Requests**. Nút Requests có số đỏ khi host vừa trả lời.
+- Trang Requests:
+  - Lưới nút có sẵn (khách chỉ việc nhấn):
+    - 💧 Drinking water
+    - 🧻 Toilet paper
+    - 🛁 Towels
+    - 🛏 Extra bedding
+    - 🧹 Cleaning
+    - ⚡ Power problem
+    - 🚿 Water problem / no hot water
+    - 📶 Wi-Fi problem
+    - ❄️ AC problem
+    - 🕐 Late check-out
+  - Nhấn nút → hiện ô ghi chú (không bắt buộc) → **Send**. Gửi xong khách thấy ngay: *"Your request has been sent. The host is being notified."*
+  - Thanh trạng thái: **Sent → Seen by host → In progress → Done**. Khi host chuyển sang In progress, khách thấy *"Your request is being processed"*.
+  - Nút **💬 Ask the host** để hỏi bất kỳ điều gì (cũng là 1 cuộc chat).
+  - Danh sách yêu cầu của khách: đang mở ở trên, đã xong ở dưới.
+- Khách nhận cập nhật bằng cách tự kiểm tra mỗi 10 giây khi đang mở trang Requests, mỗi 30 giây khi ở phần Home, và ngừng khi tắt màn hình.
+
+### Host
+- Nút **🛎 Requests** có số chưa đọc ở trang My stays và trong trình chỉnh sửa.
+- Hộp yêu cầu gom tất cả căn nhà, lọc theo Open / Done. Mở 1 yêu cầu sẽ thấy:
+  - cuộc chat;
+  - nút đổi trạng thái (In progress, Done);
+  - câu trả lời nhanh: "On my way", "Within 30 minutes", "Done, please check".
+- Mở yêu cầu thì khách tự thấy trạng thái **Seen**.
+- Trong Stay settings có mục **Guest requests**: bật/tắt cả phần này, bật/tắt từng mẫu, sửa tên, thêm mẫu riêng.
+- **Telegram**:
+  - Kết nối: host bấm **Connect Telegram** → mở bot → bấm Start. Chỉ làm 1 lần.
+  - Mỗi yêu cầu hoặc tin nhắn mới của khách, bot gửi: tên nhà, loại yêu cầu, ghi chú.
+  - Ngay trong Telegram có nút **In progress** / **Done**, và host trả lời tin nhắn là khách nhận được.
+
+### Kỹ thuật
+- Supabase có thêm 2 bảng: `requests` (căn nhà, mã máy khách, loại, trạng thái, thời gian) và `request_messages` (người gửi, nội dung).
+- Khách không đăng nhập. Mọi thao tác của khách đi qua hàm trên server, kiểm tra mã nhà và mã máy.
+- Chống spam:
+  - tối đa 5 yêu cầu đang mở mỗi máy;
+  - 30 tin mỗi giờ;
+  - tối đa 1000 ký tự mỗi tin.
+- Host chỉ thấy yêu cầu của nhà mình. Supabase Realtime báo ngay lên trang host.
+- Telegram dùng Supabase Edge Function:
+  - 1 hàm nhận tin từ bot;
+  - 1 hàm gửi tin, gọi tự động khi có tin mới của khách.
+- Yêu cầu đã xong quá 90 ngày tự xóa.
+
+### Chi phí
+Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lượt gọi mỗi tháng.
+
+### Bạn cần làm cho Telegram (5 phút)
+1. Nhắn @BotFather trên Telegram → `/newbot` → đặt tên → nhận **token**.
+2. Gửi token cho tôi; token chỉ để trong Supabase, không đưa lên GitHub.
+3. Tạo 1 access token Supabase (Account → Access Tokens) để tôi đưa Edge Function lên.
+
+### Thứ tự làm
+- **A.** Bảng và hàm Supabase, trang Requests của khách, hộp yêu cầu của host (cập nhật ngay, chuông), mục cài đặt mẫu.
+- **B.** Telegram: kết nối bot, gửi thông báo, nút trạng thái và trả lời ngay trong Telegram.

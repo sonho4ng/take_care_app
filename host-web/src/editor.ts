@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 
 import type { Entity, EntityType, Property, View } from '../../shared/types';
 import { MAX_VIEWS } from '../../shared/types';
+import { DEFAULT_PRESETS } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
 import { countDescendants, emptyProperty, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
@@ -189,6 +190,7 @@ function renderLeft() {
              </div>`
       }
     </details>
+    ${requestSettingsHtml()}
     <h3>Everything in this stay</h3>
     <div class="tree">${treeRows(p.root, 0)}</div>
     <button id="tree-add" class="primary wide">+ Add inside "${esc(sel().id === p.root.id ? 'the house' : sel().name)}"</button>
@@ -213,6 +215,7 @@ function renderLeft() {
       renderLeft();
     };
   });
+  bindRequestSettings(el);
   $('tree-add').onclick = () => {
     setTab('right');
     renderRight();
@@ -250,6 +253,79 @@ function renderLeft() {
       changed();
     };
   }
+}
+
+// ---------- guest requests settings ----------
+let rqOpen = false;
+
+function requestSettingsHtml(): string {
+  const r = property.requests;
+  return `<details class="settings" id="rq-settings"${rqOpen ? ' open' : ''}>
+      <summary>🛎 Guest requests</summary>
+      <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> Show the Requests tab to guests</label>
+      <p class="muted">Buttons guests can tap. Untick to hide one; edit the icon or text as you like.</p>
+      <div id="rq-list" ${r.enabled ? '' : 'style="opacity:.5"'}>
+        ${r.presets
+          .map(
+            (p, i) => `<div class="rq-row ${p.enabled ? '' : 'off'}" data-i="${i}">
+              <input type="checkbox" data-rq="enabled" ${p.enabled ? 'checked' : ''} title="Show this button">
+              <input class="rq-icon" data-rq="icon" value="${esc(p.icon)}" maxlength="8">
+              <input class="rq-label" data-rq="label" value="${esc(p.label)}" maxlength="60">
+              ${DEFAULT_PRESETS.some((d) => d.id === p.id) ? '' : '<button class="small danger" data-rq-del title="Delete">✕</button>'}
+            </div>`,
+          )
+          .join('')}
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="rq-add" class="small">+ Add a request</button>
+        <button id="rq-reset" class="small">Reset to defaults</button>
+      </div>
+    </details>`;
+}
+
+function bindRequestSettings(el: HTMLElement) {
+  const r = property.requests;
+  const box = el.querySelector<HTMLDetailsElement>('#rq-settings')!;
+  box.ontoggle = () => (rqOpen = box.open);
+  el.querySelector<HTMLInputElement>('#rq-enabled')!.onchange = (e) => {
+    r.enabled = (e.target as HTMLInputElement).checked;
+    changed();
+  };
+  el.querySelectorAll<HTMLElement>('.rq-row').forEach((rowEl) => {
+    const p = r.presets[Number(rowEl.dataset.i)];
+    rowEl.querySelectorAll<HTMLInputElement>('[data-rq]').forEach((input) => {
+      const f = input.dataset.rq as 'enabled' | 'icon' | 'label';
+      if (f === 'enabled')
+        input.onchange = () => {
+          p.enabled = input.checked;
+          rowEl.classList.toggle('off', !p.enabled);
+          save();
+        };
+      else
+        input.oninput = () => {
+          p[f] = input.value;
+          save();
+        };
+    });
+    const del = rowEl.querySelector<HTMLElement>('[data-rq-del]');
+    if (del)
+      del.onclick = () => {
+        r.presets = r.presets.filter((x) => x !== p);
+        changed();
+      };
+  });
+  el.querySelector<HTMLElement>('#rq-add')!.onclick = () => {
+    r.presets.push({ id: newId('rq'), icon: '🛎️', label: 'New request', enabled: true });
+    rqOpen = true;
+    changed();
+    const inputs = document.querySelectorAll<HTMLInputElement>('#rq-list .rq-label');
+    inputs[inputs.length - 1]?.select();
+  };
+  el.querySelector<HTMLElement>('#rq-reset')!.onclick = () => {
+    if (!confirm('Reset the request buttons to the defaults? Your own buttons will be removed.')) return;
+    property.requests = { enabled: true, presets: DEFAULT_PRESETS.map((p) => ({ ...p })) };
+    changed();
+  };
 }
 
 function treeRows(e: Entity, depth: number): string {

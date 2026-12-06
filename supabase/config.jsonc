@@ -449,6 +449,11 @@
     }
   },
 
+  // Telegram calls this function with its own secret header, not a Supabase login.
+  "functions": {
+    "telegram": { "verify_jwt": false },
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
