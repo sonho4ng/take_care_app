@@ -97,7 +97,10 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
   reindex();
   selId = keepSelId && index.has(keepSelId) ? keepSelId : property.root.id;
   viewIdx = 0;
-  if (!keepSelId) settingsOpen = null;
+  if (!keepSelId) {
+    settingsOpen = null;
+    qiOpen = null;
+  }
   faqMode = false;
   dirty = false;
   status(t('All changes saved ✓'), 'ok');
@@ -224,6 +227,7 @@ function renderLeft() {
       }
     </details>
     <button type="button" class="settings faq-open${faqMode ? ' cur' : ''}" id="faq-open">❓ ${t('FAQ')}<span class="badge">${faqCount()}</span></button>
+    ${quickInfoHtml()}
     ${requestSettingsHtml()}
     ${translationsHtml()}
     <h3>${t('Everything in this stay')}</h3>
@@ -267,6 +271,7 @@ function renderLeft() {
   };
   const st = el.querySelector<HTMLDetailsElement>('#stay-settings')!;
   st.ontoggle = () => (settingsOpen = st.open);
+  bindQuickInfo(el);
   bindRequestSettings(el);
   bindTranslations(el, () => flush());
   $('tree-add').onclick = () => {
@@ -306,6 +311,78 @@ function renderLeft() {
       changed();
     };
   }
+}
+
+// ---------- quick info (top of the guest page) ----------
+let qiOpen: boolean | null = null;
+type QiText = Exclude<keyof Property['info'], 'emergency'>;
+
+function quickInfoHtml(): string {
+  const i = property.info;
+  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkIn', 'checkOut', 'zalo', 'sms'] as QiText[]).some((k) => i[k]);
+  const field = (k: QiText, label: string, attrs = '') => `<label>${label}</label><input data-qi="${k}" value="${esc(i[k])}" ${attrs}>`;
+  const builtin: Record<string, string> = { police: 'Police', fire: 'Fire', ambulance: 'Ambulance' };
+  return `<details class="settings" id="qi-settings"${(qiOpen ?? !filled) ? ' open' : ''}>
+      <summary>⚡ ${t('Quick info')}</summary>
+      <p class="muted">${t('Shown at the top of the guest page. Empty boxes are hidden.')}</p>
+      ${field('wifiName', t('Wi-Fi name'))}
+      ${field('wifiPassword', t('Wi-Fi password'), 'autocomplete="off" spellcheck="false"')}
+      ${field('doorCode', t('Door code / key box code'), 'autocomplete="off" spellcheck="false"')}
+      <div class="qi-times">
+        <div><label>${t('Check-in')}</label><input type="time" data-qi="checkIn" value="${esc(i.checkIn)}"></div>
+        <div><label>${t('Check-out')}</label><input type="time" data-qi="checkOut" value="${esc(i.checkOut)}"></div>
+      </div>
+      ${field('zalo', t('Zalo (phone number)'), 'type="tel" placeholder="0901 234 567"')}
+      ${field('sms', t('SMS (phone number)'), 'type="tel" placeholder="0901 234 567"')}
+      <label>${t('Short note')}</label><textarea data-qi="note" placeholder="${esc(t('e.g. Wi-Fi is weak upstairs, use the _5G network'))}">${esc(i.note)}</textarea>
+      <label>${t('Nearest hospital')}</label>
+      <input data-qi="hospitalName" value="${esc(i.hospitalName)}" placeholder="${esc(t('Name'))}">
+      <input data-qi="hospitalAddress" value="${esc(i.hospitalAddress)}" placeholder="${esc(t('Address'))}" style="margin-top:6px">
+      <label>${t('Emergency numbers')}</label>
+      <div id="qi-em">${i.emergency
+        .map(
+          (n, k) => `<div class="qi-em" data-k="${k}">
+            <input data-em="label" value="${esc(n.label)}" placeholder="${esc(builtin[n.id] ? t(builtin[n.id]) : t('Name'))}">
+            <input data-em="number" type="tel" value="${esc(n.number)}" placeholder="${esc(t('Number'))}">
+            <button class="small danger" data-em-del title="${esc(t('Delete'))}">✕</button>
+          </div>`,
+        )
+        .join('')}</div>
+      <button id="qi-em-add" class="small" style="margin-top:6px">${t('+ Add a number')}</button>
+      <p class="muted small">${t('Anyone with the stay code can see the door code. Change it after each guest.')}</p>
+    </details>`;
+}
+
+function bindQuickInfo(el: HTMLElement) {
+  const i = property.info;
+  const box = el.querySelector<HTMLDetailsElement>('#qi-settings')!;
+  box.ontoggle = () => (qiOpen = box.open);
+  el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-qi]').forEach((input) => {
+    input.oninput = () => {
+      i[input.dataset.qi as QiText] = input.value;
+      save();
+    };
+  });
+  el.querySelectorAll<HTMLElement>('.qi-em').forEach((rowEl) => {
+    const n = i.emergency[Number(rowEl.dataset.k)];
+    rowEl.querySelectorAll<HTMLInputElement>('[data-em]').forEach((input) => {
+      input.oninput = () => {
+        n[input.dataset.em as 'label' | 'number'] = input.value;
+        save();
+      };
+    });
+    rowEl.querySelector<HTMLElement>('[data-em-del]')!.onclick = () => {
+      i.emergency = i.emergency.filter((x) => x !== n);
+      changed();
+    };
+  });
+  el.querySelector<HTMLElement>('#qi-em-add')!.onclick = () => {
+    i.emergency.push({ id: newId('em'), label: '', number: '' });
+    qiOpen = true;
+    changed();
+    const rows = document.querySelectorAll<HTMLInputElement>('#qi-em [data-em="label"]');
+    rows[rows.length - 1]?.focus();
+  };
 }
 
 // ---------- guest requests settings ----------

@@ -305,7 +305,7 @@ Miễn phí. Telegram bot miễn phí. Edge Function gói Free có 500.000 lư�
   - Host có thể **ghim** vài câu hay hỏi (ví dụ mật khẩu Wi-Fi, cách dùng bình nóng lạnh) lên đầu tab FAQ.
 - Cả 2 phần đều theo ngôn ngữ khách chọn.
 
-## 14. Đợt 2: Thông tin nhanh và liên hệ khẩn cấp (chờ duyệt)
+## 14. Đợt 2: Thông tin nhanh và liên hệ khẩn cấp (đã làm)
 Mục tiêu: trong **10 phút đầu** khi đến nơi, khách thấy ngay những gì cần mà không phải tìm.
 
 ### Phía khách: ô "Thông tin nhanh" ở đầu Trang chủ
@@ -341,7 +341,7 @@ Nằm ngay dưới tên nhà, trên ô tìm kiếm. Chỉ hiện những ô host
 - Chữ cố định mới (Wi-Fi, Mật khẩu, Mã cửa, Nhận phòng, Trả phòng, Gọi, Khẩn cấp, Chỉ đường, Cấp cứu, Công an, Cứu hỏa…) có đủ 6 thứ tiếng.
 - Không cần sửa database (dữ liệu nằm trong JSON của nhà).
 
-## 15. Đợt 3: Dùng được khi không có mạng + bỏ màn chọn ngôn ngữ (chờ duyệt)
+## 15. Đợt 3: Dùng được khi không có mạng + bỏ màn chọn ngôn ngữ (đã làm)
 
 ### A. Không có mạng
 Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (mà mật khẩu Wi-Fi lại nằm trong app).
@@ -377,7 +377,7 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 2. Đợt 3B (bỏ màn chọn ngôn ngữ): nhanh, làm ngay sau đợt 2.
 3. Đợt 3A (không có mạng).
 
-### Câu cần chốt
-1. Kênh liên hệ: **Gọi + Zalo + WhatsApp** là đủ chưa, hay thêm Messenger / Telegram / LINE / KakaoTalk (khách Hàn hay dùng)?
-2. Số khẩn cấp: chỉ cho Việt Nam (113/114/115), hay để host tự sửa (nếu có nhà ở nước khác)?
-3. Tải ngầm ảnh để xem khi mất mạng: **15 MB (tất cả ảnh)** hay **chỉ ảnh các phòng (khoảng 3–5 MB)**?
+### Đã chốt
+1. Kênh liên hệ: **Zalo + SMS**.
+2. Số khẩn cấp: mặc định 113/114/115, host sửa/thêm/xóa tùy ý.
+3. Khi mất mạng: chỉ tải sẵn **ảnh các phòng** (ảnh nhà + ảnh từng phòng, cỡ 1280 và ảnh nhỏ).

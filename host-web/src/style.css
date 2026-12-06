@@ -297,3 +297,10 @@ body.in-app .desktop-only { display: none; }
   .pe-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100%; border-radius: 0; }
   .pe-stage canvas { max-height: 42vh; }
 }
+
+/* quick info settings */
+.qi-times { display: flex; gap: 10px; }
+.qi-times > div { flex: 1; min-width: 0; }
+.qi-em { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.qi-em input[data-em="label"] { flex: 1; min-width: 0; }
+.qi-em input[data-em="number"] { width: 92px; flex: 0 0 auto; }

@@ -3,6 +3,7 @@
 import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
+import { openEmergency, quickInfoHtml, showCopied } from './quickInfo';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -20,6 +21,8 @@ export interface ViewerOptions {
   onLanguage?: () => void;
   /** name of the current language, shown next to "Language" */
   langName?: string;
+  /** locale for times (e.g. 'ko', 'zh-CN') */
+  locale?: string;
   /** small note under the welcome, e.g. "Translated automatically" */
   note?: string;
 }
@@ -277,6 +280,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       if (p.address) html += `<p class="tcv-muted tcv-with-ic">${I.pin}<span>${esc(p.address)}</span></p>`;
       if (p.welcome) html += `<p class="tcv-desc">${rich(p.welcome, t)}</p>`;
       if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
+      html += quickInfoHtml(p, t, opts.locale);
       if (p.wayInVideo?.url) {
         const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
         html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
@@ -585,10 +589,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     if (copy && host.contains(copy)) {
       ev.preventDefault();
       ev.stopPropagation();
-      void copyText(copy.dataset.copy!).then(() => {
-        copy.textContent = t('Copied');
-        setTimeout(() => (copy.textContent = t('Copy')), 1500);
-      });
+      void copyText(copy.dataset.copy!).then(() => showCopied(copy, t));
       return;
     }
     const tw = (ev.target as HTMLElement).closest<HTMLElement>('[data-tw]');
@@ -612,6 +613,9 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       return;
     }
     switch (el.dataset.act) {
+      case 'sos':
+        openEmergency(p, t);
+        break;
       case 'lang':
         if (!wide()) setSide(false);
         opts.onLanguage?.();
@@ -655,6 +659,18 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   render();
 
   return {
+    /** Rooms' photos are saved on this phone: say so at the bottom of the side menu. */
+    offlineReady() {
+      if (host.querySelector('.tcv-offline-ok')) return;
+      const side = $('.tcv-side');
+      let foot = side.querySelector<HTMLElement>('.tcv-side-foot');
+      if (!foot) {
+        foot = document.createElement('div');
+        foot.className = 'tcv-side-foot';
+        side.appendChild(foot);
+      }
+      foot.insertAdjacentHTML('beforeend', `<p class="tcv-offline-ok">${I.done}<span>${esc(t('Saved for offline use'))}</span></p>`);
+    },
     /** Open a place (and one of its questions), e.g. from the FAQ tab. */
     goTo(entityId: string, faqId?: string) {
       closeOverlays();

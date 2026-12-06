@@ -2,6 +2,7 @@
 // with the host's pinned questions first (Wi-Fi password, hot water…) and a search box.
 import type { Entity, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
+import { openEmergency, quickInfoHtml, showCopied } from './quickInfo';
 import { indexTree, pathTo, walk } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -13,6 +14,8 @@ interface Options {
   onShow: (entityId: string, faqId: string) => void;
   /** "Ask the host" (null: requests are turned off) */
   onAsk: (() => void) | null;
+  /** locale for times */
+  locale?: string;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -79,7 +82,7 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
         ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}">${I.pin}${esc(t('Show on the photo'))}</button>` : ''}
       </details>`;
 
-    let html = '';
+    let html = tokens.length ? '' : quickInfoHtml(p, t, opts.locale);
     const pinned: string[] = [];
     // one group per area: the house itself ("General"), then each room / place right under the house
     const groups = new Map<string, { area: Entity; items: string[] }>();
@@ -117,8 +120,11 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
     if (copy) {
       ev.preventDefault();
       void navigator.clipboard?.writeText(copy.dataset.copy!).catch(() => {});
-      copy.textContent = t('Copied');
-      setTimeout(() => (copy.textContent = t('Copy')), 1500);
+      showCopied(copy, t);
+      return;
+    }
+    if (el.closest('[data-act="sos"]')) {
+      openEmergency(p, t);
       return;
     }
     const show = el.closest<HTMLElement>('[data-show]');

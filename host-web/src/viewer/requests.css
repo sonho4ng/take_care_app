@@ -137,3 +137,25 @@
 .tcf .tcv-keep { display: inline-flex; align-items: center; gap: 6px; margin: 1px 2px; padding: 2px 3px 2px 9px; border-radius: 9px; background: var(--tc-accent-soft); border: 1px solid var(--tc-accent-line); }
 .tcf .tcv-keep code { font: 600 .95em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--tc-ink); user-select: all; }
 .tcf .tcv-keep button { border: 0; background: var(--tc-accent); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
+
+/* first visit: which language is shown, with a way to change it */
+.tcg { position: relative; }
+.tcg-hint { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 70px); z-index: 15; max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #151b28; color: #fff; font-size: 14px; box-shadow: 0 10px 30px rgba(16,24,40,.25); animation: tcg-hint-in .3s ease-out; }
+.tcg-hint > svg.i { font-size: 18px; opacity: .8; }
+.tcg-hint span { flex: 1; min-width: 0; }
+.tcg-hint button { font: inherit; border: 0; cursor: pointer; }
+.tcg-hint [data-change] { background: #fff; color: #151b28; font-weight: 650; border-radius: 9px; padding: 7px 12px; }
+.tcg-hint .x { background: none; color: #fff; opacity: .7; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.tcg-hint.out { opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; }
+@keyframes tcg-hint-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* written offline, waiting to be sent */
+.chip.s-wait { background: #eef0f4; color: #5b6478; }
+.tcr-card.waiting { opacity: .85; border-style: dashed !important; }
+.tcr-notice.wait svg.i { color: var(--tc-ink-3); }
+.tcr-msg.waiting .bubble { opacity: .6; }
+
+/* offline bar (above the tabs) */
+.tcg-offline { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 12px; background: #2a3142; color: #fff; font-size: 13px; text-align: center; }
+.tcg-offline[hidden] { display: none; }
+.tcg-offline svg.i { font-size: 16px; opacity: .85; }

@@ -13,6 +13,12 @@ import {
   CircleCheck,
   CircleDot,
   Clock,
+  CloudOff,
+  Hospital,
+  MessageSquareText,
+  Navigation,
+  Phone,
+  Siren,
   CookingPot,
   Copy,
   DoorOpen,
@@ -86,6 +92,15 @@ export const I = {
   info: svg(Info),
   leave: svg(LogOut),
   phone: svg(Smartphone),
+  wifi: svg(Wifi),
+  key: svg(KeyRound),
+  clock: svg(Clock),
+  sms: svg(MessageSquareText),
+  siren: svg(Siren),
+  call: svg(Phone),
+  hospital: svg(Hospital),
+  directions: svg(Navigation),
+  offline: svg(CloudOff),
 };
 
 const TYPE: Record<EntityType, string> = {

@@ -1,4 +1,5 @@
 import { defaultRequestSettings } from './requests';
+import { defaultQuickInfo } from './tree';
 import type { Entity, EntityType, Faq, Img, Pin, Property, View } from './types';
 
 // Demo stay. Images are small SVG illustrations served next to the guest page (host-web/public/demo/).
@@ -81,6 +82,18 @@ export const SAMPLE_PROPERTY: Property = {
   address: '12 Palm Road',
   welcome: 'Welcome! Tap a room on the photo, or search for anything at the top.',
   wayInVideo: null,
+  info: {
+    ...defaultQuickInfo(),
+    wifiName: 'SeasideVilla',
+    wifiPassword: 'sunny2026',
+    doorCode: '4821',
+    checkIn: '14:00',
+    checkOut: '11:00',
+    zalo: '0901234567',
+    sms: '0901234567',
+    hospitalName: 'City General Hospital',
+    hospitalAddress: '45 Harbor Street',
+  },
   requests: defaultRequestSettings(),
   root,
 };

@@ -1,6 +1,6 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
 import { defaultRequestSettings } from './requests';
-import type { Entity, Img, Property } from './types';
+import type { Entity, Img, Property, QuickInfo } from './types';
 import type { HostLang } from './i18n';
 
 export function newId(prefix: string): string {
@@ -9,6 +9,29 @@ export function newId(prefix: string): string {
 
 export function newEntity(partial: Partial<Entity> & Pick<Entity, 'name' | 'type'>): Entity {
   return { id: newId('e'), description: '', faqs: [], views: [], children: [], ...partial };
+}
+
+/** Default emergency numbers (Vietnam). The host can change them for a stay anywhere. */
+export const DEFAULT_EMERGENCY = [
+  { id: 'police', label: '', number: '113' },
+  { id: 'fire', label: '', number: '114' },
+  { id: 'ambulance', label: '', number: '115' },
+];
+
+export function defaultQuickInfo(): QuickInfo {
+  return {
+    wifiName: '',
+    wifiPassword: '',
+    doorCode: '',
+    checkIn: '',
+    checkOut: '',
+    zalo: '',
+    sms: '',
+    hospitalName: '',
+    hospitalAddress: '',
+    note: '',
+    emergency: DEFAULT_EMERGENCY.map((x) => ({ ...x })),
+  };
 }
 
 export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Property {
@@ -20,6 +43,7 @@ export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Prop
     address: '',
     welcome: '',
     wayInVideo: null,
+    info: defaultQuickInfo(),
     requests: defaultRequestSettings(),
     root: newEntity({ name: 'Overview', type: 'house' }),
   };
@@ -78,6 +102,14 @@ export function normalizeProperty(raw: any): Property {
   raw.requests.enabled = raw.requests.enabled !== false;
   raw.address ??= '';
   raw.welcome ??= '';
+  {
+    const d = defaultQuickInfo();
+    const i = raw.info && typeof raw.info === 'object' ? raw.info : {};
+    for (const k of Object.keys(d) as (keyof QuickInfo)[]) if (k !== 'emergency' && typeof i[k] !== 'string') i[k] = '';
+    if (!Array.isArray(i.emergency)) i.emergency = d.emergency;
+    i.emergency = i.emergency.filter((x: any) => x && typeof x.number === 'string').map((x: any) => ({ id: String(x.id ?? ''), label: String(x.label ?? ''), number: x.number }));
+    raw.info = i;
+  }
   if (typeof raw.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(raw.accent)) delete raw.accent;
   walk(raw.root, (e: any) => {
     e.description ??= '';

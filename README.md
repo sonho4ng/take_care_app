@@ -72,7 +72,7 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 
 ## Nhiều ngôn ngữ
 - Host chọn **English / Tiếng Việt** ở lần đăng nhập đầu (nút 🌐 ở My stays để đổi). Trang host theo ngôn ngữ đó; nhà mới được soạn bằng ngôn ngữ đó.
-- Khách chọn 1 trong 6 thứ tiếng khi mở lần đầu (đổi lại ở ☰ → Ngôn ngữ): Tiếng Việt, English, 中文, 한국어, 日本語, Français.
+- Khách không phải chọn ngôn ngữ: lần đầu mở, trang theo ngôn ngữ của điện thoại (nếu là 1 trong 6 thứ tiếng: Tiếng Việt, English, 中文, 한국어, 日本語, Français; không thì English) và hiện một lần dòng nhắc "Đang hiển thị: … · Đổi". Đổi bất cứ lúc nào ở ☰ → Ngôn ngữ.
 - Chữ cố định của app được dịch sẵn trong code (`shared/guestText.ts`, `host-web/src/hostText.ts`); nên nhờ người bản xứ đọc lại.
 - Chữ host viết được dịch máy (Google Cloud Translation) **một lần rồi lưu** (bảng `translation_cache`, dùng chung cho mọi nhà). Khách không bao giờ làm phát sinh lượt dịch.
   - Chỉ câu mới hoặc vừa sửa mới được dịch, khoảng 30 giây sau khi host ngừng gõ, khi rời trình chỉnh sửa, hoặc khi bấm **Dịch ngay**.
@@ -110,6 +110,16 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 - Tên trên ảnh tự tránh mép ảnh và tránh đè nhau; không đủ chỗ thì ẩn tên (bấm vào ghim vẫn mở được).
 - Thanh trên cùng: nút quay lại, tên nơi đang xem (dòng nhỏ: nằm trong đâu), Tìm, ☰. Ngôn ngữ và "Rời chỗ ở này" ở cuối ngăn ☰.
 - Chỉ dùng màn hình dọc: app và web đã cài (PWA) khóa dọc; trên trình duyệt, xoay ngang điện thoại sẽ hiện lời nhắc xoay dọc.
+
+## Thông tin nhanh và khẩn cấp
+- Host điền ở mục **Thông tin nhanh** (cột trái trình chỉnh sửa): Wi-Fi (tên, mật khẩu), mã cửa, giờ nhận/trả phòng, Zalo, SMS, ghi chú ngắn, bệnh viện gần nhất, danh sách số khẩn cấp (mặc định 113/114/115, sửa/thêm/xóa được).
+- Khách thấy ô này ở đầu Trang chủ và đầu tab Hỏi đáp: nút copy cho Wi-Fi/mã cửa, nút mở Zalo/SMS, giờ theo cách viết của khách (14:00 / 2:00 PM). Ô **Khẩn cấp** mở danh sách bấm-là-gọi và nút chỉ đường tới bệnh viện (Google Maps).
+- Tên bệnh viện, ghi chú và tên số khẩn cấp host tự đặt được dịch như chữ khác (cần deploy lại hàm `translate`).
+
+## Khi không có mạng
+- Trang khách (bản build, qua https) có service worker (`host-web/public/sw.js`): lần mở có mạng sẽ lưu trang, và tải sẵn **ảnh nhà + ảnh các phòng** (chỉ làm lại khi ảnh phòng đổi). Trang báo "Đã lưu để dùng khi không có mạng".
+- Mất mạng: trang vẫn mở, hiện thanh "Bạn đang không có mạng…", xem được các phòng. Ảnh đồ vật bên trong chưa xem thì không có.
+- Yêu cầu / tin nhắn gửi lúc mất mạng được giữ trên máy ("Chờ có mạng") và tự gửi khi có mạng lại.
 
 ## Đồng bộ web ↔ app
 - Tự lưu sau mỗi lần sửa (khoảng 1 giây).

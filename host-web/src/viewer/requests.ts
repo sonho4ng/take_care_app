@@ -28,6 +28,16 @@ interface Options {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+/** No connection (offline, or the request could not reach the server at all). */
+const isNetErr = (e: unknown) =>
+  (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|network request failed/i.test(String((e as Error)?.message ?? e));
+
+/** Requests and messages written while offline: sent as soon as the phone is back online. */
+interface Outbox {
+  creates: { tmp: string; kind: string; title: string; icon: string; note: string; at: string }[];
+  messages: { requestId: string; body: string; at: string }[];
+}
+
 const CHIP: Record<RequestStatus, string> = {
   new: 'Sent',
   seen: 'Seen',
@@ -69,6 +79,55 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   let destroyed = false;
   let error = '';
 
+  // ---------- offline outbox ----------
+  const outboxKey = () => `take-care-outbox:${property.code}`;
+  const readOutbox = (): Outbox => {
+    try {
+      const o = JSON.parse(localStorage.getItem(outboxKey()) || 'null');
+      return o && Array.isArray(o.creates) && Array.isArray(o.messages) ? o : { creates: [], messages: [] };
+    } catch {
+      return { creates: [], messages: [] };
+    }
+  };
+  const writeOutbox = (o: Outbox) => {
+    if (o.creates.length || o.messages.length) localStorage.setItem(outboxKey(), JSON.stringify(o));
+    else localStorage.removeItem(outboxKey());
+  };
+  let flushing = false;
+  /** Send what was written offline. */
+  async function flush() {
+    if (!opts.api || flushing || navigator.onLine === false) return;
+    const o = readOutbox();
+    if (!o.creates.length && !o.messages.length) return;
+    flushing = true;
+    try {
+      while (o.creates.length) {
+        const c = o.creates[0];
+        await opts.api.create(c.kind, c.title, c.icon, c.note);
+        o.creates.shift();
+        writeOutbox(o);
+      }
+      while (o.messages.length) {
+        const m = o.messages[0];
+        await opts.api.send(m.requestId, m.body);
+        o.messages.shift();
+        writeOutbox(o);
+      }
+    } catch (e) {
+      if (!isNetErr(e)) {
+        // the server refused it (e.g. too many open requests): drop it and say why
+        if (o.creates.length) o.creates.shift();
+        else o.messages.shift();
+        writeOutbox(o);
+        error = errText(e);
+      }
+    } finally {
+      flushing = false;
+    }
+  }
+  const onOnline = () => void flush().then(refresh);
+  window.addEventListener('online', onOnline);
+
   host.innerHTML = `<div class="tcr"><div class="tcr-page"></div><div class="tcr-sheet" hidden></div></div>`;
   const page = host.querySelector<HTMLElement>('.tcr-page')!;
   const sheet = host.querySelector<HTMLElement>('.tcr-sheet')!;
@@ -77,6 +136,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
 
   async function refresh() {
     if (!opts.api || destroyed) return;
+    await flush();
     try {
       items = await opts.api.list(active && openId ? openId : undefined);
       if (active && openId) items = items.map((r) => (r.id === openId ? { ...r, guest_unread: 0 } : r));
@@ -136,9 +196,16 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         <span class="side"><span class="chip s-${r.status}">${esc(t(CHIP[r.status]))}</span><em>${esc(ago(r.updated_at))}</em></span>
       </button>`;
     };
+    const pending = readOutbox();
+    const waitCard = (c: Outbox['creates'][number]) => `<div class="tcr-card waiting">
+        <span class="ic">${requestIcon(c.kind, c.icon)}</span>
+        <span class="tx"><b>${esc(c.kind === QUESTION_KIND ? t('Question') : unkeep(property.requests.presets.find((x) => x.id === c.kind)?.label || c.title))}</b><small>${esc(c.note || t('Will be sent when you are back online.'))}</small></span>
+        <span class="side"><span class="chip s-wait">${esc(t('Waiting for connection'))}</span></span>
+      </div>`;
     page.innerHTML = `
       <div class="tcr-body">
         ${opts.notice ? `<p class="tcr-notice">${I.info}<span>${esc(opts.notice)}</span></p>` : ''}
+        ${pending.creates.length || pending.messages.length ? `<p class="tcr-notice wait">${I.offline}<span>${esc(t('Will be sent when you are back online.'))}</span></p>` : ''}
         <h1>${esc(t('Need something?'))}</h1>
         <p class="tcr-muted">${esc(t('Tap a request and your host will be notified right away.'))}</p>
         <div class="tcr-grid">
@@ -148,7 +215,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         </div>
         <button class="tcr-ask" data-ask>${I.chat}<span>${esc(t('Ask the host a question'))}</span></button>
         ${error ? `<p class="tcr-error">${esc(error)}</p>` : ''}
-        ${open.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${open.map(card).join('')}</div>` : ''}
+        ${open.length || pending.creates.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${pending.creates.map(waitCard).join('')}${open.map(card).join('')}</div>` : ''}
         ${closed.length ? `<h2>${esc(t('Earlier'))}</h2><div class="tcr-list">${closed.map(card).join('')}</div>` : ''}
         ${!loaded && opts.api ? `<p class="tcr-muted">${esc(t('Loading…'))}</p>` : ''}
       </div>`;
@@ -200,6 +267,10 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
                 </div>`;
               })
               .join('')}
+            ${readOutbox()
+              .messages.filter((m) => m.requestId === r.id)
+              .map((m) => `<div class="tcr-msg guest waiting"><div class="bubble">${esc(m.body)}</div><small>${esc(t('Waiting for connection'))}</small></div>`)
+              .join('')}
           </div>
           ${isOpen(r.status) ? `<button class="tcr-cancel" data-cancel>${esc(t('Cancel this request'))}</button>` : ''}
         </div>
@@ -229,11 +300,18 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       const btn = form.querySelector<HTMLButtonElement>('.send')!;
       btn.disabled = true;
       try {
+        if (navigator.onLine === false) throw new Error('Failed to fetch');
         await opts.api.send(r.id, body);
         ta.value = '';
         await refresh();
       } catch (err) {
-        alert(errText(err));
+        if (isNetErr(err)) {
+          const o = readOutbox();
+          o.messages.push({ requestId: r.id, body, at: new Date().toISOString() });
+          writeOutbox(o);
+          ta.value = '';
+          render();
+        } else alert(errText(err));
       } finally {
         btn.disabled = false;
       }
@@ -294,6 +372,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       btn.disabled = true;
       btn.textContent = t('Sending…');
       try {
+        if (navigator.onLine === false) throw new Error('Failed to fetch');
         const id = await opts.api.create(
           preset?.id ?? QUESTION_KIND,
           preset ? (opts.sourceLabel?.(preset.id) ?? preset.label) : 'Question',
@@ -305,6 +384,22 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         justSent = id;
         await refresh();
       } catch (ex) {
+        if (isNetErr(ex)) {
+          const o = readOutbox();
+          o.creates.push({
+            tmp: 'w' + Date.now(),
+            kind: preset?.id ?? QUESTION_KIND,
+            title: preset ? (opts.sourceLabel?.(preset.id) ?? preset.label) : 'Question',
+            icon: preset?.icon ?? '💬',
+            note,
+            at: new Date().toISOString(),
+          });
+          writeOutbox(o);
+          closeSheet();
+          openId = null;
+          render();
+          return;
+        }
         err.hidden = false;
         err.textContent = errText(ex);
         btn.disabled = false;
@@ -341,6 +436,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     destroy() {
       destroyed = true;
       clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
       host.innerHTML = '';
     },

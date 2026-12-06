@@ -2,7 +2,7 @@
 import './style.css';
 
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
-import { countDescendants, normalizeProperty } from '../../shared/tree';
+import { countDescendants, normalizeProperty, defaultQuickInfo } from '../../shared/tree';
 import {
   cloudConfigured,
   codeAvailable,
@@ -253,7 +253,7 @@ function bindHome() {
     try {
       busy(t('Creating…'));
       if (!(await codeAvailable(code))) return fail(t('Code {code} is already used. Choose another one.', { code }));
-      const p = fromDemo ? { ...structuredClone(SAMPLE_PROPERTY), name, code } : emptyProperty(name, code, hostLang());
+      const p = fromDemo ? { ...structuredClone(SAMPLE_PROPERTY), name, code, info: defaultQuickInfo() } : emptyProperty(name, code, hostLang());
       // built-in request buttons in the stay's language
       const tl = tIn(p.lang);
       for (const r of p.requests.presets) r.label = tl(r.label);

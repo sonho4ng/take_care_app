@@ -7,9 +7,9 @@
 import '@fontsource-variable/inter';
 import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
-import { normalizeProperty } from '../../shared/tree';
+import { normalizeProperty, pickSrc, thumbUrl } from '../../shared/tree';
 import { DEFAULT_PRESETS } from '../../shared/requests';
-import { HTML_LANG, LANGS, isLang, makeT, type Lang, type T } from '../../shared/i18n';
+import { HTML_LANG, LANGS, guessLang, isLang, makeT, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
 import { cloudConfigured, cloudRequestsApi, fetchStayLang } from './cloud';
@@ -28,6 +28,8 @@ const isPreview = params.has('preview');
 const app = document.getElementById('app')!;
 
 let lang: Lang = 'en';
+/** first visit: the language was taken from the phone, so tell the guest once and offer to change it */
+let langHint = false;
 let t: T = makeT(undefined);
 
 function setLang(l: Lang) {
@@ -117,6 +119,7 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
       <div class="tcg-pane" data-pane="faq" hidden></div>
       <div class="tcg-pane" data-pane="home"></div>
       ${wantTabs ? '<div class="tcg-pane" data-pane="requests" hidden></div>' : ''}
+      <div class="tcg-offline" ${navigator.onLine === false ? '' : 'hidden'} role="status">${I.offline}<span>${t('You are offline. You can still read this guide.')}</span></div>
       <nav class="tcg-tabs">
         <button data-tab="faq">${I.faq}<span>${t('FAQ')}</span></button>
         <button data-tab="home" class="on">${I.home}<span>${t('Home')}</span></button>
@@ -129,10 +132,12 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
     app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
     for (const pane of panes) pane.hidden = pane.dataset.pane !== tab;
     requests?.setActive(tab === 'requests');
+    app.querySelector<HTMLElement>('.tcg-hint')?.remove(); // the hint is for the first screen only
   };
   app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => selectTab(b.dataset.tab!)));
   faq = mountFaq(app.querySelector<HTMLElement>('[data-pane="faq"]')!, p, {
     t,
+    locale: HTML_LANG[lang],
     original: orig,
     onShow: (entityId, faqId) => {
       selectTab('home');
@@ -165,6 +170,8 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
       },
     });
   }
+  if (langHint && mode !== 'preview') showLangHint();
+  if (mode !== 'preview') void saveForOffline(orig);
   viewer = mountViewer(home, p, {
     closeButton: closeable,
     useHistory: true,
@@ -173,6 +180,7 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
     note: translated ? t('Translated automatically') : undefined,
     onLanguage: mode === 'preview' ? undefined : () => void changeLanguage(),
     langName: LANGS.find((l) => l.code === lang)?.name,
+    locale: HTML_LANG[lang],
     onClose: inApp
       ? undefined
       : () => {
@@ -183,6 +191,69 @@ function show(orig: Property, tr: Record<string, string>, closeable: boolean, mo
         },
   });
 }
+
+/** "Showing: English · Change", once, above the tab bar. */
+function showLangHint() {
+  langHint = false;
+  const shell = app.querySelector<HTMLElement>('.tcg');
+  if (!shell) return;
+  const name = LANGS.find((l) => l.code === lang)?.name ?? lang;
+  const box = document.createElement('div');
+  box.className = 'tcg-hint';
+  box.setAttribute('role', 'status');
+  box.innerHTML = `${I.globe}<span>${t('Showing: {lang}', { lang: name })}</span><button data-change>${t('Change')}</button><button class="x" data-x aria-label="${t('Close')}">${I.close}</button>`;
+  const hide = () => {
+    box.classList.add('out');
+    setTimeout(() => box.remove(), 250);
+  };
+  box.querySelector<HTMLElement>('[data-change]')!.onclick = () => {
+    hide();
+    void changeLanguage();
+  };
+  box.querySelector<HTMLElement>('[data-x]')!.onclick = hide;
+  setTimeout(hide, 12000);
+  shell.appendChild(box);
+}
+
+// ---------- offline ----------
+/** Keep the rooms' photos on the phone (the house photos + each room's photos), so the guide works
+ *  without a connection. Only the rooms, to save the host's bandwidth; once per version of the stay. */
+async function saveForOffline(p: Property) {
+  const sw = 'serviceWorker' in navigator ? navigator.serviceWorker.controller : null;
+  if (!sw || navigator.onLine === false || (navigator as any).connection?.saveData) return;
+  const urls = new Set<string>();
+  const add = (e: Property['root']) =>
+    e.views.forEach((v) => {
+      if (!v.image) return;
+      urls.add(pickSrc(v.image, 1280));
+      urls.add(thumbUrl(v.image));
+    });
+  add(p.root);
+  p.root.children.forEach(add);
+  let h = 2166136261; // FNV-1a of the photo list: saved again only when the rooms' photos change
+  for (const ch of [...urls].join('|')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const sig = (h >>> 0).toString(36);
+  const key = `take-care-offline:${p.code}`;
+  const done = () => viewer?.offlineReady();
+  if (localStorage.getItem(key) === sig) return done();
+  await new Promise((r) => setTimeout(r, 2500)); // after the page has settled
+  let failed = 0;
+  for (const u of urls) {
+    try {
+      const res = await fetch(u, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) failed++;
+      await res.arrayBuffer();
+    } catch {
+      failed++;
+    }
+  }
+  if (failed) return;
+  localStorage.setItem(key, sig);
+  done();
+}
+
+window.addEventListener('online', () => app.querySelector<HTMLElement>('.tcg-offline')?.setAttribute('hidden', ''));
+window.addEventListener('offline', () => app.querySelector<HTMLElement>('.tcg-offline')?.removeAttribute('hidden'));
 
 function destroyAll() {
   viewer?.destroy();
@@ -294,9 +365,22 @@ function startPreview() {
   window.parent.postMessage({ type: 'preview-ready' }, location.origin);
 }
 
-// Cache photos on the phone (see public/sw.js). Not in the host preview.
-if ('serviceWorker' in navigator && !isPreview && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+// Cache photos and the page itself on the phone (see public/sw.js). Not in the host preview.
+if ('serviceWorker' in navigator && !isPreview && (location.protocol === 'https:' || (import.meta.env.PROD && location.hostname === 'localhost'))) {
+  navigator.serviceWorker
+    .register('sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then((reg) => {
+      // the files of this version of the page, so it opens without a connection next time
+      setTimeout(() => {
+        const urls = performance
+          .getEntriesByType('resource')
+          .map((e) => e.name)
+          .filter((u) => u.startsWith(location.origin) && u.includes('/assets/'));
+        reg.active?.postMessage({ type: 'cache-shell', urls: [new URL('guest.html', location.href).href, ...urls] });
+      }, 3000);
+    })
+    .catch(() => {});
 }
 
 /** Portrait only. Installed app (PWA): lock the screen; in a browser: cover the page when a phone is turned sideways. */
@@ -312,10 +396,12 @@ function portraitOnly() {
 
 async function start() {
   if (isPreview) return startPreview();
-  // language: ?lang=, else the one chosen before, else ask (first visit)
+  // language: ?lang=, else the one chosen before, else the phone's language (no question asked;
+  // the guest can change it any time: ☰ → Language)
   const fromUrl = params.get('lang');
   const saved = isLang(fromUrl) ? fromUrl : localStorage.getItem(LANG_KEY);
-  const l: Lang = isLang(saved) ? saved : await pickLanguage(null, true);
+  const l: Lang = isLang(saved) ? saved : guessLang();
+  langHint = !isLang(saved);
   localStorage.setItem(LANG_KEY, l);
   setLang(l);
   portraitOnly();
