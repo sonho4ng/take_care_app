@@ -66,3 +66,70 @@ a.btn-link:hover { background: #1f47e0; }
 .modal-x { position: absolute; right: 12px; top: 12px; }
 .qr { margin-top: 10px; }
 .qr img { width: 200px; height: 200px; image-rendering: pixelated; }
+
+/* ---------- screens ---------- */
+.screen { height: 100%; }
+.screen.center { display: flex; align-items: center; justify-content: center; padding: 20px; }
+.card { background: #fff; border-radius: 16px; padding: 28px; width: min(400px, 100%); box-shadow: 0 10px 40px rgba(20,30,60,.12); }
+.brand.big { font-size: 22px; text-align: center; margin-bottom: 18px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+.tabs button { flex: 1; }
+.tabs button.active { background: #1d2433; color: #fff; border-color: #1d2433; }
+.wide { width: 100%; margin-top: 16px; padding: 10px; font-size: 15px; }
+.linklike { border: none; background: none; color: #2f5bff; margin-top: 10px; width: 100%; }
+.linklike:hover { background: none; text-decoration: underline; }
+.msg { margin: 12px 0 0; padding: 10px; border-radius: 8px; font-size: 13px; }
+.msg.ok { background: #e8f5e9; color: #1b5e20; }
+.msg.err { background: #fdecea; color: #b71c1c; }
+label.check { display: flex; gap: 8px; align-items: center; color: #1d2433; font-size: 14px; margin-top: 14px; }
+label.check input { width: auto; }
+label.button { display: inline-flex; align-items: center; margin: 0; cursor: pointer; border: 1px solid #cdd3e0; background: #fff; border-radius: 8px; padding: 3px 8px; font-size: 12px; color: #1d2433; white-space: nowrap; }
+.row.wrap { flex-wrap: wrap; }
+.row-left { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.save-status { font-size: 12px; color: #7a8397; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-status.ok { color: #2e7d32; }
+.save-status.err { color: #c62828; }
+
+.home { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
+.home-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.home-head h1 { margin: 0; font-size: 24px; }
+.stay-card { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: #fff; border: 1px solid #e2e6ef; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; flex-wrap: wrap; }
+.stay-name { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+.stay-actions { display: flex; gap: 8px; }
+.empty-state { text-align: center; color: #7a8397; padding: 50px 20px; background: #fff; border-radius: 12px; border: 1px dashed #cdd3e0; }
+#screen-home { overflow-y: auto; }
+
+#busy { position: fixed; inset: 0; background: rgba(255,255,255,.75); z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-weight: 600; }
+.spinner { width: 36px; height: 36px; border: 4px solid #cdd3e0; border-top-color: #2f5bff; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#toolbar .tb-group { display: inline-flex; gap: 4px; }
+#toolbar .tb-spacer { flex: 1; }
+#toolbar .hint { flex-basis: 100%; }
+#tabbar { display: none; }
+body.in-app .desktop-only { display: none; }
+
+/* ---------- phones (also the mobile app) ---------- */
+@media (max-width: 820px) {
+  header { height: auto; min-height: 52px; padding: calc(env(safe-area-inset-top) + 6px) 10px 6px; gap: 8px; }
+  header .brand span { display: none; }
+  .actions { gap: 6px; }
+  .desktop-only { display: none; }
+  #screen-editor { display: flex; flex-direction: column; }
+  #screen-editor[hidden] { display: none; }
+  #layout { display: block; flex: 1; height: auto; min-height: 0; position: relative; }
+  #layout > aside, #layout > main { position: absolute; inset: 0; border: none; }
+  body[data-tab="left"] #layout > :not(#left),
+  body[data-tab="view"] #layout > :not(main),
+  body[data-tab="right"] #layout > :not(#right) { visibility: hidden; pointer-events: none; }
+  #toolbar { padding: 6px 8px; gap: 6px; }
+  #toolbar .tb-title { flex-basis: 100%; }
+  #toolbar .tb-spacer { display: none; }
+  #toolbar button, #toolbar select { padding: 6px 8px; }
+  #tabbar { display: flex; border-top: 1px solid #e2e6ef; background: #fff; padding-bottom: env(safe-area-inset-bottom); }
+  #tabbar button { flex: 1; border: none; border-radius: 0; padding: 12px 4px; font-size: 13px; background: #fff; color: #5b6478; }
+  #tabbar button.active { color: #2f5bff; font-weight: 600; box-shadow: inset 0 3px 0 #2f5bff; }
+  input, select, textarea { font-size: 16px; } /* no zoom on iOS */
+  #preview-frame { width: 100vw; height: calc(100vh - 60px); border-width: 0; border-radius: 0; }
+  .modal-card { padding: 18px; }
+}

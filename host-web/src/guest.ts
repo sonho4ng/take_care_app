@@ -1,64 +1,58 @@
-// Guest view in the browser (phones included).
-// Where the property comes from, in order:
-//   guest.html#p=...      data packed in the link ("Quick link" from the host editor)
-//   guest.html?code=ABC   stays/ABC.json published with the site ("Permanent link")
-//   guest.html?demo       the demo
-//   guest.html            what the host is editing in this browser, else the demo
+// Guest page (phones and browsers): guest.html?code=ABC shows that stay from Supabase.
+//   guest.html?code=DEMO or ?demo  → the demo
+//   guest.html                     → asks for the code
 import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
 import { buildViewerHtml } from '../../shared/viewerHtml';
-import { decodeProperty } from './shareLink';
-
-const STORAGE_KEY = 'take-care-host-property';
+import { cloudConfigured, fetchStay } from './cloud';
 
 function isProperty(p: any): p is Property {
   return !!p && p.version === 1 && Array.isArray(p.scenes);
 }
 
-async function load(): Promise<Property> {
-  const hash = new URLSearchParams(location.hash.slice(1));
-  const packed = hash.get('p');
-  if (packed) {
-    const p = await decodeProperty(packed).catch(() => null);
-    if (isProperty(p)) return p;
-    throw new Error('This link is broken. Please ask your host for a new one.');
-  }
-
-  const query = new URLSearchParams(location.search);
-  const code = query.get('code')?.trim().toUpperCase();
-  if (code) {
-    if (code === SAMPLE_PROPERTY.code) return SAMPLE_PROPERTY;
-    const res = await fetch(`stays/${encodeURIComponent(code)}.json`, { cache: 'no-cache' }).catch(() => null);
-    const p = res?.ok ? await res.json().catch(() => null) : null;
-    if (isProperty(p)) return p;
-    throw new Error(`No stay found for code "${code}". Please check the link from your host.`);
-  }
-
-  if (query.has('demo')) return SAMPLE_PROPERTY;
-
-  try {
-    const p = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    if (isProperty(p) && p.scenes.length) return p;
-  } catch {
-    // fall through
-  }
-  return SAMPLE_PROPERTY;
+async function load(code: string): Promise<Property> {
+  if (code === SAMPLE_PROPERTY.code) return SAMPLE_PROPERTY;
+  if (!cloudConfigured) throw new Error('This site is not connected to a server yet.');
+  const p = await fetchStay(code).catch(() => {
+    throw new Error('Could not reach the server. Check your internet connection and try again.');
+  });
+  if (!isProperty(p)) throw new Error(`No stay found for code "${code}". Please check the code from your host.`);
+  return p;
 }
 
-function showError(message: string) {
-  const div = document.createElement('div');
-  div.style.cssText = 'color:#ddd;font:16px system-ui,sans-serif;padding:40px 24px;text-align:center;';
-  div.textContent = message;
-  document.body.appendChild(div);
+function show(property: Property) {
+  document.body.replaceChildren();
+  const frame = document.createElement('iframe');
+  frame.title = property.name;
+  frame.srcdoc = buildViewerHtml(property);
+  document.body.appendChild(frame);
+  document.title = property.name;
 }
 
-load().then(
-  (property) => {
-    const frame = document.createElement('iframe');
-    frame.title = 'Guest view';
-    frame.srcdoc = buildViewerHtml(property);
-    document.body.appendChild(frame);
-    document.title = property.name;
-  },
-  (err: Error) => showError(err.message),
-);
+function askCode(error?: string) {
+  document.body.innerHTML = `
+    <form class="ask">
+      <div class="logo">🏠</div>
+      <h1>Take Care</h1>
+      <p>Enter the code from your host</p>
+      <input name="code" autocomplete="off" autocapitalize="characters" placeholder="Stay code" required>
+      <button>Open</button>
+      <p class="err" ${error ? '' : 'hidden'}></p>
+      <a href="?demo">Try the demo</a>
+    </form>`;
+  const form = document.querySelector('form')!;
+  if (error) form.querySelector('.err')!.textContent = error;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const code = (form.elements.namedItem('code') as HTMLInputElement).value.trim().toUpperCase();
+    location.search = '?code=' + encodeURIComponent(code);
+  };
+}
+
+const params = new URLSearchParams(location.search);
+const code = params.has('demo') ? SAMPLE_PROPERTY.code : params.get('code')?.trim().toUpperCase();
+if (!code) askCode();
+else {
+  document.body.innerHTML = '<p class="loading">Loading…</p>';
+  load(code).then(show, (e: Error) => askCode(e.message));
+}

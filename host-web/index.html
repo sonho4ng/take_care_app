@@ -2,58 +2,123 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <link rel="icon" href="data:,">
-  <title>Take Care · Host editor</title>
+  <title>Take Care · Host</title>
 </head>
-<body>
-  <header>
-    <div class="brand">🏠 Take Care <span>Host editor</span></div>
-    <div class="actions">
-      <button id="btn-new">New</button>
-      <button id="btn-demo">Load demo</button>
-      <button id="btn-import">Import JSON</button>
-      <button id="btn-export">Export JSON</button>
-      <button id="btn-preview">👁 Guest preview</button>
-      <a href="guest.html" target="_blank" class="btn-link">↗ Open guest view</a>
-      <button id="btn-share" class="primary">📤 Share with guests</button>
-      <input id="file-import" type="file" accept="application/json,.json" hidden>
+<body data-tab="view">
+  <!-- not configured -->
+  <div id="screen-config" class="screen center" hidden>
+    <div class="card">
+      <h2>🏠 Take Care</h2>
+      <p>Supabase is not configured. Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (see README).</p>
     </div>
-  </header>
-  <div id="layout">
-    <aside id="left"></aside>
-    <main>
-      <div id="toolbar"></div>
-      <div id="viewer-wrap">
-        <div id="viewer"></div>
-        <div id="viewer-empty">Add a 360° photo on the left to start.</div>
-      </div>
-    </main>
-    <aside id="right"></aside>
   </div>
+
+  <!-- sign in / sign up / new password -->
+  <div id="screen-auth" class="screen center" hidden>
+    <form id="auth-form" class="card auth">
+      <div class="brand big">🏠 Take Care <span>for hosts</span></div>
+      <div class="tabs" id="auth-tabs">
+        <button type="button" data-mode="signin" class="active">Sign in</button>
+        <button type="button" data-mode="signup">Create account</button>
+      </div>
+      <div id="auth-fields">
+        <label>Email</label><input id="auth-email" type="email" autocomplete="email" required>
+        <label>Password</label><input id="auth-password" type="password" autocomplete="current-password" minlength="6" required>
+      </div>
+      <button id="auth-submit" class="primary wide" type="submit">Sign in</button>
+      <button id="auth-forgot" class="linklike" type="button">Forgot password?</button>
+      <p id="auth-msg" class="msg" hidden></p>
+    </form>
+  </div>
+
+  <!-- my stays -->
+  <div id="screen-home" class="screen" hidden>
+    <header>
+      <div class="brand">🏠 Take Care <span>Host</span></div>
+      <div class="actions">
+        <span id="home-email" class="muted"></span>
+        <button id="btn-signout">Sign out</button>
+      </div>
+    </header>
+    <div class="home">
+      <div class="home-head">
+        <h1>My stays</h1>
+        <button id="btn-new-stay" class="primary">+ New stay</button>
+      </div>
+      <div id="stays"></div>
+    </div>
+  </div>
+
+  <!-- editor -->
+  <div id="screen-editor" class="screen" hidden>
+    <header>
+      <div class="row-left">
+        <button id="btn-back">← My stays</button>
+        <span id="save-status" class="save-status"></span>
+      </div>
+      <div class="actions">
+        <button id="btn-import" class="desktop-only">Import JSON</button>
+        <button id="btn-export" class="desktop-only">Export JSON</button>
+        <button id="btn-preview">👁 Preview</button>
+        <button id="btn-share" class="primary">📤 Share</button>
+        <input id="file-import" type="file" accept="application/json,.json" hidden>
+      </div>
+    </header>
+    <div id="layout">
+      <aside id="left"></aside>
+      <main>
+        <div id="toolbar"></div>
+        <div id="viewer-wrap">
+          <div id="viewer"></div>
+          <div id="viewer-empty">Add a 360° photo to start.</div>
+        </div>
+      </main>
+      <aside id="right"></aside>
+    </div>
+    <nav id="tabbar">
+      <button data-tab="left">🏠 Stay &amp; places</button>
+      <button data-tab="view">🌐 360°</button>
+      <button data-tab="right">✏️ Edit</button>
+    </nav>
+  </div>
+
+  <!-- new stay -->
+  <div id="new-stay" class="modal" hidden>
+    <form id="new-stay-form" class="modal-card">
+      <button type="button" class="modal-x" data-close="new-stay">✕</button>
+      <h2>New stay</h2>
+      <label>Name</label><input id="ns-name" required placeholder="e.g. Seaside Villa">
+      <label>Guest code (3–20 letters or digits, guests type or scan it)</label>
+      <input id="ns-code" required pattern="[A-Za-z0-9]{3,20}" style="text-transform:uppercase" placeholder="e.g. SEASIDE">
+      <label class="check"><input id="ns-demo" type="checkbox"> Start from the demo (sample photos and questions)</label>
+      <p id="ns-msg" class="msg" hidden></p>
+      <button class="primary wide" type="submit">Create</button>
+    </form>
+  </div>
+
+  <!-- share -->
   <div id="share" class="modal" hidden>
     <div class="modal-card">
-      <button id="share-close" class="modal-x">✕</button>
+      <button class="modal-x" data-close="share">✕</button>
       <h2>Share with guests</h2>
-
-      <h3>Permanent link (recommended for printing)</h3>
-      <p class="muted">Stays the same when you edit. Works after the file <b id="share-file"></b> is uploaded to <code>host-web/public/stays/</code> on GitHub (button below).</p>
-      <div class="row"><input id="share-code-url" readonly><button data-copy="share-code-url">Copy</button></div>
-      <div class="row" style="margin-top:8px"><button id="share-download">⬇ Download <span id="share-file2"></span></button></div>
-      <div id="share-code-qr" class="qr"></div>
-
-      <h3>Quick link (no upload needed)</h3>
-      <p class="muted">All data is inside the link. After you edit, create a new link.</p>
-      <div class="row"><input id="share-quick-url" readonly><button data-copy="share-quick-url">Copy</button><a id="share-quick-open" class="btn-link" target="_blank">Open</a></div>
-      <div id="share-quick-qr" class="qr"></div>
+      <p class="muted">Guests open this link or scan the QR code, or type the code <b id="share-code"></b> in the Take Care app. It always shows your latest version.</p>
+      <div class="row"><input id="share-url" readonly><button id="share-copy">Copy</button><a id="share-open" class="btn-link" target="_blank">Open</a></div>
+      <div id="share-qr" class="qr"></div>
+      <p class="muted">Tip: print the QR code and put it at the entrance.</p>
     </div>
   </div>
+
+  <!-- guest preview -->
   <div id="preview" hidden>
     <div class="phone">
       <button id="preview-close">✕ Close preview</button>
       <iframe id="preview-frame" title="Guest preview"></iframe>
     </div>
   </div>
+
+  <div id="busy" hidden><div class="spinner"></div><div id="busy-text"></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

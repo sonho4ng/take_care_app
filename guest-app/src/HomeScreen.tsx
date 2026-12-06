@@ -16,9 +16,10 @@ interface Props {
   error: string | null;
   onOpen: (codeOrUrl: string) => void;
   onScan: () => void;
+  onHost: () => void;
 }
 
-export function HomeScreen({ loading, error, onOpen, onScan }: Props) {
+export function HomeScreen({ loading, error, onOpen, onScan, onHost }: Props) {
   const [code, setCode] = useState('');
 
   return (
@@ -56,6 +57,10 @@ export function HomeScreen({ loading, error, onOpen, onScan }: Props) {
         <Pressable onPress={() => onOpen('DEMO')} disabled={loading}>
           <Text style={styles.demo}>Try the demo stay</Text>
         </Pressable>
+
+        <Pressable style={styles.hostButton} onPress={onHost} disabled={loading}>
+          <Text style={styles.hostText}>🔑  I'm a host</Text>
+        </Pressable>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -86,4 +91,14 @@ const styles = StyleSheet.create({
   open: { backgroundColor: '#1d2433' },
   error: { color: '#c62828', textAlign: 'center', marginTop: 14 },
   demo: { color: '#2f5bff', textAlign: 'center', marginTop: 28, fontSize: 15 },
+  hostButton: {
+    marginTop: 36,
+    alignSelf: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#cdd3e0',
+  },
+  hostText: { color: '#1d2433', fontSize: 15 },
 });

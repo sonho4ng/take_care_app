@@ -1,33 +1,46 @@
 import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
 
-// Where hosts' properties will live once the backend exists (phase 3).
-// Until then: the demo code works offline, and a QR code / input can hold
-// a URL to a JSON file exported from the host editor.
-export const API_URL = '';
-
-function validate(p: any): Property {
-  if (!p || p.version !== 1 || !Array.isArray(p.scenes)) throw new Error('This is not a valid stay.');
-  return p as Property;
+function isProperty(p: any): p is Property {
+  return !!p && p.version === 1 && Array.isArray(p.scenes);
 }
 
-/** Accepts a stay code (e.g. "DEMO") or a URL to a property JSON file. */
-export async function loadProperty(input: string): Promise<Property> {
+/** A typed code, or a scanned guest link like https://…/guest.html?code=ABC → "ABC". */
+export function extractCode(input: string): string {
   const value = input.trim();
-  if (!value) throw new Error('Enter your stay code.');
-
   if (/^https?:\/\//i.test(value)) {
-    const res = await fetch(value);
-    if (!res.ok) throw new Error(`Could not load the stay (HTTP ${res.status}).`);
-    return validate(await res.json());
+    const m = value.match(/[?&]code=([^&#]+)/i);
+    if (m) return decodeURIComponent(m[1]).toUpperCase();
+    if (/[?&]demo\b/i.test(value)) return SAMPLE_PROPERTY.code;
+    throw new Error('This QR code is not a Take Care stay.');
   }
+  return value.toUpperCase().replace(/\s+/g, '');
+}
 
-  const code = value.toUpperCase().replace(/\s+/g, '');
+/** Loads a stay by code (or guest link) from Supabase. */
+export async function loadProperty(input: string): Promise<Property> {
+  if (!input.trim()) throw new Error('Enter your stay code.');
+  const code = extractCode(input);
   if (code === SAMPLE_PROPERTY.code) return SAMPLE_PROPERTY;
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('The app is not connected to a server yet.');
 
-  if (API_URL) {
-    const res = await fetch(`${API_URL}/properties/${encodeURIComponent(code)}`);
-    if (res.ok) return validate(await res.json());
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_stay`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_code: code }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your internet connection.');
   }
-  throw new Error(`No stay found for code "${code}". Check the code from your host.`);
+  if (!res.ok) throw new Error(`Server error (${res.status}). Please try again.`);
+  const p = await res.json();
+  if (!isProperty(p)) throw new Error(`No stay found for code "${code}". Check the code from your host.`);
+  return p;
 }

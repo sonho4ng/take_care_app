@@ -66,7 +66,7 @@ Lưu ý: nếu bán gói cho host **ngay bên trong app iOS hoặc Android**, Ap
 |---|---|---|
 | 1 MVP ✅ | App khách (Expo) + viewer 360, nhà mẫu 5 phòng từ ảnh mẫu | Xong 2026-12-06 |
 | 2 ✅ | Web host: bấm vào ảnh để đặt mũi tên hoặc ghim, viết FAQ, route, xuất/nhập JSON, xem trước | Xong 2026-12-06 |
-| 3 | Backend + đăng nhập host, nhiều căn nhà, tải ảnh lên, QR cho từng căn | Dạng dịch vụ (SaaS) |
+| 3 ✅ | Supabase: đăng nhập host (email + mật khẩu), nhiều căn nhà, tải ảnh 360 lên, link + QR cho từng căn, đồng bộ web ↔ app (host dùng trình chỉnh sửa web ngay trong app, chung 1 app với khách) | Xong 2026-12-06 |
 | 4 | Thống kê câu hỏi khách hay tìm | Mở rộng (không dùng AI) |
 
 ## 7. Đã chốt thêm

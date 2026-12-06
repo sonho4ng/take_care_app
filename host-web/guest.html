@@ -4,8 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <link rel="icon" href="data:,">
-  <title>Take Care · Guest view</title>
-  <style>html, body { margin: 0; height: 100%; background: #111; } iframe { border: 0; width: 100%; height: 100%; display: block; }</style>
+  <title>Take Care</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    iframe { border: 0; width: 100%; height: 100%; display: block; }
+    .loading { text-align: center; padding-top: 40vh; color: #aaa; }
+    .ask { max-width: 360px; margin: 0 auto; padding: 18vh 24px 24px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+    .ask .logo { font-size: 52px; }
+    .ask h1 { margin: 0; }
+    .ask p { margin: 0; color: #aaa; }
+    .ask input { font-size: 20px; padding: 14px; border-radius: 12px; border: 0; text-align: center; letter-spacing: 3px; text-transform: uppercase; }
+    .ask button { font-size: 17px; padding: 14px; border-radius: 12px; border: 0; background: #2f5bff; color: #fff; font-weight: 600; }
+    .ask .err { color: #ff8a80; }
+    .ask a { color: #9bb2ff; margin-top: 12px; }
+  </style>
 </head>
 <body>
   <script type="module" src="/src/guest.ts"></script>

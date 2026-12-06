@@ -11,6 +11,7 @@
   "dependencies": {
     "@photo-sphere-viewer/core": "5.15.1",
     "@photo-sphere-viewer/markers-plugin": "5.15.1",
+    "@supabase/supabase-js": "^2.120.0",
     "qrcode": "^1.5.4",
     "three": "0.185.1"
   },
