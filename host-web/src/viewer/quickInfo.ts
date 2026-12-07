@@ -2,6 +2,7 @@
 // Shown at the top of Home and of the FAQ tab. Calling the host / Zalo: the floating phone button.
 import type { Property } from '../../../shared/types';
 import { unkeep, type T } from '../../../shared/i18n';
+import { stayAccess } from '../../../shared/tree';
 import { I } from './icons';
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -30,6 +31,17 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
   const i = p.info;
   if (!i) return '';
   const items: string[] = [];
+  // outside the stay's dates the door code and Wi-Fi password are not sent: say when they come
+  const access = stayAccess(i);
+  if (access !== 'open') {
+    const when = (iso: string) =>
+      new Date(iso).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const msg =
+      access === 'early'
+        ? t('The door code and Wi-Fi password appear here from {date}. Open this page again then, with internet, to save them on your phone.', { date: when(i.activeFrom) })
+        : t('Your stay has ended, so the door code and Wi-Fi password are no longer shown. You can still call your host.');
+    items.push(`<div class="tcq-item tcq-lock"><span class="tcq-ic">${I.key}</span><p>${esc(msg)}</p></div>`);
+  }
   if (i.wifiName || i.wifiPassword) {
     items.push(`<div class="tcq-item">
       <span class="tcq-ic">${I.wifi}</span>

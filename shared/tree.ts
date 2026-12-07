@@ -58,6 +58,17 @@ export function stayAccess(i: Partial<QuickInfo> | undefined, now = Date.now()):
   return 'open';
 }
 
+/** The secrets guests see only inside the stay's dates. */
+export const SECRET_INFO = ['doorCode', 'wifiPassword'] as const;
+
+/** Copy of the stay without its secrets when it is outside its dates (as the server sends it then). */
+export function lockedStay(p: Property, now = Date.now()): Property {
+  if (stayAccess(p.info, now) === 'open' || !SECRET_INFO.some((k) => p.info[k])) return p;
+  const c = structuredClone(p);
+  for (const k of SECRET_INFO) c.info[k] = '';
+  return c;
+}
+
 export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Property {
   return {
     version: 2,

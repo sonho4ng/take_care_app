@@ -1,7 +1,11 @@
--- Stay dates: the stay code works only from 24 h before check-in until 4 h after check-out.
+-- Stay dates: the secrets (door code, Wi-Fi password) are shown only from 24 h before check-in
+-- until 4 h after check-out. The rest of the guide stays readable (guests read the way in before
+-- they arrive and save it for offline use), and guests can always call their host.
+-- Guest requests work only inside that window.
 -- The host editor works the window out (in the host's time zone) and saves it in
 -- data.info.activeFrom / activeUntil (ISO). Empty = no limit (stays without dates keep working).
 -- Run once: Supabase dashboard → SQL Editor → paste this file → Run (after the earlier files).
+-- Safe to run again.
 
 -- 'open', 'early' or 'expired'. A value that is not a valid time counts as closed.
 create or replace function public.stay_access(d jsonb) returns text
@@ -18,35 +22,33 @@ exception when others then
 end $$;
 revoke all on function public.stay_access(jsonb) from public;
 
--- Shown to guests instead of the stay when the code is not active: { closed, activeFrom, activeUntil }.
-create or replace function public.stay_closed(d jsonb) returns jsonb
+-- The stay as guests may see it now: outside its dates, without the door code and Wi-Fi password.
+drop function if exists public.stay_closed(jsonb); -- first version of this file
+create or replace function public.stay_guest_data(d jsonb) returns jsonb
 language sql stable set search_path = public as $$
-  select jsonb_build_object(
-    'closed', public.stay_access(d),
-    'activeFrom', coalesce(d -> 'info' ->> 'activeFrom', ''),
-    'activeUntil', coalesce(d -> 'info' ->> 'activeUntil', '')
-  )
+  select case when public.stay_access(d) = 'open' or d -> 'info' is null then d
+    else jsonb_set(jsonb_set(d, '{info,doorCode}', '""'), '{info,wifiPassword}', '""') end
 $$;
-revoke all on function public.stay_closed(jsonb) from public;
+revoke all on function public.stay_guest_data(jsonb) from public;
 
--- Guests: the stay, or { closed: 'early' | 'expired', ... } outside its dates, or null.
+-- Guests: the stay (secrets removed outside its dates), or null.
 create or replace function public.get_stay(p_code text) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when public.stay_access(data) = 'open' then data else public.stay_closed(data) end
+  select public.stay_guest_data(data)
   from public.properties where code = upper(trim(p_code)) limit 1
 $$;
 revoke all on function public.get_stay(text) from public;
 grant execute on function public.get_stay(text) to anon, authenticated;
 
--- Guests: { data, tr }, or { closed: 'early' | 'expired', ... } outside its dates, or null.
+-- Guests: { data, tr, access } (secrets removed outside its dates), or null.
 create or replace function public.get_stay_lang(p_code text, p_lang text) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when public.stay_access(p.data) <> 'open' then public.stay_closed(p.data)
-    else jsonb_build_object(
-      'data', p.data,
-      'tr', coalesce((select t.strings || t.overrides from public.property_translations t
-                      where t.property_id = p.id and t.lang = p_lang), '{}'::jsonb)
-    ) end
+  select jsonb_build_object(
+    'data', public.stay_guest_data(p.data),
+    'tr', coalesce((select t.strings || t.overrides from public.property_translations t
+                    where t.property_id = p.id and t.lang = p_lang), '{}'::jsonb),
+    'access', public.stay_access(p.data)
+  )
   from public.properties p where p.code = upper(trim(p_code)) limit 1
 $$;
 revoke all on function public.get_stay_lang(text, text) from public;

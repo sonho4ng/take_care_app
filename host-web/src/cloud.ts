@@ -116,28 +116,18 @@ export async function fetchStay(code: string): Promise<unknown> {
   return data ?? null;
 }
 
-/** The server's answer outside the stay's dates (the code works from 24 h before check-in to 4 h after check-out). */
-export interface StayClosed {
-  closed: 'early' | 'expired';
-  activeFrom: string;
-  activeUntil: string;
-}
-export const isStayClosed = (x: unknown): x is StayClosed =>
-  !!x && typeof x === 'object' && ((x as StayClosed).closed === 'early' || (x as StayClosed).closed === 'expired');
-
-/** The stay plus its translations into `lang` ({ data, tr }), StayClosed outside its dates, or null if the code does not exist. */
-export async function fetchStayLang(code: string, lang: string): Promise<{ data: unknown; tr: Record<string, string> } | StayClosed | null> {
+/** The stay plus its translations into `lang` ({ data, tr }), or null if the code does not exist.
+ *  Outside the stay's dates the server leaves out the door code and Wi-Fi password. */
+export async function fetchStayLang(code: string, lang: string): Promise<{ data: unknown; tr: Record<string, string> } | null> {
   const { data, error } = await sb().rpc('get_stay_lang', { p_code: code, p_lang: lang });
   if (error) {
     // database not updated yet (20261209000000_i18n.sql): the stay without translations
     if (error.code === 'PGRST202' || /get_stay_lang/.test(error.message)) {
       const raw = await fetchStay(code);
-      if (isStayClosed(raw)) return raw;
       return raw ? { data: raw, tr: {} } : null;
     }
     throw error;
   }
-  if (isStayClosed(data)) return data;
   return (data as { data: unknown; tr: Record<string, string> } | null) ?? null;
 }
 

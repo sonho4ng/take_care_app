@@ -386,11 +386,46 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 
 ## 16. Ngày nhận/trả phòng và thời hạn của mã (đã làm)
 - Thông tin nhanh: nhận phòng và trả phòng có **ngày + giờ** (trước chỉ có giờ).
-- Mã chỗ ở chỉ dùng được từ **(nhận phòng − 24 giờ)** đến **(trả phòng + 4 giờ)**.
+- Khoảng thời gian: từ **(nhận phòng − 24 giờ)** đến **(trả phòng + 4 giờ)**.
   - Thiếu giờ: nhận phòng tính từ 0:00, trả phòng tính đến hết ngày.
-  - Không có ngày: mã dùng được mọi lúc (các nhà cũ không bị ảnh hưởng).
+  - Không có ngày: không giới hạn (các nhà cũ không bị ảnh hưởng).
   - Tính theo múi giờ trên máy của host lúc nhập; lưu vào `info.activeFrom` / `info.activeUntil`.
-  - Dưới ô ngày hiện "Mã dùng được từ … → …" và trạng thái: đang dùng được / chưa tới giờ / đã hết hạn.
-- **Máy chủ chặn** (`20261210000000_stay_dates.sql`): ngoài khoảng đó `get_stay` / `get_stay_lang` không trả dữ liệu nhà (nên không lộ mã cửa, Wi-Fi), chỉ trả "chưa tới giờ" hoặc "đã hết hạn". Khách cũng không gửi được yêu cầu, tin nhắn.
-- Trang khách: báo "Mã dùng được từ …" hoặc "Mã đã hết hạn lúc …", xóa bản lưu trên máy (kể cả khi mất mạng, theo giờ của điện thoại). Đang mở trang mà hết giờ thì trong vòng 1 phút tự đóng.
-- Khách mới: host đổi ngày (và nên đổi mã cửa). Mã chỗ ở giữ nguyên.
+  - Dưới ô ngày hiện khoảng thời gian và trạng thái: đang dùng được / chưa tới giờ / đã hết hạn.
+- **Ngoài khoảng thời gian chỉ giấu phần bí mật, không khóa cả trang** (đổi sau góp ý UX):
+  - Máy chủ (`20261210000000_stay_dates.sql`) bỏ **mã cửa** và **mật khẩu Wi-Fi** khỏi dữ liệu gửi khách. Không gửi được yêu cầu, tin nhắn.
+  - Khách vẫn đọc được hướng dẫn (đường vào, ảnh, hỏi đáp) để xem trước và lưu dùng khi không có mạng. Nút gọi/Zalo host luôn còn.
+  - Tab Yêu cầu ẩn đi. Ô Thông tin nhanh báo:
+    - trước giờ: "Mã cửa và mật khẩu Wi-Fi sẽ hiện ở đây từ … Lúc đó hãy mở lại trang khi có mạng để lưu vào điện thoại."
+    - sau giờ: "Kỳ ở của bạn đã kết thúc… Bạn vẫn gọi được cho chủ nhà."
+  - Bản lưu trên máy: hết giờ (theo đồng hồ điện thoại) thì xóa bí mật khỏi bản lưu. Đang mở trang mà hết giờ thì trong vòng 1 phút bí mật tự ẩn.
+  - Xem thử của host cũng hiện đúng như khách thấy lúc đó.
+- **Hạn chế còn lại:** một nhà vẫn chỉ có một mã, nên khách cũ vẫn mở được trong kỳ ở của khách sau (xem mục 17).
+
+## 17. Tách Nhà và Lượt khách: mỗi lượt một mã (chờ duyệt)
+
+### Vấn đề
+- Một nhà = một mã cố định. Host đổi ngày cho khách B thì khách A (vừa trả phòng) vẫn dùng mã đó và thấy mã cửa mới của B. Hạn mã chỉ chặn người lâu không quay lại.
+- Host phải tự sửa ngày mỗi lượt, ô ngày lại nằm sâu trong editor. Quên sửa thì khách mới đến cửa không thấy mã cửa.
+
+### Đề xuất
+- **Nhà** (như hiện nay): ảnh, cây đồ vật, hỏi đáp, đường vào, Wi-Fi tên mạng, liên hệ. Sửa ít khi.
+- **Lượt khách** (mới, bảng `bookings`): tên khách (tùy chọn), ngày giờ nhận/trả, **mã riêng** (tự tạo 6 ký tự, ví dụ `K7M2QP`), mã cửa riêng (tùy chọn, nếu trống dùng mã cửa của nhà).
+  - Mã của lượt chỉ mở được nhà đó; phần bí mật hiện trong khoảng (nhận − 24 giờ … trả + 4 giờ) **của lượt đó**.
+  - Mã của nhà (mã cũ, QR dán ở cửa) vẫn mở được hướng dẫn, nhưng **không bao giờ** thấy mã cửa / mật khẩu Wi-Fi, không gửi được yêu cầu.
+  - Yêu cầu của khách gắn với lượt, nên host biết yêu cầu là của khách nào.
+- **Màn "Chỗ ở của tôi":** mỗi thẻ nhà có nhãn **Đang có khách (đến 26/12) / Sắp có khách (24/12) / Trống**, và nút **+ Khách mới**.
+  - Bấm vào: nhập ngày giờ (giờ mặc định lấy từ giờ nhận/trả của nhà), đổi mã cửa nếu muốn → **Tạo** → hiện link, QR và **tin nhắn mẫu** (có ngày giờ, link) để chép gửi qua Zalo/WhatsApp.
+  - Danh sách lượt sắp tới / đã qua; sửa ngày, gia hạn (trả phòng muộn), hủy lượt (mã hết hiệu lực ngay).
+- **Thông tin nhanh của nhà:** giờ nhận/trả mặc định (không còn ngày). Mã cửa để làm mặc định.
+- **Múi giờ:** lưu theo nhà (mặc định Asia/Ho_Chi_Minh), máy chủ tự tính, không phụ thuộc máy của host.
+- **24 giờ / 4 giờ:** giữ mặc định; mỗi lượt có thể sửa giờ nhận/trả (nhận sớm, trả muộn) là đủ.
+- **Sửa mã nhà:** không lưu theo từng phím gõ nữa; nút "Đổi mã" có xác nhận ("link và QR cũ sẽ không dùng được").
+- **Hộp Chia sẻ của nhà:** nói rõ QR dán cửa chỉ mở hướng dẫn; mã cửa/Wi-Fi gửi qua link của từng lượt.
+
+### Dữ liệu cũ
+- Ngày đang nhập trong Thông tin nhanh (mục 16) → chuyển thành một lượt khách, giữ nguyên mã hiện tại cho lượt đó để link đã gửi vẫn dùng được.
+
+### Cần chốt
+1. Mã nhà (QR dán cửa) có được thấy hướng dẫn không, hay chỉ mã lượt mới mở được?
+2. Có cần tên / số điện thoại khách trong lượt không (để host nhìn yêu cầu biết ai)?
+3. Mã cửa riêng cho từng lượt: cần, hay một mã cửa cho nhà là đủ?

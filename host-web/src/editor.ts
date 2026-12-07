@@ -344,17 +344,18 @@ function quickInfoHtml(): string {
     </details>`;
 }
 
-/** When the stay code works: 24 h before check-in → 4 h after check-out (worked out in this browser's time zone). */
+/** When guests see the secrets (door code, Wi-Fi password) and can send requests: 24 h before check-in → 4 h after check-out
+ *  (worked out in this browser's time zone). The rest of the guide is always readable. */
 function activeWindowText(): string {
   const i = property.info;
-  if (!i.activeFrom && !i.activeUntil) return t('No dates: the stay code works at any time.');
+  if (!i.activeFrom && !i.activeUntil) return t('No dates: guests see the door code and Wi-Fi password at any time.');
   const when = (iso: string) =>
     new Date(iso).toLocaleString(hostLang() === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   if (i.activeFrom && i.activeUntil && i.activeUntil <= i.activeFrom) return `⚠️ ${esc(t('Check-out must be after check-in.'))}`;
   const range = `<b>${esc(i.activeFrom ? when(i.activeFrom) : '…')}</b> → <b>${esc(i.activeUntil ? when(i.activeUntil) : '…')}</b>`;
   const state = stayAccess(i);
   const note = state === 'expired' ? ` · ⚠️ ${esc(t('expired'))}` : state === 'early' ? ` · ${esc(t('not active yet'))}` : ` · ✅ ${esc(t('active now'))}`;
-  return `${esc(t('The stay code works from 24 h before check-in to 4 h after check-out:'))} ${range}${note}`;
+  return `${esc(t('Guests see the door code and Wi-Fi password from 24 h before check-in to 4 h after check-out:'))} ${range}${note}`;
 }
 
 function bindQuickInfo(el: HTMLElement) {

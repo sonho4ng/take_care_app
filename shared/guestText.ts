@@ -125,8 +125,9 @@ const KEYS = [
   'Showing: {lang}',
   'Change',
   // stay dates
-  'This stay code works from {date}. Please come back then.',
-  'This stay code expired on {date}. Ask your host for a new code if you need one.',
+  'The door code and Wi-Fi password appear here from {date}. Open this page again then, with internet, to save them on your phone.',
+  'Your stay has ended, so the door code and Wi-Fi password are no longer shown. You can still call your host.',
+  'This stay code is not active now.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -246,8 +247,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Sẽ tự gửi khi có mạng lại.',
     'Đang hiển thị: {lang}',
     'Đổi',
-    'Mã chỗ ở này dùng được từ {date}. Bạn hãy quay lại lúc đó nhé.',
-    'Mã chỗ ở này đã hết hạn lúc {date}. Hãy hỏi chủ nhà mã mới nếu bạn cần.',
+    'Mã cửa và mật khẩu Wi-Fi sẽ hiện ở đây từ {date}. Lúc đó hãy mở lại trang này khi có mạng để lưu vào điện thoại.',
+    'Kỳ ở của bạn đã kết thúc nên mã cửa và mật khẩu Wi-Fi không còn hiện. Bạn vẫn gọi được cho chủ nhà.',
+    'Mã chỗ ở này hiện không dùng được.',
   ],
   zh: [
     '首页',
@@ -364,8 +366,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '恢复网络后将自动发送。',
     '当前语言：{lang}',
     '更改',
-    '此住宿代码从 {date} 起可用，请到时再来。',
-    '此住宿代码已于 {date} 过期。如有需要，请向房东索取新代码。',
+    '门锁密码和 Wi-Fi 密码将从 {date} 起显示在这里。届时请在有网络时再次打开此页面，以保存到手机上。',
+    '您的入住已结束，门锁密码和 Wi-Fi 密码不再显示。您仍可以致电房东。',
+    '此住宿代码当前无法使用。',
   ],
   ko: [
     '홈',
@@ -482,8 +485,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '다시 연결되면 자동으로 보내집니다.',
     '표시 언어: {lang}',
     '변경',
-    '이 숙소 코드는 {date}부터 사용할 수 있습니다. 그때 다시 열어 주세요.',
-    '이 숙소 코드는 {date}에 만료되었습니다. 필요하면 호스트에게 새 코드를 요청하세요.',
+    '도어 코드와 Wi-Fi 비밀번호는 {date}부터 여기에 표시됩니다. 그때 인터넷이 연결된 상태로 이 페이지를 다시 열어 휴대폰에 저장하세요.',
+    '숙박이 끝나 도어 코드와 Wi-Fi 비밀번호는 더 이상 표시되지 않습니다. 호스트에게 전화할 수는 있습니다.',
+    '이 숙소 코드는 지금 사용할 수 없습니다.',
   ],
   ja: [
     'ホーム',
@@ -600,8 +604,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'オンラインに戻ると自動で送信されます。',
     '表示中：{lang}',
     '変更',
-    'この宿泊コードは {date} から使えます。その時にもう一度開いてください。',
-    'この宿泊コードは {date} に期限切れになりました。必要ならホストに新しいコードを依頼してください。',
+    'ドアの暗証番号と Wi-Fi パスワードは {date} からここに表示されます。その時にインターネットにつながった状態でこのページをもう一度開き、スマートフォンに保存してください。',
+    'ご滞在が終了したため、ドアの暗証番号と Wi-Fi パスワードは表示されなくなりました。ホストへの電話は引き続きできます。',
+    'この宿泊コードは現在使えません。',
   ],
   fr: [
     'Accueil',
@@ -718,8 +723,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Sera envoyé dès le retour de la connexion.',
     'Langue : {lang}',
     'Changer',
-    'Ce code de logement fonctionne à partir du {date}. Revenez à ce moment-là.',
-    'Ce code de logement a expiré le {date}. Demandez un nouveau code à votre hôte si besoin.',
+    'Le code de la porte et le mot de passe Wi-Fi apparaîtront ici à partir du {date}. Rouvrez alors cette page avec Internet pour les enregistrer sur votre téléphone.',
+    'Votre séjour est terminé : le code de la porte et le mot de passe Wi-Fi ne sont plus affichés. Vous pouvez toujours appeler votre hôte.',
+    'Ce code de logement n’est pas actif en ce moment.',
   ],
 };
 
