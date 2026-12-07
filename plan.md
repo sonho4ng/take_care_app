@@ -460,3 +460,71 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 - "Kho" địa điểm = các địa điểm trong mọi nhà của host, nên **không cần chạy SQL mới**. Ảnh địa điểm lưu ở thư mục `<user>/nearby/` (không gắn với nhà nào).
 - Chép sang nhà khác dùng cùng cơ chế lưu an toàn (không đè khi nhà đó vừa được lưu ở máy khác) và gọi dịch lại cho nhà đó.
 - Chưa làm: tìm kiếm ở Trang chủ chưa tìm trong địa điểm xung quanh; ảnh địa điểm chưa được tải sẵn để xem khi không có mạng (chữ thì có).
+
+## 19. Thống kê lượt xem / lượt bấm cho host (kế hoạch, chờ duyệt)
+
+### Mục tiêu
+Host biết khách **quan tâm gì** và **bỏ qua gì** để:
+- giữ hoặc đổi các địa điểm trong tab Xung quanh (đối tác, quán, dịch vụ đưa đón…);
+- biết tiện nghi / đồ vật nào khách hay mở (thường là chỗ khách lúng túng: bình nóng lạnh, máy giặt…);
+- biết khách hay tìm gì mà **không thấy**, để bổ sung hướng dẫn.
+
+### Đo những gì
+| Nhóm | Lượt hiển thị (khách thấy) | Lượt bấm (khách quan tâm) |
+|---|---|---|
+| Xung quanh (dịch vụ, đối tác) | thẻ địa điểm hiện trên màn hình | **Chỉ đường**, **Gọi**, bấm link/ảnh |
+| Tiện nghi, phòng, đồ vật | ghim/thẻ hiện ra | mở trang của nó (bấm ghim, thẻ, cây mục lục, kết quả tìm kiếm) |
+| Hỏi đáp | câu hỏi hiện trong danh sách | mở câu trả lời, bấm "Xem trên ảnh" |
+| Thông tin nhanh | — | bấm Copy Wi-Fi / mã cửa, bấm nút gọi / Zalo host |
+| Video đường vào | — | bấm xem |
+| Tìm kiếm | — | từ khóa **không có kết quả** (đã bỏ dấu, tối đa 40 ký tự) |
+| Mở hướng dẫn | — | số lượt mở, theo ngôn ngữ khách, mở bằng mã nhà hay mã lượt khách |
+
+- "Lượt hiển thị" chỉ tính khi thẻ nằm trên màn hình ít nhất 1 giây.
+- Mỗi điện thoại tính **tối đa 1 lần / mục / ngày** cho mỗi loại (bấm 5 lần "Chỉ đường" cùng một quán trong ngày vẫn là 1). Như vậy con số gần với "số khách" thay vì số lần bấm.
+- Không tính: bản xem thử của host, bản demo.
+- Yêu cầu (nước, khăn…) đã có trong bảng `requests`, chỉ cần đếm lại, không đo thêm.
+
+### Đánh giá "nổi bật" và "bị ngó lơ"
+- **Tỉ lệ quan tâm** = lượt bấm / lượt hiển thị.
+- **Nổi bật**: nhiều lượt bấm nhất và tỉ lệ cao.
+- **Bị ngó lơ**: đã hiện cho ít nhất **20 khách** mà tỉ lệ dưới 5% (hoặc 0 lượt bấm). Dưới 20 lượt hiển thị thì ghi "Chưa đủ dữ liệu", để không kết luận vội.
+- Địa điểm dùng chung nhiều nhà (cùng id, mục 18) có thêm số liệu **gộp tất cả các nhà**, và so sánh giữa các nhà.
+
+### Màn hình cho host: "📊 Thống kê"
+- Mở từ thẻ nhà trong "Chỗ ở của tôi" và từ editor; có thêm chế độ **tất cả chỗ ở**.
+- Chọn khoảng thời gian: 7 / 30 / 90 ngày.
+- Các phần:
+  1. **Tổng quan**: số lượt mở, số điện thoại khác nhau, biểu đồ theo ngày, khách theo ngôn ngữ.
+  2. **Xung quanh**: bảng từng địa điểm: hiển thị · chỉ đường · gọi · tỉ lệ, gắn nhãn ⭐ Nổi bật / 💤 Ít được quan tâm / Chưa đủ dữ liệu. Sắp xếp được.
+  3. **Tiện nghi & đồ vật**: mục được mở nhiều nhất, mục không ai mở.
+  4. **Hỏi đáp**: câu được mở nhiều nhất (gợi ý: ghim lên đầu hoặc đưa vào Thông tin nhanh).
+  5. **Khách tìm mà không thấy**: danh sách từ khóa và số lần, nút **+ Thêm câu hỏi** điền sẵn từ khóa.
+  6. **Yêu cầu**: loại yêu cầu nhiều nhất (từ bảng `requests`).
+- Nút **Xuất CSV** để gửi số liệu cho đối tác hoặc làm báo cáo.
+
+### Quyền riêng tư
+- Không lưu tên, số điện thoại hay vị trí của khách. Không gắn số liệu với từng lượt khách, host chỉ thấy số tổng.
+- Mỗi điện thoại có một mã ngẫu nhiên (đã có cho Yêu cầu), chỉ dùng để chặn đếm trùng và chặn spam; máy chủ không lưu mã này cùng số liệu.
+- Ghi một dòng ngắn trong ☰ của khách: "Chủ nhà thấy số lượt xem chung (không có thông tin cá nhân)."
+
+### Kỹ thuật
+- Trang khách gom sự kiện, gửi **theo lô** (mỗi 20 giây, khi chuyển tab, khi đóng trang). Mất mạng thì giữ lại và gửi sau (giống Yêu cầu khi mất mạng).
+- Máy chủ: một hàm `guest_track(code, token, events)`:
+  - kiểm tra mã nhà / mã lượt khách còn tồn tại;
+  - tối đa 50 sự kiện mỗi lần, giới hạn số lần gửi mỗi giờ của mỗi điện thoại;
+  - **cộng dồn vào bảng đếm theo ngày** `stat_daily (property_id, day, item_kind, item_id, event, count)` thay vì lưu từng lượt bấm. Bảng nhỏ, hợp gói Free của Supabase.
+- Từ khóa không có kết quả: bảng `stat_search (property_id, day, term, count)`.
+- Host chỉ đọc số liệu của nhà mình (RLS như `properties`). Tự xóa số liệu cũ hơn 13 tháng.
+- Cần chạy 1 file SQL mới.
+
+### Cần chốt
+1. **Đối tác:** có cần đánh dấu một địa điểm là **Đối tác** (vd quán có ăn chia hoa hồng) để có báo cáo riêng gửi cho họ không, hay chỉ cần bảng chung + Xuất CSV?
+2. **Theo từng lượt khách:** chỉ số tổng (đề xuất, riêng tư hơn), hay cho host xem khách nào đã bấm gì?
+3. **Ngưỡng "bị ngó lơ":** 20 khách / dưới 5% có hợp lý không?
+4. Có cần thông báo hằng tuần (Telegram) tóm tắt "nổi bật / bị ngó lơ" không, hay chỉ xem trên web?
+
+### Thứ tự làm (sau khi duyệt)
+1. SQL + gửi sự kiện từ trang khách (Xung quanh, đồ vật, Hỏi đáp, tìm kiếm).
+2. Màn Thống kê cho một nhà.
+3. Tất cả chỗ ở, địa điểm dùng chung, Xuất CSV.
