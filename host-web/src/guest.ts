@@ -7,12 +7,12 @@
 import '@fontsource-variable/inter';
 import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
-import { normalizeProperty, pickSrc, thumbUrl } from '../../shared/tree';
+import { normalizeProperty, pickSrc, stayAccess, thumbUrl } from '../../shared/tree';
 import { DEFAULT_PRESETS } from '../../shared/requests';
 import { HTML_LANG, LANGS, guessLang, isLang, makeT, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
-import { cloudConfigured, cloudRequestsApi, fetchStayLang } from './cloud';
+import { cloudConfigured, cloudRequestsApi, fetchStayLang, isStayClosed, type StayClosed } from './cloud';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
 import { mountFaq } from './viewer/faq';
@@ -324,19 +324,55 @@ function readCache(code: string): { p: Property; tr: Record<string, string> } | 
   }
 }
 
+/** Forgets everything this phone kept for a stay. */
+function forgetStay(code: string) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(`take-care-stay:${code}`)) localStorage.removeItem(k);
+  if (localStorage.getItem(LAST_KEY) === code) localStorage.removeItem(LAST_KEY);
+  destroyAll();
+}
+
+/** Outside the stay's dates: the code works from 24 h before check-in to 4 h after check-out. */
+function closedMessage(c: Pick<StayClosed, 'closed' | 'activeFrom' | 'activeUntil'>): string {
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(HTML_LANG[lang], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return c.closed === 'early'
+    ? t('This stay code works from {date}. Please come back then.', { date: when(c.activeFrom) })
+    : t('This stay code expired on {date}. Ask your host for a new code if you need one.', { date: when(c.activeUntil) });
+}
+
+/** The stay on screen, to close it when its time is up while the page is open. */
+let current: { code: string; p: Property } | null = null;
+setInterval(() => {
+  if (!current || stayAccess(current.p.info) === 'open') return;
+  const { code, p } = current;
+  current = null;
+  forgetStay(code);
+  askCode(closedMessage({ closed: stayAccess(p.info) as StayClosed['closed'], ...p.info }));
+}, 60_000);
+
 async function openStay(code: string) {
+  current = null;
   if (code === SAMPLE_PROPERTY.code) {
     localStorage.setItem(LAST_KEY, code);
     return show(SAMPLE_PROPERTY, {}, true, 'demo');
   }
-  // 1) instant: the copy saved on this phone (per language)
-  const cached = readCache(code);
-  if (cached) show(cached.p, cached.tr, true);
-  else app.innerHTML = `<div class="loading" role="status"><span class="spin"></span>${t('Loading…')}</div>`;
+  // 1) instant: the copy saved on this phone (per language), unless its dates are over
+  let cached = readCache(code);
+  const cachedAccess = cached ? stayAccess(cached.p.info) : 'open';
+  if (cached && cachedAccess !== 'open') {
+    const msg = closedMessage({ closed: cachedAccess, ...cached.p.info });
+    forgetStay(code);
+    askCode(msg);
+    cached = null;
+    if (!navigator.onLine) return;
+  } else if (cached) {
+    show(cached.p, cached.tr, true);
+    current = { code, p: cached.p };
+  } else app.innerHTML = `<div class="loading" role="status"><span class="spin"></span>${t('Loading…')}</div>`;
 
   // 2) fresh copy from the server; re-render only if the host changed something
   if (!cloudConfigured) return cached ? undefined : askCode(t('This site is not connected to a server yet.'));
-  let res: Cached | null;
+  let res: Cached | StayClosed | null;
   try {
     res = await fetchStayLang(code, lang);
   } catch {
@@ -344,10 +380,14 @@ async function openStay(code: string) {
     return;
   }
   if (!res) {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(`take-care-stay:${code}`)) localStorage.removeItem(k);
-    localStorage.removeItem(LAST_KEY);
-    destroyAll();
+    current = null;
+    forgetStay(code);
     return askCode(t('No stay found for code "{code}". Please check the code from your host.', { code }));
+  }
+  if (isStayClosed(res)) {
+    current = null;
+    forgetStay(code);
+    return askCode(closedMessage(res));
   }
   const text = JSON.stringify(res);
   localStorage.setItem(LAST_KEY, code);
@@ -358,7 +398,9 @@ async function openStay(code: string) {
   } catch {
     // storage full: still show it
   }
-  show(normalizeProperty(res.data), res.tr ?? {}, true);
+  const fresh = normalizeProperty(res.data);
+  current = { code, p: fresh };
+  show(fresh, res.tr ?? {}, true);
 }
 
 function startPreview() {

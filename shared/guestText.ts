@@ -124,6 +124,9 @@ const KEYS = [
   'Will be sent when you are back online.',
   'Showing: {lang}',
   'Change',
+  // stay dates
+  'This stay code works from {date}. Please come back then.',
+  'This stay code expired on {date}. Ask your host for a new code if you need one.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -243,6 +246,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Sẽ tự gửi khi có mạng lại.',
     'Đang hiển thị: {lang}',
     'Đổi',
+    'Mã chỗ ở này dùng được từ {date}. Bạn hãy quay lại lúc đó nhé.',
+    'Mã chỗ ở này đã hết hạn lúc {date}. Hãy hỏi chủ nhà mã mới nếu bạn cần.',
   ],
   zh: [
     '首页',
@@ -359,6 +364,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '恢复网络后将自动发送。',
     '当前语言：{lang}',
     '更改',
+    '此住宿代码从 {date} 起可用，请到时再来。',
+    '此住宿代码已于 {date} 过期。如有需要，请向房东索取新代码。',
   ],
   ko: [
     '홈',
@@ -475,6 +482,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '다시 연결되면 자동으로 보내집니다.',
     '표시 언어: {lang}',
     '변경',
+    '이 숙소 코드는 {date}부터 사용할 수 있습니다. 그때 다시 열어 주세요.',
+    '이 숙소 코드는 {date}에 만료되었습니다. 필요하면 호스트에게 새 코드를 요청하세요.',
   ],
   ja: [
     'ホーム',
@@ -591,6 +600,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'オンラインに戻ると自動で送信されます。',
     '表示中：{lang}',
     '変更',
+    'この宿泊コードは {date} から使えます。その時にもう一度開いてください。',
+    'この宿泊コードは {date} に期限切れになりました。必要ならホストに新しいコードを依頼してください。',
   ],
   fr: [
     'Accueil',
@@ -707,6 +718,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Sera envoyé dès le retour de la connexion.',
     'Langue : {lang}',
     'Changer',
+    'Ce code de logement fonctionne à partir du {date}. Revenez à ce moment-là.',
+    'Ce code de logement a expiré le {date}. Demandez un nouveau code à votre hôte si besoin.',
   ],
 };
 

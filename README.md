@@ -20,6 +20,7 @@ take_care_app/
    - `20261207000000_v2_media.sql` (nơi lưu ảnh thường và video cho bản v2)
    - `20261208000000_requests.sql` (yêu cầu của khách, chat, Telegram)
    - `20261209000000_i18n.sql` (nhiều ngôn ngữ: bản dịch, bộ nhớ dịch, dịch chat)
+   - `20261210000000_stay_dates.sql` (ngày nhận/trả phòng: mã chỉ dùng được từ 24 giờ trước nhận phòng đến 4 giờ sau trả phòng)
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.

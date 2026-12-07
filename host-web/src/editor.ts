@@ -6,11 +6,11 @@ import type { Entity, EntityType, Faq, Property, View } from '../../shared/types
 import { MAX_VIEWS } from '../../shared/types';
 import { DEFAULT_PRESETS } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
-import { countDescendants, emptyProperty, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
+import { countDescendants, emptyProperty, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, stayAccess, thumbUrl, updateActiveWindow, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc, setTab } from './ui';
-import { t, tIn } from './i18n';
+import { hostLang, t, tIn } from './i18n';
 import { editPhoto } from './photoEdit';
 import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
 
@@ -319,7 +319,7 @@ type QiText = keyof Property['info'];
 
 function quickInfoHtml(): string {
   const i = property.info;
-  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkIn', 'checkOut', 'phone', 'zalo'] as QiText[]).some((k) => i[k]);
+  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkInDate', 'checkIn', 'checkOutDate', 'checkOut', 'phone', 'zalo'] as QiText[]).some((k) => i[k]);
   const field = (k: QiText, label: string, attrs = '') => `<label>${label}</label><input data-qi="${k}" value="${esc(i[k])}" ${attrs}>`;
   return `<details class="settings" id="qi-settings"${(qiOpen ?? !filled) ? ' open' : ''}>
       <summary>⚡ ${t('Quick info')}</summary>
@@ -328,9 +328,14 @@ function quickInfoHtml(): string {
       ${field('wifiPassword', t('Wi-Fi password'), 'autocomplete="off" spellcheck="false"')}
       ${field('doorCode', t('Door code / key box code'), 'autocomplete="off" spellcheck="false"')}
       <div class="qi-times">
-        <div><label>${t('Check-in')}</label><input type="time" data-qi="checkIn" value="${esc(i.checkIn)}"></div>
-        <div><label>${t('Check-out')}</label><input type="time" data-qi="checkOut" value="${esc(i.checkOut)}"></div>
+        <div><label>${t('Check-in')}</label>
+          <input type="date" data-qi="checkInDate" value="${esc(i.checkInDate)}" aria-label="${esc(t('Check-in date'))}">
+          <input type="time" data-qi="checkIn" value="${esc(i.checkIn)}" aria-label="${esc(t('Check-in time'))}"></div>
+        <div><label>${t('Check-out')}</label>
+          <input type="date" data-qi="checkOutDate" value="${esc(i.checkOutDate)}" aria-label="${esc(t('Check-out date'))}">
+          <input type="time" data-qi="checkOut" value="${esc(i.checkOut)}" aria-label="${esc(t('Check-out time'))}"></div>
       </div>
+      <p class="muted small qi-window" id="qi-window">${activeWindowText()}</p>
       ${field('phone', t('Your phone number'), 'type="tel" placeholder="0901 234 567"')}
       ${field('zalo', t('Zalo (phone number)'), 'type="tel" placeholder="0901 234 567"')}
       <p class="muted small">${t('Guests reach you from the phone button at the bottom right of their screen.')}</p>
@@ -339,13 +344,31 @@ function quickInfoHtml(): string {
     </details>`;
 }
 
+/** When the stay code works: 24 h before check-in → 4 h after check-out (worked out in this browser's time zone). */
+function activeWindowText(): string {
+  const i = property.info;
+  if (!i.activeFrom && !i.activeUntil) return t('No dates: the stay code works at any time.');
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(hostLang() === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (i.activeFrom && i.activeUntil && i.activeUntil <= i.activeFrom) return `⚠️ ${esc(t('Check-out must be after check-in.'))}`;
+  const range = `<b>${esc(i.activeFrom ? when(i.activeFrom) : '…')}</b> → <b>${esc(i.activeUntil ? when(i.activeUntil) : '…')}</b>`;
+  const state = stayAccess(i);
+  const note = state === 'expired' ? ` · ⚠️ ${esc(t('expired'))}` : state === 'early' ? ` · ${esc(t('not active yet'))}` : ` · ✅ ${esc(t('active now'))}`;
+  return `${esc(t('The stay code works from 24 h before check-in to 4 h after check-out:'))} ${range}${note}`;
+}
+
 function bindQuickInfo(el: HTMLElement) {
   const i = property.info;
   const box = el.querySelector<HTMLDetailsElement>('#qi-settings')!;
   box.ontoggle = () => (qiOpen = box.open);
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-qi]').forEach((input) => {
     input.oninput = () => {
-      i[input.dataset.qi as QiText] = input.value;
+      const k = input.dataset.qi as QiText;
+      i[k] = input.value;
+      if (k === 'checkInDate' || k === 'checkIn' || k === 'checkOutDate' || k === 'checkOut') {
+        updateActiveWindow(i);
+        el.querySelector('#qi-window')!.innerHTML = activeWindowText();
+      }
       save();
     };
   });

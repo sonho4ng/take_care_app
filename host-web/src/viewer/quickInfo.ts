@@ -16,6 +16,13 @@ function time(v: string, locale?: string) {
   return new Date(2000, 0, 1, Number(m[1]), Number(m[2])).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
+/** "2026-12-24" as a short date in the guest's language (Thu, 24 Dec). */
+function day(v: string, locale?: string) {
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 const copyBtn = (v: string, t: T) => `<button class="tcq-copy" data-copy="${esc(v)}" aria-label="${esc(t('Copy'))}">${I.copy}</button>`;
 
 /** The card, or '' when the host filled in nothing. */
@@ -36,12 +43,16 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
       <span class="tcq-ic">${I.key}</span>
       <div class="tcq-tx"><small>${esc(t('Door code'))}</small><div class="tcq-row"><b class="mono big">${esc(i.doorCode)}</b>${copyBtn(i.doorCode, t)}</div></div></div>`);
   }
-  if (i.checkIn || i.checkOut) {
+  if (i.checkIn || i.checkOut || i.checkInDate || i.checkOutDate) {
+    const cell = (label: string, d: string, tm: string) =>
+      d || tm
+        ? `<div><small>${esc(t(label))}</small><b>${esc(tm ? time(tm, locale) : day(d, locale))}</b>${tm && d ? `<small class="tcq-day">${esc(day(d, locale))}</small>` : ''}</div>`
+        : '';
     items.push(`<div class="tcq-item">
       <span class="tcq-ic">${I.clock}</span>
       <div class="tcq-tx tcq-times">
-        ${i.checkIn ? `<div><small>${esc(t('Check-in'))}</small><b>${esc(time(i.checkIn, locale))}</b></div>` : ''}
-        ${i.checkOut ? `<div><small>${esc(t('Check-out'))}</small><b>${esc(time(i.checkOut, locale))}</b></div>` : ''}
+        ${cell('Check-in', i.checkInDate, i.checkIn)}
+        ${cell('Check-out', i.checkOutDate, i.checkOut)}
       </div></div>`);
   }
   if (i.note.trim()) items.push(`<div class="tcq-item tcq-note"><span class="tcq-ic">${I.info}</span><p>${esc(unkeep(i.note))}</p></div>`);

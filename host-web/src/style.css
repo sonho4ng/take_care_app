@@ -301,3 +301,5 @@ body.in-app .desktop-only { display: none; }
 /* quick info settings */
 .qi-times { display: flex; gap: 10px; }
 .qi-times > div { flex: 1; min-width: 0; }
+.qi-times input + input { margin-top: 4px; }
+.qi-window { margin-top: 6px; }

@@ -77,8 +77,14 @@ export interface QuickInfo {
   wifiName: string;
   wifiPassword: string;
   doorCode: string;
+  checkInDate: string; // "2026-12-24" ('' = no dates: the stay code works any time)
   checkIn: string; // "14:00"
+  checkOutDate: string; // "2026-12-26"
   checkOut: string; // "11:00"
+  /** When guests can open the stay with its code (ISO, UTC): check-in − 24 h … check-out + 4 h.
+   *  Worked out by the editor from the dates above in the host's time zone; '' = no limit. Checked by the server. */
+  activeFrom: string;
+  activeUntil: string;
   phone: string; // the host's phone number (guests call it from the floating button)
   zalo: string; // phone number used on Zalo
   note: string;

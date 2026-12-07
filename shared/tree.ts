@@ -16,12 +16,46 @@ export function defaultQuickInfo(): QuickInfo {
     wifiName: '',
     wifiPassword: '',
     doorCode: '',
+    checkInDate: '',
     checkIn: '',
+    checkOutDate: '',
     checkOut: '',
+    activeFrom: '',
+    activeUntil: '',
     phone: '',
     zalo: '',
     note: '',
   };
+}
+
+/** The stay code opens 24 h before check-in and closes 4 h after check-out. */
+export const OPEN_BEFORE_CHECK_IN_H = 24;
+export const OPEN_AFTER_CHECK_OUT_H = 4;
+
+/** Local date + time ("2026-12-24", "14:00") in this device's time zone; no time = start (or end) of that day. */
+function localMoment(date: string, time: string, endOfDay: boolean): Date | null {
+  const d = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!d) return null;
+  const t = time.match(/^(\d{1,2}):(\d{2})$/);
+  const [h, m] = t ? [Number(t[1]), Number(t[2])] : endOfDay ? [24, 0] : [0, 0];
+  return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), h, m);
+}
+
+/** Works out info.activeFrom / activeUntil from the check-in and check-out dates (host editor, host's time zone). */
+export function updateActiveWindow(i: QuickInfo) {
+  const from = localMoment(i.checkInDate, i.checkIn, false);
+  const until = localMoment(i.checkOutDate, i.checkOut, true);
+  i.activeFrom = from ? new Date(from.getTime() - OPEN_BEFORE_CHECK_IN_H * 3600e3).toISOString() : '';
+  i.activeUntil = until ? new Date(until.getTime() + OPEN_AFTER_CHECK_OUT_H * 3600e3).toISOString() : '';
+}
+
+/** Can guests open the stay now? 'early' before activeFrom, 'expired' after activeUntil. */
+export function stayAccess(i: Partial<QuickInfo> | undefined, now = Date.now()): 'open' | 'early' | 'expired' {
+  const from = i?.activeFrom ? Date.parse(i.activeFrom) : NaN;
+  const until = i?.activeUntil ? Date.parse(i.activeUntil) : NaN;
+  if (!Number.isNaN(from) && now < from) return 'early';
+  if (!Number.isNaN(until) && now > until) return 'expired';
+  return 'open';
 }
 
 export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Property {

@@ -383,3 +383,14 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 
 **Đổi sau đó (đã làm):** bỏ hẳn phần khẩn cấp (số khẩn cấp, bệnh viện) và SMS. Chỉ còn **số điện thoại + Zalo của host**, đặt trong nút điện thoại luôn nhấp nháy ở góc dưới bên phải; bấm vào hiện Gọi / Zalo. Dữ liệu cũ: số SMS được chuyển thành số điện thoại.
 3. Khi mất mạng: chỉ tải sẵn **ảnh các phòng** (ảnh nhà + ảnh từng phòng, cỡ 1280 và ảnh nhỏ).
+
+## 16. Ngày nhận/trả phòng và thời hạn của mã (đã làm)
+- Thông tin nhanh: nhận phòng và trả phòng có **ngày + giờ** (trước chỉ có giờ).
+- Mã chỗ ở chỉ dùng được từ **(nhận phòng − 24 giờ)** đến **(trả phòng + 4 giờ)**.
+  - Thiếu giờ: nhận phòng tính từ 0:00, trả phòng tính đến hết ngày.
+  - Không có ngày: mã dùng được mọi lúc (các nhà cũ không bị ảnh hưởng).
+  - Tính theo múi giờ trên máy của host lúc nhập; lưu vào `info.activeFrom` / `info.activeUntil`.
+  - Dưới ô ngày hiện "Mã dùng được từ … → …" và trạng thái: đang dùng được / chưa tới giờ / đã hết hạn.
+- **Máy chủ chặn** (`20261210000000_stay_dates.sql`): ngoài khoảng đó `get_stay` / `get_stay_lang` không trả dữ liệu nhà (nên không lộ mã cửa, Wi-Fi), chỉ trả "chưa tới giờ" hoặc "đã hết hạn". Khách cũng không gửi được yêu cầu, tin nhắn.
+- Trang khách: báo "Mã dùng được từ …" hoặc "Mã đã hết hạn lúc …", xóa bản lưu trên máy (kể cả khi mất mạng, theo giờ của điện thoại). Đang mở trang mà hết giờ thì trong vòng 1 phút tự đóng.
+- Khách mới: host đổi ngày (và nên đổi mã cửa). Mã chỗ ở giữ nguyên.
