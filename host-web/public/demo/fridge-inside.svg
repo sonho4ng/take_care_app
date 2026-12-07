@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1250"><rect width="1000" height="1250" fill="#cfd8dc"/>
-<rect x="150" y="60" width="700" height="1130" rx="20" fill="#fafafa"/><rect x="180" y="90" width="640" height="260" fill="#e1f5fe"/>
-<text x="500" y="230" font-size="60" text-anchor="middle" fill="#90a4ae" font-family="Arial">FREEZER</text>
-<rect x="180" y="380" width="640" height="10" fill="#b0bec5"/><rect x="180" y="640" width="640" height="10" fill="#b0bec5"/><rect x="180" y="900" width="640" height="10" fill="#b0bec5"/>
-<circle cx="740" cy="460" r="40" fill="#90a4ae"/><rect x="734" y="430" width="12" height="40" fill="#fff"/>
-<rect x="240" y="540" width="80" height="100" fill="#81c784"/><rect x="340" y="520" width="70" height="120" fill="#fff176"/>
-<rect x="200" y="960" width="600" height="200" rx="16" fill="#e8f5e9" stroke="#a5d6a7" stroke-width="8"/>
-<rect x="260" y="760" width="60" height="140" rx="10" fill="#ef5350"/><rect x="340" y="760" width="60" height="140" rx="10" fill="#42a5f5"/>
-</svg>
