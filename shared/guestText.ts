@@ -138,6 +138,8 @@ const KEYS = [
   'Things to do',
   'Directions',
   'Recommended by your host',
+  // statistics
+  'Your host sees only overall view counts, never who you are.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -269,6 +271,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Vui chơi',
     'Chỉ đường',
     'Chủ nhà giới thiệu',
+    'Chủ nhà chỉ thấy số lượt xem chung, không biết bạn là ai.',
   ],
   zh: [
     '首页',
@@ -397,6 +400,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '游玩',
     '导航',
     '房东推荐',
+    '房东只能看到总浏览次数，不知道您是谁。',
   ],
   ko: [
     '홈',
@@ -525,6 +529,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '놀거리',
     '길찾기',
     '호스트 추천',
+    '호스트는 전체 조회 수만 볼 수 있으며, 누구인지는 알 수 없습니다.',
   ],
   ja: [
     'ホーム',
@@ -653,6 +658,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '遊び・観光',
     '道案内',
     'ホストのおすすめ',
+    'ホストに見えるのは全体の閲覧数だけで、あなたが誰かはわかりません。',
   ],
   fr: [
     'Accueil',
@@ -781,6 +787,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'À faire',
     'Itinéraire',
     'Recommandé par votre hôte',
+    'Votre hôte voit seulement le nombre total de vues, jamais qui vous êtes.',
   ],
 };
 

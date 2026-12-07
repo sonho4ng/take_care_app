@@ -461,7 +461,7 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 - Chép sang nhà khác dùng cùng cơ chế lưu an toàn (không đè khi nhà đó vừa được lưu ở máy khác) và gọi dịch lại cho nhà đó.
 - Chưa làm: tìm kiếm ở Trang chủ chưa tìm trong địa điểm xung quanh; ảnh địa điểm chưa được tải sẵn để xem khi không có mạng (chữ thì có).
 
-## 19. Thống kê lượt xem / lượt bấm cho host (kế hoạch, chờ duyệt)
+## 19. Thống kê lượt xem / lượt bấm cho host (đã duyệt, đã làm)
 
 ### Mục tiêu
 Host biết khách **quan tâm gì** và **bỏ qua gì** để:
@@ -518,11 +518,16 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
 - Host chỉ đọc số liệu của nhà mình (RLS như `properties`). Tự xóa số liệu cũ hơn 13 tháng.
 - Cần chạy 1 file SQL mới.
 
-### Cần chốt
-1. **Đối tác:** có cần đánh dấu một địa điểm là **Đối tác** (vd quán có ăn chia hoa hồng) để có báo cáo riêng gửi cho họ không, hay chỉ cần bảng chung + Xuất CSV?
-2. **Theo từng lượt khách:** chỉ số tổng (đề xuất, riêng tư hơn), hay cho host xem khách nào đã bấm gì?
-3. **Ngưỡng "bị ngó lơ":** 20 khách / dưới 5% có hợp lý không?
-4. Có cần thông báo hằng tuần (Telegram) tóm tắt "nổi bật / bị ngó lơ" không, hay chỉ xem trên web?
+### Đã chốt
+1. Không làm báo cáo riêng cho đối tác (bảng chung + Xuất CSV là đủ).
+2. Host chỉ xem **số tổng**, không xem theo từng khách.
+3. Ngưỡng tạm: cần ít nhất 20 khách đã thấy; ⭐ Nổi bật khi ≥ 20% bấm, 💤 Ít được quan tâm khi < 5% (hằng số đầu file `host-web/src/stats.ts`).
+4. Chỉ là báo cáo trên web, không gửi Telegram.
+
+### Đã làm
+- `20261212000000_stats.sql`: bảng `stat_daily` (số đếm theo ngày), hàm `guest_track` (tối đa 50 sự kiện/lần, 120 lần/giờ/điện thoại; chỉ lưu hash mã điện thoại trong 2 giờ để chặn spam), hàm `host_stats` cho host. Số liệu cũ hơn 13 tháng tự xóa.
+- Trang khách: `viewer/tracker.ts` gom sự kiện theo lô, giữ lại khi mất mạng. Không chạy ở bản demo và bản xem thử. Cuối ngăn ☰ có dòng "Chủ nhà chỉ thấy số lượt xem chung, không biết bạn là ai."
+- Host: nút **📊 Thống kê** ở "Chỗ ở của tôi" (tất cả chỗ ở), trên mỗi thẻ nhà và trong editor. Có chọn nhà, 7/30/90 ngày, Xuất CSV. Từ khóa không có kết quả có nút **+ Câu hỏi** (mở editor của nhà đó, thêm sẵn câu hỏi vào Hỏi đáp).
 
 ### Thứ tự làm (sau khi duyệt)
 1. SQL + gửi sự kiện từ trang khách (Xung quanh, đồ vật, Hỏi đáp, tìm kiếm).

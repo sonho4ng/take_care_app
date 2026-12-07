@@ -12,7 +12,8 @@ import { DEFAULT_PRESETS } from '../../shared/requests';
 import { HTML_LANG, LANGS, guessLang, isLang, makeT, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
-import { cloudConfigured, cloudRequestsApi, fetchStayLang } from './cloud';
+import { cloudConfigured, cloudRequestsApi, fetchStayLang, trackStats } from './cloud';
+import { startTracker, type Tracker } from './viewer/tracker';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
 import { mountFaq } from './viewer/faq';
@@ -46,6 +47,10 @@ let faq: ReturnType<typeof mountFaq> | null = null;
 let nearby: ReturnType<typeof mountNearby> | null = null;
 let contact: ReturnType<typeof mountContact> | null = null;
 let shellFor = ''; // code the shell was built for
+/** statistics for the host (real stays only: not the demo, not the host preview) */
+let tracker: Tracker | null = null;
+let trackerFor = '';
+const onSearch = (text: string, found: boolean) => (found ? tracker?.cancelMiss() : tracker?.searchMiss(text));
 
 type Mode = 'cloud' | 'demo' | 'preview';
 
@@ -111,6 +116,12 @@ setInterval(() => {
 
 function show(full: Property, tr: Record<string, string>, closeable: boolean, mode: Mode = 'cloud') {
   const access = stayAccess(full.info);
+  if (mode === 'cloud' && cloudConfigured && trackerFor !== full.code) {
+    tracker?.stop();
+    trackerFor = full.code;
+    tracker = startTracker(full.code, app, (events) => trackStats(full.code, events));
+  }
+  tracker?.track('open', lang, full.codeKind === 'booking' ? 'booking' : 'house');
   shown = { args: [full, tr, closeable, mode], access };
   // outside the stay's dates: no door code / Wi-Fi password, no requests (the server refuses them too);
   // the guide and the call button stay, so guests can read ahead and reach their host
@@ -163,6 +174,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     t,
     locale: HTML_LANG[lang],
     original: orig,
+    onSearch,
     onShow: (entityId, faqId) => {
       selectTab('home');
       viewer?.goTo(entityId, faqId);
@@ -203,6 +215,9 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     t,
     original: orig,
     note: translated ? t('Translated automatically') : undefined,
+    onOpen: (id) => tracker?.track('entity', id, 'open'),
+    onSearch,
+    footNote: mode === 'cloud' ? t('Your host sees only overall view counts, never who you are.') : undefined,
     onLanguage: mode === 'preview' ? undefined : () => void changeLanguage(),
     langName: LANGS.find((l) => l.code === lang)?.name,
     locale: HTML_LANG[lang],

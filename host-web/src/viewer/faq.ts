@@ -16,6 +16,8 @@ interface Options {
   onAsk: (() => void) | null;
   /** locale for times */
   locale?: string;
+  /** statistics: what the guest searched for, and whether something was found */
+  onSearch?: (text: string, found: boolean) => void;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -76,10 +78,10 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
         .join(' › ');
     };
     const item = (e: Entity, f: Entity['faqs'][number], caption: string) => `
-      <details class="tcf-q">
+      <details class="tcf-q" data-sv="faq|${f.id}|view" data-so="faq|${f.id}|open">
         <summary><span class="tx">${esc(unkeep(f.question))}${caption ? `<small>${esc(caption)}</small>` : ''}</span>${I.down}</summary>
         <div class="tcf-a">${rich(f.answer, t)}</div>
-        ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}">${I.pin}${esc(t('Show on the photo'))}</button>` : ''}
+        ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}" data-sc="faq|${f.id}|show">${I.pin}${esc(t('Show on the photo'))}</button>` : ''}
       </details>`;
 
     let html = tokens.length ? '' : quickInfoHtml(p, t, opts.locale);
@@ -105,6 +107,7 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       const isHouse = area.id === p.root.id;
       html += `<section class="tcf-group"><h2><span class="tcv-chip">${isHouse ? I.home : typeIcon(area.type)}</span>${esc(isHouse ? t('General') : unkeep(area.name))}</h2>${items.join('')}</section>`;
     }
+    if (tokens.length) opts.onSearch?.(query, count > 0);
     if (!count) html += `<p class="tcf-none">${esc(t(tokens.length ? 'Nothing found.' : 'No questions yet.'))}</p>`;
     if (opts.onAsk) html += `<div class="tcf-ask"><p>${esc(t('Can’t find the answer?'))}</p><button data-ask>${I.chat}${esc(t('Ask the host'))}</button></div>`;
     body.innerHTML = html;

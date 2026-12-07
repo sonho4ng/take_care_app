@@ -281,6 +281,37 @@ function videoFrame(file: File): Promise<Blob | null> {
   });
 }
 
+// ---------------- statistics ----------------
+/** Guests: a batch of view / tap events (see viewer/tracker.ts). Silently ignored before the database is updated. */
+export async function trackStats(code: string, events: { k: string; i: string; e: string }[]) {
+  const { error } = await sb().rpc('guest_track', { p_code: code, p_token: guestToken(), p_events: events });
+  if (error && error.code !== 'PGRST202') throw error;
+}
+
+export interface StatsResult {
+  totals: { p: string; k: string; i: string; e: string; n: number }[];
+  daily: { d: string; n: number }[];
+}
+/** Hosts: totals since a day for one stay (or all of them with null). */
+export async function hostStats(propertyId: string | null, since: string): Promise<StatsResult> {
+  const { data, error } = await sb().rpc('host_stats', { p_property: propertyId, p_since: since });
+  if (error) {
+    if (error.code === 'PGRST202' || /host_stats/.test(error.message))
+      throw new Error('The database is not updated yet: run supabase/migrations/20261212000000_stats.sql (see README).');
+    throw error;
+  }
+  return data as StatsResult;
+}
+
+/** Hosts: request titles since a day (to count which requests are the most common). */
+export async function requestTitlesSince(propertyId: string | null, since: string): Promise<{ property_id: string; title: string; kind: string }[]> {
+  let q = sb().from('requests').select('property_id, title, kind').gte('created_at', since);
+  if (propertyId) q = q.eq('property_id', propertyId);
+  const { data, error } = await q.limit(5000);
+  if (error) throw error;
+  return (data ?? []) as { property_id: string; title: string; kind: string }[];
+}
+
 // ---------------- guest requests: guest side (no login) ----------------
 const TOKEN_KEY = 'take-care-guest-token';
 

@@ -59,7 +59,7 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T }
   const card = (n: NearbyPlace) => {
     const map = mapsUrl(n);
     const phone = dial(n.phone);
-    return `<article class="tcn-card">
+    return `<article class="tcn-card" data-sv="nearby|${n.id}|view">
         <div class="tcn-top">
           ${n.image ? `<img src="${esc(pickSrc(n.image, 320))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="tcn-ph">${NEARBY_ICON[n.kind]}</span>`}
           <div class="tcn-tx">
@@ -72,8 +72,8 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T }
         ${
           map || phone
             ? `<div class="tcn-acts">
-          ${map ? `<a href="${esc(map)}" target="_blank" rel="noopener">${I.directions}<span>${esc(t('Directions'))}</span></a>` : ''}
-          ${phone ? `<a href="tel:${esc(phone)}">${I.call}<span>${esc(t('Call'))}</span></a>` : ''}
+          ${map ? `<a href="${esc(map)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|directions">${I.directions}<span>${esc(t('Directions'))}</span></a>` : ''}
+          ${phone ? `<a href="tel:${esc(phone)}" data-sc="nearby|${n.id}|call">${I.call}<span>${esc(t('Call'))}</span></a>` : ''}
         </div>`
             : ''
         }

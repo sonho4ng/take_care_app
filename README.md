@@ -22,6 +22,7 @@ take_care_app/
    - `20261209000000_i18n.sql` (nhiều ngôn ngữ: bản dịch, bộ nhớ dịch, dịch chat)
    - `20261210000000_stay_dates.sql` (ngày nhận/trả phòng: khách chỉ thấy mã cửa, mật khẩu Wi-Fi và gửi được yêu cầu từ 24 giờ trước nhận phòng đến 4 giờ sau trả phòng)
    - `20261211000000_bookings.sql` (lượt khách: mỗi khách một mã riêng; mã nhà chỉ mở phần hướng dẫn)
+   - `20261212000000_stats.sql` (thống kê cho host: khách xem / bấm gì, tìm gì mà không thấy; chỉ lưu số tổng theo ngày)
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.

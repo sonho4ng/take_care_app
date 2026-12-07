@@ -25,6 +25,12 @@ export interface ViewerOptions {
   locale?: string;
   /** small note under the welcome, e.g. "Translated automatically" */
   note?: string;
+  /** statistics: a place / object was opened */
+  onOpen?: (entityId: string) => void;
+  /** statistics: what the guest searched for, and whether something was found */
+  onSearch?: (text: string, found: boolean) => void;
+  /** line at the bottom of the side menu, e.g. what the host can see */
+  footNote?: string;
 }
 
 interface Route {
@@ -103,6 +109,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
             ? `<div class="tcv-side-foot">
           ${opts.onLanguage ? `<button data-act="lang">${I.globe}<span>${esc(t('Language'))}</span>${opts.langName ? `<em>${esc(opts.langName)}</em>` : ''}</button>` : ''}
           ${opts.closeButton ? `<button data-act="close">${I.leave}<span>${esc(t('Leave this stay'))}</span></button>` : ''}
+          ${opts.footNote ? `<p class="tcv-foot-note">${esc(opts.footNote)}</p>` : ''}
         </div>`
             : ''
         }
@@ -258,7 +265,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
             const c = index.get(pin.childId)?.e;
             if (!c) return '';
             const dim = locationMode && c.id !== e.id ? ' dim' : '';
-            return `<button class="tcv-pin${dim}" data-pin="${c.id}" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${typeIcon(c.type)}</span><span class="lb">${plain(c.name)}</span></button>`;
+            return `<button class="tcv-pin${dim}" data-pin="${c.id}" data-sv="entity|${c.id}|view" style="left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%"><span class="ic">${typeIcon(c.type)}</span><span class="lb">${plain(c.name)}</span></button>`;
           })
           .join('')}
         ${ownerViews.length > 1 ? `<div class="tcv-dots">${ownerViews.map((_, i) => `<i class="${i === viewIdx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
@@ -283,7 +290,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       html += quickInfoHtml(p, t, opts.locale);
       if (p.wayInVideo?.url) {
         const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
-        html += `<button class="tcv-wayin" data-act="video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
+        html += `<button class="tcv-wayin" data-act="video" data-sc="video||open">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
       }
       html += `<button class="tcv-searchbar" data-act="search">${I.search}<span>${esc(t('Search: wifi, remote, trash…'))}</span></button>`;
       if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
@@ -296,7 +303,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
 
     if (e.faqs.length) {
       html += `<h2>${esc(t('Questions'))}</h2>${e.faqs
-        .map((f) => `<details data-faq="${f.id}"${f.id === route.q ? ' open' : ''}><summary><span>${plain(f.question)}</span>${I.down}</summary><div>${rich(f.answer, t)}</div></details>`)
+        .map((f) => `<details data-faq="${f.id}" data-sv="faq|${f.id}|view" data-so="faq|${f.id}|open"${f.id === route.q ? ' open' : ''}><summary><span>${plain(f.question)}</span>${I.down}</summary><div>${rich(f.answer, t)}</div></details>`)
         .join('')}`;
     }
     if (e.children.length) {
@@ -305,7 +312,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           const v = c.views.find((x) => x.image);
           const pic = v ? `<img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="ph">${typeIcon(c.type)}</span>`;
           const meta = [c.children.length ? t('{n} inside', { n: c.children.length }) : '', c.faqs.length ? t('{n} Q&A', { n: c.faqs.length }) : ''].filter(Boolean).join(' · ');
-          return `<button class="tcv-card" data-go="${c.id}">${pic}<span class="nm">${plain(c.name)}</span>${meta ? `<span class="mt">${esc(meta)}</span>` : ''}</button>`;
+          return `<button class="tcv-card" data-go="${c.id}" data-sv="entity|${c.id}|view">${pic}<span class="nm">${plain(c.name)}</span>${meta ? `<span class="mt">${esc(meta)}</span>` : ''}</button>`;
         })
         .join('')}</div>`;
     }
@@ -314,6 +321,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
 
     page.innerHTML = html;
     page.scrollTop = 0;
+    if (!isRoot) opts.onOpen?.(e.id);
 
     // entrance after a zoom-in: the new photo opens from where the pin was
     const entering = page.querySelector<HTMLElement>('.tcv-photo');
@@ -540,6 +548,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           .map((x) => x.h)
           .slice(0, 50)
       : hits.filter((h) => h.q).slice(0, 50);
+    if (tokens.length) opts.onSearch?.(input.value, found.length > 0);
     if (!found.length) {
       list.innerHTML = `<li class="none">${esc(t('Nothing found. Please message your host.'))}</li>`;
       return;

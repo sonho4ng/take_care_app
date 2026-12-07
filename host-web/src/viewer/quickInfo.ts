@@ -24,7 +24,8 @@ function day(v: string, locale?: string) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-const copyBtn = (v: string, t: T) => `<button class="tcq-copy" data-copy="${esc(v)}" aria-label="${esc(t('Copy'))}">${I.copy}</button>`;
+const copyBtn = (v: string, t: T, stat = '') =>
+  `<button class="tcq-copy" data-copy="${esc(v)}"${stat ? ` data-sc="info||${stat}"` : ''} aria-label="${esc(t('Copy'))}">${I.copy}</button>`;
 
 /** The card, or '' when the host filled in nothing. */
 export function quickInfoHtml(p: Property, t: T, locale?: string): string {
@@ -48,14 +49,14 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
     items.push(`<div class="tcq-item">
       <span class="tcq-ic">${I.wifi}</span>
       <div class="tcq-tx"><small>${esc(t('Wi-Fi'))}</small><div class="tcq-grid">
-        ${i.wifiName ? `<div class="tcq-row"><span class="k">${esc(t('Network'))}</span><b>${esc(i.wifiName)}</b>${copyBtn(i.wifiName, t)}</div>` : ''}
-        ${i.wifiPassword ? `<div class="tcq-row"><span class="k">${esc(t('Password'))}</span><b class="mono">${esc(i.wifiPassword)}</b>${copyBtn(i.wifiPassword, t)}</div>` : ''}
+        ${i.wifiName ? `<div class="tcq-row"><span class="k">${esc(t('Network'))}</span><b>${esc(i.wifiName)}</b>${copyBtn(i.wifiName, t, 'copy_wifi')}</div>` : ''}
+        ${i.wifiPassword ? `<div class="tcq-row"><span class="k">${esc(t('Password'))}</span><b class="mono">${esc(i.wifiPassword)}</b>${copyBtn(i.wifiPassword, t, 'copy_wifi')}</div>` : ''}
       </div></div></div>`);
   }
   if (i.doorCode) {
     items.push(`<div class="tcq-item">
       <span class="tcq-ic">${I.key}</span>
-      <div class="tcq-tx"><small>${esc(t('Door code'))}</small><div class="tcq-row"><b class="mono big">${esc(i.doorCode)}</b>${copyBtn(i.doorCode, t)}</div></div></div>`);
+      <div class="tcq-tx"><small>${esc(t('Door code'))}</small><div class="tcq-row"><b class="mono big">${esc(i.doorCode)}</b>${copyBtn(i.doorCode, t, 'copy_door')}</div></div></div>`);
   }
   if (i.checkIn || i.checkOut || i.checkInDate || i.checkOutDate) {
     const cell = (label: string, d: string, tm: string) =>
@@ -90,8 +91,8 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
     box.innerHTML = `
       <div class="tcc-menu" role="dialog" aria-label="${esc(t('Contact your host'))}">
         <small>${esc(t('Contact your host'))}</small>
-        ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(i.phone)}</span></span></a>` : ''}
-        ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(i.zalo)}</span></span></a>` : ''}
+        ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(i.phone)}</span></span></a>` : ''}
+        ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(i.zalo)}</span></span></a>` : ''}
       </div>
       <button class="tcc-fab" aria-label="${esc(t('Contact your host'))}" aria-expanded="${wasOpen}"><span class="ring"></span><span class="ring r2"></span><span class="ph">${I.call}</span><span class="x">${I.close}</span></button>`;
     const fab = box.querySelector<HTMLButtonElement>('.tcc-fab')!;

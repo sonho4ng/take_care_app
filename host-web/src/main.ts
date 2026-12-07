@@ -22,7 +22,8 @@ import {
 } from './cloud';
 import { bindInbox, openInbox, startInbox, stopInbox } from './inbox';
 import { houseSummary, openBookings } from './bookings';
-import { bindEditorActions, closeEditor, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
+import { addQuestion, bindEditorActions, closeEditor, editingStayId, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
+import { openStats } from './stats';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
 import { hostLang, hostLangChosen, initHostLang, onHostLang, setHostLang, t, tIn } from './i18n';
 import { saveAccountLang } from './cloud';
@@ -187,6 +188,7 @@ async function renderStays() {
           <div class="stay-actions">
             <button class="primary" data-new-guest>+ ${t('New guest')}</button>
             <button data-guests>👥 ${t('Guests')}</button>
+            <button data-stats title="${esc(t('Statistics'))}">📊</button>
             <button data-open>✏️ ${t('Edit guide')}</button>
             <button class="danger" data-del title="${esc(t('Delete'))}">🗑</button>
           </div>
@@ -198,6 +200,7 @@ async function renderStays() {
       card.querySelector<HTMLButtonElement>('[data-open]')!.onclick = () => openStay(r);
       card.querySelector<HTMLButtonElement>('[data-new-guest]')!.onclick = () => void openBookings(r, { start: 'new', onChange: refreshSoon });
       card.querySelector<HTMLButtonElement>('[data-guests]')!.onclick = () => void openBookings(r, { onChange: refreshSoon });
+      card.querySelector<HTMLButtonElement>('[data-stats]')!.onclick = () => openStats({ rows, propertyId: r.id, onAddFaq: addFaqTo(rows) });
       card.querySelector<HTMLButtonElement>('[data-del]')!.onclick = async () => {
         if (!confirm(t('Delete "{name}"? Guests will no longer be able to open code {code}.', { name: (r.data as any).name, code: r.code }))) return;
         try {
@@ -225,6 +228,26 @@ new MutationObserver(() => {
   }
 }).observe(document.getElementById('bookings')!, { attributes: true, attributeFilter: ['hidden'] });
 
+/** "+ Question" in the statistics: add it to that stay (opening its editor if needed). */
+const addFaqTo = (rows: PropertyRow[]) => (propertyId: string, question: string) => {
+  if (editingStayId() !== propertyId) {
+    const r = rows.find((x) => x.id === propertyId);
+    if (!r) return;
+    openStay(r);
+  }
+  addQuestion(question);
+};
+
+async function showStats(propertyId: string | null) {
+  try {
+    await flush();
+    const rows = await listProperties();
+    openStats({ rows, propertyId, onAddFaq: addFaqTo(rows) });
+  } catch (e) {
+    alert((e as Error).message);
+  }
+}
+
 function openStay(r: PropertyRow) {
   setUrlStay(r.id);
   showScreen('screen-editor');
@@ -240,6 +263,8 @@ function setUrlStay(id: string | null) {
 }
 
 function bindHome() {
+  $('btn-stats-all').onclick = () => void showStats(null);
+  $('btn-stats').onclick = () => void showStats(editingStayId());
   $('btn-signout').onclick = async () => {
     stopInbox();
     await signOut();

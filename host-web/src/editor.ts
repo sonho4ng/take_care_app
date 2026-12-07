@@ -86,6 +86,20 @@ export async function flush(): Promise<void> {
 }
 
 export const hasUnsavedChanges = () => dirty;
+/** Id of the stay open in the editor, or null. */
+export const editingStayId = () => row?.id ?? null;
+
+/** Adds a general question (e.g. words guests searched for without finding them) and shows it in the FAQ panel. */
+export function addQuestion(question: string) {
+  if (!row) return;
+  const f: Faq = { id: newId('f'), question, answer: '' };
+  property.root.faqs.push(f);
+  faqMode = true;
+  nearbyMode = false;
+  setTab('right');
+  changed();
+  $('right').querySelector<HTMLTextAreaElement>(`[data-faq="${f.id}"] [data-a]`)?.focus();
+}
 
 async function reload() {
   if (!row) return;
