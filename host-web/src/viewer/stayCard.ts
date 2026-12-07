@@ -2,10 +2,11 @@
 //   - before arrival: a countdown ("3 days to go · check-in Thu 24 Dec from 14:00");
 //   - arrival day: "your room is being cleaned" → "your room is ready" (only the host marks it ready);
 //   - during the stay: when check-out is;
-//   - stay changes: early check-in / late check-out / extra night / luggage, with the host's answer.
+//   - stay changes: early check-in / late check-out / extra night / luggage, with the host's answer;
+//   - check-out day: the host's checklist and "I have checked out"; then the room check and lost items (7 days).
 import './stayCard.css';
 import type { ChangeDecision, ChangeType, GuestRequest, RequestStatus, StayChange } from '../../../shared/requests';
-import { CHANGE_KIND, halfHours } from '../../../shared/requests';
+import { CHANGE_KIND, LOST_KIND, halfHours } from '../../../shared/requests';
 import type { T } from '../../../shared/i18n';
 import type { Push, PushState } from './push';
 import { CHANGE_ICONS, I } from './icons';
@@ -22,11 +23,20 @@ export interface StayStatus {
   activeUntil: string;
   tz: string;
   roomReadyAt: string | null;
+  /** the guest tapped "I have checked out" */
+  checkedOutAt?: string | null;
+  /** the host checked the room after check-out (ok: all good) */
+  roomCheckedAt?: string | null;
+  roomCheckOk?: boolean | null;
+  /** stay changes and lost items of this phone */
   changes: ChangeItem[];
 }
 
 export interface ChangeItem {
   id: string;
+  kind?: string; // 'stay_change' (default) | 'lost_item'
+  /** the guest's own words (a lost item: what and where) */
+  note?: string | null;
   status: RequestStatus;
   change: StayChange;
   decision: ChangeDecision | null;
@@ -39,6 +49,8 @@ export interface StayApi {
   status(): Promise<StayStatus | null>;
   createChange(change: StayChange, note: string): Promise<string>;
   cancel(requestId: string): Promise<void>;
+  checkOut(): Promise<void>;
+  reportLost(note: string): Promise<string>;
 }
 
 interface Options {
@@ -51,6 +63,8 @@ interface Options {
   push?: Push | null;
   /** key for the copy kept on the phone */
   cacheKey: string;
+  /** the host's check-out checklist, in the guest's language */
+  checklist: string[];
   /** the booking's times changed (a stay change was accepted): reload the stay */
   onTimesChanged?: () => void;
 }
@@ -63,6 +77,16 @@ const isNetErr = (e: unknown) =>
 const mins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const clampHm = (m: number) => hhmm(Math.max(0, Math.min(23 * 60 + 30, m)));
+
+/** A moment as 'HH:MM' in the house's time zone. */
+function houseTime(st: { tz: string }, ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: st.tz || 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+  } catch {
+    const d = new Date(ms);
+    return hhmm(d.getHours() * 60 + d.getMinutes());
+  }
+}
 
 /** Date and time now in the house's time zone: ['2026-12-24', '13:05']. */
 function houseNow(tz: string): [string, string] {
@@ -120,6 +144,12 @@ export function stayWords(t: T, locale?: string) {
 
 /** For the Requests tab: a stay change's title and status line, in the guest's language. */
 export function changeLines(r: GuestRequest, t: T, locale?: string) {
+  if (r.kind === LOST_KIND) {
+    const x = r.decision?.result;
+    const status =
+      x === 'found' ? t('Your host found it.') : x === 'sent' ? t('Your host has sent it back.') : x === 'not_found' ? t('Sorry, your host could not find it.') : r.status === 'in_progress' ? t('Your host is looking for it.') : t('Reported. Your host will look for it.');
+    return { title: t('Lost item'), status, icon: I.search };
+  }
   if (r.kind !== CHANGE_KIND || !r.change) return null;
   const w = stayWords(t, locale);
   const status = r.status === 'done' ? w.changeAnswer(r.change, r.decision) : r.status === 'cancelled' ? '' : t('Waiting for your host');
@@ -137,7 +167,17 @@ export function mountStayCard(opts: Options) {
   } catch {
     s = null;
   }
-  let form: { type: ChangeType } | null = null;
+  let form: { type: ChangeType | 'lost' } | null = null;
+  const TICKS = `${opts.cacheKey}:ticks`;
+  const ticks = new Set<number>(JSON.parse(localStorage.getItem(TICKS) || '[]') as number[]);
+  const isLost = (c: ChangeItem) => c.kind === LOST_KIND;
+  /** after check-out (tapped, or the time has passed) */
+  const leftAt = (st: StayStatus) => (st.checkedOutAt ? Date.parse(st.checkedOutAt) : Date.parse(st.checkOutAt));
+  const isAfter = (st: StayStatus) => !!st.checkedOutAt || Date.now() >= Date.parse(st.checkOutAt);
+  const lostOpen = (st: StayStatus) => isAfter(st) && Date.now() < Date.parse(st.checkOutAt) + 7 * 86400_000;
+  /** check-out day: the checklist and "I have checked out" (until the link's 4 hours after check-out) */
+  const checkoutTime = (st: StayStatus) =>
+    !st.checkedOutAt && Date.now() >= Date.parse(st.checkInAt) && Date.now() <= Date.parse(st.checkOutAt) + 4 * 3600_000 && (houseNow(st.tz)[0] >= st.checkOutDate || Date.now() >= Date.parse(st.checkOutAt) - 12 * 3600_000);
   let error = '';
   let busy = false;
   let timer = 0;
@@ -156,7 +196,8 @@ export function mountStayCard(opts: Options) {
     const now = Date.now();
     const inAt = Date.parse(st.checkInAt);
     const outAt = Date.parse(st.checkOutAt);
-    const pending = new Set(st.changes.filter((c) => c.status !== 'done' && c.status !== 'cancelled').map((c) => c.change.type));
+    if (st.checkedOutAt) return [];
+    const pending = new Set(st.changes.filter((c) => !isLost(c) && c.status !== 'done' && c.status !== 'cancelled').map((c) => c.change.type));
     const out: ChangeType[] = [];
     if (now < inAt && earlyTimes(st).length) out.push('early_checkin');
     if (now < outAt && lateTimes(st).length) out.push('late_checkout');
@@ -183,6 +224,16 @@ export function mountStayCard(opts: Options) {
     const [today] = houseNow(st.tz);
     const days = dayNum(st.checkInDate) - dayNum(today);
     const ready = !!st.roomReadyAt;
+    // after check-out: thank you, and the host's room check
+    if (isAfter(st)) {
+      if (now > outAt + 7 * 86400_000) return null;
+      const checked = st.roomCheckedAt ? t(st.roomCheckOk ? 'Your host has checked the room: all good.' : 'Your host has checked the room.') : '';
+      return st.checkedOutAt
+        ? { tone: 'ok', icon: I.done, title: t('You checked out at {time}. Thank you for staying!', { time: w.time(houseTime(st, leftAt(st))) }), sub: checked }
+        : { tone: 'plain', icon: I.checkOut, title: t('Your stay has ended. Thank you for staying!'), sub: checked };
+    }
+    if (now >= inAt && houseNow(st.tz)[0] === st.checkOutDate)
+      return { tone: 'out', icon: I.checkOut, title: t('Check-out today at {time}', { time: w.time(st.checkOut) }), sub: opts.checklist.length ? t('Before you go:') : '' };
     if (now < inAt && days > 1)
       return { tone: 'wait', icon: I.calendar, title: t('{n} days to go', { n: days }), sub: t('Check-in {date} from {time}', { date: w.day(st.checkInDate), time: w.time(st.checkIn) }) };
     if (now < inAt && days === 1) return { tone: 'wait', icon: I.calendar, title: t('See you tomorrow!'), sub: t('Check-in tomorrow from {time}', { time: w.time(st.checkIn) }) };
@@ -209,14 +260,39 @@ export function mountStayCard(opts: Options) {
     }
     const h = head(st);
     const can = opts.canAsk && st.access !== 'expired' ? available(st) : [];
-    const changes = st.changes.filter((c) => c.status !== 'cancelled');
-    if (!h && !changes.length && !can.length) {
+    const all = st.changes.filter((c) => c.status !== 'cancelled');
+    const changes = all.filter((c) => !isLost(c));
+    const lost = all.filter(isLost);
+    const showCheckout = checkoutTime(st);
+    const showLost = lostOpen(st);
+    if (!h && !changes.length && !can.length && !lost.length && !showCheckout) {
       el.hidden = true;
       el.innerHTML = '';
       return;
     }
     el.hidden = false;
-    const showPush = h?.tone === 'clean' && opts.push && pushState === 'off';
+    const lostWaiting = lost.some((c) => c.status !== 'done');
+    const showPush = (h?.tone === 'clean' || lostWaiting) && opts.push && pushState === 'off';
+    const checklist = opts.checklist.filter((x) => x.trim());
+    const lostRow = (c: ChangeItem) => {
+      const r = c.decision?.result;
+      const line =
+        r === 'found'
+          ? t('Your host found it.')
+          : r === 'sent'
+            ? t('Your host has sent it back.')
+            : r === 'not_found'
+              ? t('Sorry, your host could not find it.')
+              : c.status === 'in_progress'
+                ? t('Your host is looking for it.')
+                : t('Reported. Your host will look for it.');
+      const reply = c.reply ? (c.reply.tr_lang === opts.lang && c.reply.translated ? c.reply.translated : c.reply.body) : '';
+      const tone = r === 'not_found' ? 'no' : r ? 'ok' : 'wait';
+      return `<div class="tcs-change ${tone}">
+        <span class="ic">${I.search}</span>
+        <div class="tx"><b>${esc(c.note || t('Lost item'))}</b><small>${esc(line)}</small>${reply ? `<small class="reply">“${esc(reply)}”</small>` : ''}</div>
+      </div>`;
+    };
     const label: Record<ChangeType, string> = {
       early_checkin: t('Early check-in'),
       late_checkout: t('Late check-out'),
@@ -239,7 +315,17 @@ export function mountStayCard(opts: Options) {
     };
     el.innerHTML = `
       ${h ? `<div class="tcs-head ${h.tone}"><span class="ic">${h.icon}</span><div><b>${esc(h.title)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ''}</div></div>` : ''}
-      ${showPush ? `<button class="tcs-push" data-tcs-push>${I.bell}<span>${esc(t('Notify me when the room is ready'))}</span></button>` : ''}
+      ${
+        showCheckout
+          ? `<div class="tcs-out">
+              ${checklist.length ? `<ul class="tcs-list">${checklist.map((x, i) => `<li><label><input type="checkbox" data-tcs-tick="${i}" ${ticks.has(i) ? 'checked' : ''}><span>${esc(x)}</span></label></li>`).join('')}</ul>` : ''}
+              <button class="tcs-btn primary wide" data-tcs-checkout ${busy ? 'disabled' : ''}>${I.checkOut}<span>${esc(t('I have checked out'))}</span></button>
+            </div>`
+          : ''
+      }
+      ${showPush ? `<button class="tcs-push" data-tcs-push>${I.bell}<span>${esc(t(lostWaiting ? 'Notify me when my host answers' : 'Notify me when the room is ready'))}</span></button>` : ''}
+      ${lost.length ? `<div class="tcs-changes">${lost.map(lostRow).join('')}</div>` : ''}
+      ${showLost && !form ? `<div class="tcs-ask"><div class="tcs-chips"><button data-tcs-lost>${I.search}<span>${esc(t('Forgot something?'))}</span></button></div></div>` : ''}
       ${changes.length ? `<div class="tcs-changes">${changes.map(row).join('')}</div>` : ''}
       ${
         can.length && !form
@@ -248,9 +334,18 @@ export function mountStayCard(opts: Options) {
               .join('')}</div></div>`
           : ''
       }
-      ${form ? formHtml(st, form.type, label[form.type]) : ''}
+      ${form ? (form.type === 'lost' ? lostFormHtml() : formHtml(st, form.type, label[form.type])) : ''}
       ${error ? `<p class="tcs-err">${esc(error)}</p>` : ''}`;
     bind(st);
+  }
+
+  function lostFormHtml() {
+    return `<form class="tcs-form" data-lost>
+      <b class="tt">${I.search}<span>${esc(t('Forgot something?'))}</span></b>
+      <textarea name="note" rows="3" maxlength="1000" required placeholder="${esc(t('What did you leave, and where? e.g. a black phone charger, next to the bed'))}"></textarea>
+      <p class="tcs-muted">${esc(t('Your host will look for it and answer here.'))}</p>
+      <div class="tcs-row"><button type="button" class="tcs-btn" data-tcs-close>${esc(t('Cancel'))}</button><button class="tcs-btn primary" ${busy ? 'disabled' : ''}>${esc(busy ? t('Sending…') : t('Send'))}</button></div>
+    </form>`;
   }
 
   function formHtml(st: StayStatus, type: ChangeType, title: string) {
@@ -293,6 +388,35 @@ export function mountStayCard(opts: Options) {
         el.querySelector('.tcs-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
     });
+    el.querySelectorAll<HTMLInputElement>('[data-tcs-tick]').forEach((c) => {
+      c.onchange = () => {
+        const i = Number(c.dataset.tcsTick);
+        if (c.checked) ticks.add(i);
+        else ticks.delete(i);
+        localStorage.setItem(TICKS, JSON.stringify([...ticks]));
+      };
+    });
+    el.querySelector<HTMLElement>('[data-tcs-checkout]')?.addEventListener('click', async () => {
+      if (!confirm(t('Have you left the house? Your host will be told.'))) return;
+      busy = true;
+      render();
+      try {
+        await api.checkOut();
+        localStorage.removeItem(TICKS);
+        await refresh();
+      } catch (e) {
+        error = isNetErr(e) ? t('Could not reach the server. Check your internet connection.') : t((e as Error).message);
+      } finally {
+        busy = false;
+        render();
+      }
+    });
+    el.querySelector<HTMLElement>('[data-tcs-lost]')?.addEventListener('click', () => {
+      form = { type: 'lost' };
+      error = '';
+      render();
+      el.querySelector<HTMLTextAreaElement>('.tcs-form textarea')?.focus();
+    });
     el.querySelector<HTMLElement>('[data-tcs-close]')?.addEventListener('click', () => {
       form = null;
       error = '';
@@ -321,8 +445,27 @@ export function mountStayCard(opts: Options) {
       };
     });
     const f = el.querySelector<HTMLFormElement>('.tcs-form');
-    if (f && form) {
-      const type = form.type;
+    if (f && form?.type === 'lost') {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const note = (f.elements.namedItem('note') as HTMLTextAreaElement).value.trim();
+        if (!note) return;
+        busy = true;
+        error = '';
+        render();
+        try {
+          await api.reportLost(note);
+          form = null;
+          await refresh();
+        } catch (ex) {
+          error = isNetErr(ex) ? t('Could not reach the server. Check your internet connection.') : t((ex as Error).message);
+        } finally {
+          busy = false;
+          render();
+        }
+      };
+    } else if (f && form) {
+      const type = form.type as ChangeType;
       f.onsubmit = async (e) => {
         e.preventDefault();
         const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
@@ -369,6 +512,7 @@ export function mountStayCard(opts: Options) {
       // offline: keep the copy on this phone
     }
     if (!form) render(); // do not wipe a form being filled in
+    schedule(); // the next check: sooner while something is about to change
   }
 
   /** Faster while something is about to change (a change waiting for the host, the room not ready yet). */
@@ -376,19 +520,16 @@ export function mountStayCard(opts: Options) {
     clearTimeout(timer);
     if (destroyed || document.visibilityState !== 'visible') return;
     const h = s ? head(s) : null;
-    const waiting = !!s?.changes.some((c) => c.status !== 'done' && c.status !== 'cancelled');
-    timer = window.setTimeout(async () => {
-      await refresh();
-      schedule();
-    }, waiting || h?.tone === 'clean' ? 20_000 : 60_000);
+    const waiting = !!s?.changes.some((c) => c.status !== 'done' && c.status !== 'cancelled') || (!!s?.checkedOutAt && !s.roomCheckedAt);
+    timer = window.setTimeout(() => void refresh(), waiting || h?.tone === 'clean' ? 20_000 : 60_000);
   }
   const onVisible = () => {
-    if (document.visibilityState === 'visible') void refresh().then(schedule);
+    if (document.visibilityState === 'visible') void refresh();
     else clearTimeout(timer);
   };
   document.addEventListener('visibilitychange', onVisible);
   render();
-  void refresh().then(schedule);
+  void refresh();
 
   return {
     el,
@@ -480,6 +621,33 @@ export function demoStayApi(checkIn = '14:00', checkOut = '12:00'): StayApi {
       const c = s.changes.find((x) => x.id === id);
       if (c) c.status = 'cancelled';
       save(s);
+    },
+    async checkOut() {
+      const s = load();
+      s.checkedOutAt = new Date().toISOString();
+      save(s);
+      setTimeout(() => {
+        const x = load();
+        x.roomCheckedAt = new Date().toISOString();
+        x.roomCheckOk = true;
+        save(x);
+      }, 10_000);
+    },
+    async reportLost(note) {
+      const s = load();
+      const id = 'demo-lost-' + Date.now();
+      s.changes.unshift({ id, kind: LOST_KIND, note, status: 'new', change: { type: 'luggage' }, decision: null, updated_at: new Date().toISOString() });
+      save(s);
+      setTimeout(() => {
+        const x = load();
+        const c = x.changes.find((y) => y.id === id);
+        if (!c) return;
+        c.status = 'in_progress';
+        c.decision = { result: 'found' };
+        c.reply = { body: 'Found it next to the bed. I can post it to you.' };
+        save(x);
+      }, 8000);
+      return id;
     },
   };
 }

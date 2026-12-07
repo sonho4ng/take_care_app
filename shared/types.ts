@@ -127,6 +127,8 @@ export interface Property {
   requests: RequestSettings; // the guest "Requests" tab
   /** the guest "Nearby" tab (getting around, places to eat / drink, things to do) */
   nearby: NearbyPlace[];
+  /** Check-out checklist the host writes (turn off the AC, rubbish out, keys on the table…). Guests tick it on check-out day. */
+  checkoutItems: string[];
   root: Entity; // the house itself
   /** Set by the server for guests: opened with the house code (guide only) or a booking code. */
   codeKind?: 'house' | 'booking';
@@ -152,4 +154,10 @@ export interface Booking {
   created_at: string;
   /** the host marked the room ready for this guest (null: being cleaned / not yet) */
   room_ready_at?: string | null;
+  /** the guest tapped "I have checked out" */
+  checked_out_at?: string | null;
+  /** the host checked the room (ok: all good; note: for the host only) */
+  room_checked_at?: string | null;
+  room_check_ok?: boolean | null;
+  room_check_note?: string;
 }

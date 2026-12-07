@@ -113,9 +113,15 @@ export async function deleteProperty(id: string) {
 // ---------------- bookings (each guest: own code and dates) ----------------
 const BOOKING_BASE =
   'id, property_id, code, guest_name, guest_phone, check_in_date, check_in_time, check_out_date, check_out_time, check_in_at, check_out_at, active_from, active_until, created_at';
-/** with the room status (20261214000000_stay_care.sql); without it until that file was run */
-let BOOKING_COLS = `${BOOKING_BASE}, room_ready_at`;
-const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at/.test(e.message);
+/** with the room status (20261214000000_stay_care.sql) and check-out (20261215000000_checkout.sql);
+ *  fewer columns until those files were run */
+const COL_LEVELS = [
+  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note`,
+  `${BOOKING_BASE}, room_ready_at`,
+  BOOKING_BASE,
+];
+let BOOKING_COLS = COL_LEVELS[0];
+const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check/.test(e.message);
 
 export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
 
@@ -135,8 +141,8 @@ export async function listBookings(propertyId?: string, since = new Date(Date.no
     return q;
   };
   let { data, error } = await run();
-  if (error && BOOKING_COLS !== BOOKING_BASE && noReadyColumn(error)) {
-    BOOKING_COLS = BOOKING_BASE;
+  while (error && BOOKING_COLS !== BOOKING_BASE && noReadyColumn(error)) {
+    BOOKING_COLS = COL_LEVELS[COL_LEVELS.indexOf(BOOKING_COLS) + 1];
     ({ data, error } = await run());
   }
   if (error) {
@@ -165,6 +171,17 @@ export async function setRoomReady(id: string, ready: boolean): Promise<string |
   const { error } = await sb().from('bookings').update({ room_ready_at: at }).eq('id', id);
   if (error) {
     if (noReadyColumn(error)) throw new Error('The database is not updated yet: run supabase/migrations/20261214000000_stay_care.sql (see README).');
+    throw new Error(error.message);
+  }
+  return at;
+}
+
+/** After check-out: the host checked the room. ok = all good (the guest is told); a note is for the host only. */
+export async function setRoomChecked(id: string, ok: boolean, note = ''): Promise<string> {
+  const at = new Date().toISOString();
+  const { error } = await sb().from('bookings').update({ room_checked_at: at, room_check_ok: ok, room_check_note: note.slice(0, 500) }).eq('id', id);
+  if (error) {
+    if (noReadyColumn(error)) throw new Error('The database is not updated yet: run supabase/migrations/20261215000000_checkout.sql (see README).');
     throw new Error(error.message);
   }
   return at;
@@ -409,6 +426,8 @@ export function cloudStayApi(code: string, lang?: string): StayApi {
     },
     createChange: (change, note) => call<string>('guest_create_change', { p_change: change, p_note: note, p_lang: lang ?? 'en' }),
     cancel: (requestId) => call<void>('guest_cancel_request', { p_request: requestId }),
+    checkOut: () => call<void>('guest_check_out', {}),
+    reportLost: (note) => call<string>('guest_report_lost', { p_note: note, p_lang: lang ?? 'en' }),
   };
 }
 
@@ -499,6 +518,12 @@ export async function decideChange(
   });
   if (error) throw new Error(error.message);
   return data ?? {};
+}
+
+/** A lost item: searching / found / sent back / not found. The note goes to the guest as a message. */
+export async function lostUpdate(id: string, result: 'searching' | 'found' | 'sent' | 'not_found', note = '') {
+  const { error } = await sb().rpc('host_lost_update', { p_request: id, p_result: result, p_note: note });
+  if (error) throw new Error(error.message);
 }
 
 export async function setRequestStatus(id: string, status: 'seen' | 'in_progress' | 'done') {

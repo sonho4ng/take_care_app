@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 
 import type { Entity, EntityType, Faq, Property, View } from '../../shared/types';
 import { MAX_VIEWS } from '../../shared/types';
-import { DEFAULT_PRESETS, isUrgentPreset } from '../../shared/requests';
+import { CHECKOUT_SUGGESTIONS, DEFAULT_PRESETS, isUrgentPreset } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
 import { countDescendants, emptyProperty, forHouse, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, codeAvailable, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
@@ -251,6 +251,7 @@ function renderLeft() {
     <button type="button" class="settings faq-open${nearbyMode ? ' cur' : ''}" id="nearby-open">🗺 ${t('Nearby')}<span class="badge">${nearbyCount(p)}</span></button>
     ${quickInfoHtml()}
     ${requestSettingsHtml()}
+    ${checkoutSettingsHtml()}
     ${translationsHtml()}
     <h3>${t('Everything in this stay')}</h3>
     <div class="tree">${treeRows(p.root, 0)}</div>
@@ -304,6 +305,7 @@ function renderLeft() {
   st.ontoggle = () => (settingsOpen = st.open);
   bindQuickInfo(el);
   bindRequestSettings(el);
+  bindCheckoutSettings(el);
   bindTranslations(el, () => flush());
   $('tree-add').onclick = () => {
     setTab('right');
@@ -399,6 +401,61 @@ function bindQuickInfo(el: HTMLElement) {
       save();
     };
   });
+}
+
+// ---------- check-out checklist ----------
+let coOpen = false;
+
+function checkoutSettingsHtml(): string {
+  const items = property.checkoutItems;
+  return `<details class="settings" id="co-settings"${coOpen ? ' open' : ''}>
+      <summary>🧳 ${t('Check-out')}<span class="badge">${items.length || ''}</span></summary>
+      <p class="muted">${t('On check-out day guests see this list and tap “I have checked out”. You are told on Telegram and on the house card.')}</p>
+      <div id="co-list">
+        ${items
+          .map(
+            (x, i) => `<div class="row co-row" data-i="${i}">
+              <input data-co value="${esc(x)}" maxlength="120">
+              <button class="small danger" data-co-del title="${esc(t('Delete'))}">✕</button>
+            </div>`,
+          )
+          .join('')}
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="co-add" class="small">${t('+ Add an item')}</button>
+        ${items.length ? '' : `<button id="co-suggest" class="small">${t('Use suggestions')}</button>`}
+      </div>
+    </details>`;
+}
+
+function bindCheckoutSettings(el: HTMLElement) {
+  const box = el.querySelector<HTMLDetailsElement>('#co-settings')!;
+  box.ontoggle = () => (coOpen = box.open);
+  el.querySelectorAll<HTMLElement>('.co-row').forEach((row) => {
+    const i = Number(row.dataset.i);
+    row.querySelector<HTMLInputElement>('[data-co]')!.oninput = (e) => {
+      property.checkoutItems[i] = (e.target as HTMLInputElement).value;
+      save();
+    };
+    row.querySelector<HTMLElement>('[data-co-del]')!.onclick = () => {
+      property.checkoutItems.splice(i, 1);
+      changed();
+    };
+  });
+  el.querySelector<HTMLElement>('#co-add')!.onclick = () => {
+    property.checkoutItems.push('');
+    coOpen = true;
+    changed();
+    const inputs = document.querySelectorAll<HTMLInputElement>('#co-list [data-co]');
+    inputs[inputs.length - 1]?.focus();
+  };
+  const sug = el.querySelector<HTMLElement>('#co-suggest');
+  if (sug)
+    sug.onclick = () => {
+      property.checkoutItems = CHECKOUT_SUGGESTIONS.map((x) => tl(x));
+      coOpen = true;
+      changed();
+    };
 }
 
 // ---------- guest requests settings ----------

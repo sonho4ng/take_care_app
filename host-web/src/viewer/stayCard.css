@@ -51,3 +51,13 @@
 .tcs .tcs-btn.primary { background: var(--tc-accent); border-color: var(--tc-accent); color: #fff; }
 .tcs-btn:disabled { opacity: .6; }
 .tcs-err { margin: 0; padding: 0 14px 14px; font-size: 13.5px; color: #b42318; }
+
+/* check-out day: the host's checklist and "I have checked out" */
+.tcs-head.out .ic { background: #eef2ff; color: var(--tc-accent-ink); }
+.tcs-out { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.tcs-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--tc-line); border-radius: 12px; overflow: hidden; }
+.tcs-list li + li { border-top: 1px solid var(--tc-line); }
+.tcs-list label { display: flex; align-items: center; gap: 10px; padding: 11px 12px; font-size: 14.5px; cursor: pointer; }
+.tcs-list input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--tc-accent); }
+.tcs-list input:checked + span { color: var(--tc-ink-3); text-decoration: line-through; }
+.tcs .tcs-btn.wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; }

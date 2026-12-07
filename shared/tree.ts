@@ -77,6 +77,7 @@ export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Prop
     info: defaultQuickInfo(),
     requests: defaultRequestSettings(),
     nearby: [],
+    checkoutItems: [],
     root: newEntity({ name: 'Overview', type: 'house' }),
   };
 }
@@ -166,6 +167,7 @@ export function normalizeProperty(raw: any): Property {
   raw.address ??= '';
   raw.welcome ??= '';
   raw.nearby = normalizeNearby(raw.nearby);
+  raw.checkoutItems = Array.isArray(raw.checkoutItems) ? raw.checkoutItems.filter((x: unknown) => typeof x === 'string') : [];
   {
     const d = defaultQuickInfo();
     const old = raw.info && typeof raw.info === 'object' ? raw.info : {};

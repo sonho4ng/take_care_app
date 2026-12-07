@@ -198,6 +198,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
       lang,
       locale: HTML_LANG[lang],
       canAsk: p.requests.enabled,
+      checklist: p.checkoutItems ?? [],
       push,
       cacheKey: `take-care-staystatus:${p.code}`,
       // a stay change was accepted: the times (and when the door code shows) moved

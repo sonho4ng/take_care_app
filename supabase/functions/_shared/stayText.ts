@@ -27,6 +27,7 @@ export function collectTexts(p: Any): string[] {
     add(n?.description);
     add(n?.distance);
   }
+  for (const c of p?.checkoutItems ?? []) add(c);
   if (p?.root)
     walk(p.root, (e, isRoot) => {
       if (!isRoot) add(e.name);
@@ -56,6 +57,7 @@ export function applyTranslations<P>(p: P, tr: Record<string, string> | null | u
     n.description = t(n.description);
     n.distance = t(n.distance);
   }
+  if (Array.isArray(x.checkoutItems)) x.checkoutItems = x.checkoutItems.map(t);
   if (x.root)
     walk(x.root, (e, isRoot) => {
       if (!isRoot) e.name = t(e.name);

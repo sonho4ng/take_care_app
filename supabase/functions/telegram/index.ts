@@ -5,6 +5,8 @@
 //  - Database (pg_cron): {type:'remind', request_id, reason: 'unseen' | 'eta'} → remind the host.
 //  - Database (pg_cron): {type:'ready', booking_id} → arrival day, the room is not marked ready yet.
 //  - Stay changes (early check-in, late check-out…): ✅ Accept / ❌ Decline buttons (accept moves the booking).
+//  - Database trigger: {type:'checkout', booking_id} → the guest tapped "I have checked out" (button: room checked).
+//  - Lost items: 🔍 Looking / ✅ Found / 📦 Sent back / ❌ Not found buttons.
 // Secrets (supabase secrets set …): TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, INTERNAL_SECRET, HOST_WEB_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -64,8 +66,24 @@ function changeKeyboard(requestId: string, clash = false) {
   if (/^https:\/\//.test(HOST_WEB_URL)) rows.push([{ text: 'Other time / fee: open Take Care', url: `${HOST_WEB_URL}?requests=${requestId}` }]);
   return { inline_keyboard: rows };
 }
-const keyboardFor = (r: { id: string; status: string; kind?: string }) =>
-  r.kind === 'stay_change' ? (r.status === 'done' || r.status === 'cancelled' ? { inline_keyboard: [] } : changeKeyboard(r.id)) : keyboard(r.id, r.status);
+/** A lost item: what the host did about it (the guest sees it and gets a notification). */
+function lostKeyboard(requestId: string, result = '') {
+  const b = (v: string, label: string) => ({ text: (result === v ? '✅ ' : '') + label, callback_data: `l:${v}:${requestId}` });
+  return {
+    inline_keyboard: [
+      [b('searching', '🔍 Looking'), b('found', '✅ Found')],
+      [b('sent', '📦 Sent back'), b('not_found', '❌ Not found')],
+    ],
+  };
+}
+const keyboardFor = (r: { id: string; status: string; kind?: string; decision?: { result?: string } | null }) =>
+  r.kind === 'stay_change'
+    ? r.status === 'done' || r.status === 'cancelled'
+      ? { inline_keyboard: [] }
+      : changeKeyboard(r.id)
+    : r.kind === 'lost_item'
+      ? lostKeyboard(r.id, r.decision?.result ?? (r.status === 'in_progress' ? 'searching' : ''))
+      : keyboard(r.id, r.status);
 
 /** Chats linked to this host. */
 async function chatsOf(owner: string): Promise<number[]> {
@@ -82,7 +100,7 @@ async function isLinked(chatId: number, owner: string) {
 async function notify(messageId: number) {
   const { data: m } = await db
     .from('request_messages')
-    .select('id, body, translated, sender, request_id, requests(id, owner, kind, title, icon, status, urgent, properties(code, data->>name), bookings(guest_name, code))')
+    .select('id, body, translated, sender, request_id, requests(id, owner, kind, title, icon, status, urgent, decision, properties(code, data->>name), bookings(guest_name, code))')
     .eq('id', messageId)
     .maybeSingle();
   // deno-lint-ignore no-explicit-any
@@ -95,6 +113,8 @@ async function notify(messageId: number) {
   const head = first
     ? r.kind === 'stay_change'
       ? `🗓 <b>Stay change</b> · ${esc(stay)}${guest}`
+      : r.kind === 'lost_item'
+        ? `🔎 <b>Lost item</b> · ${esc(stay)}${guest}`
       : r.urgent
         ? `🚨 <b>Problem reported</b> · ${esc(stay)}`
         : `🛎 <b>New request</b> · ${esc(stay)}`
@@ -120,7 +140,7 @@ async function notify(messageId: number) {
 async function remind(requestId: string, reason: string) {
   const { data: r } = await db
     .from('requests')
-    .select('id, owner, kind, title, icon, status, urgent, created_at, eta_at, properties(code, data->>name, data->>timeZone)')
+    .select('id, owner, kind, title, icon, status, urgent, decision, created_at, eta_at, properties(code, data->>name, data->>timeZone)')
     .eq('id', requestId)
     .maybeSingle();
   if (!r) return;
@@ -146,6 +166,27 @@ ${esc(r.icon)} <b>${esc(r.title)}</b>
   for (const chatId of await chatsOf(r.owner)) {
     const sent = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboardFor(r) });
     if (sent.ok) await db.from('telegram_sent').upsert({ chat_id: chatId, message_id: sent.result.message_id, request_id: r.id });
+  }
+}
+
+/** The guest tapped "I have checked out". */
+async function checkoutNotice(bookingId: string) {
+  const { data: b } = await db
+    .from('bookings')
+    .select('id, owner, code, guest_name, checked_out_at, room_checked_at, properties(code, data->>name, data->>timeZone)')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (!b?.checked_out_at || b.room_checked_at) return;
+  // deno-lint-ignore no-explicit-any
+  const p: any = b.properties;
+  const stay = p?.name || p?.code || 'your stay';
+  const at = new Date(b.checked_out_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: p?.timeZone || 'Asia/Ho_Chi_Minh' });
+  const text = `🧳 <b>Guest checked out</b> (${at}) · ${esc(stay)}
+${esc(b.guest_name || b.code)}
+
+<i>Check the room, then tap the button: the guest is told it is all good. A problem? Write a note in Take Care (only you see it).</i>`;
+  for (const chatId of await chatsOf(b.owner)) {
+    await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '✅ Room checked, all good', callback_data: `k:1:${b.id}` }]] } });
   }
 }
 
@@ -239,6 +280,8 @@ async function onButton(q: any) {
   const chatId: number | undefined = q.message?.chat?.id;
   if (action === 'r') return onRoomReady(q, requestId);
   if (action === 'c') return onChange(q, value, requestId);
+  if (action === 'k') return onRoomChecked(q, requestId);
+  if (action === 'l') return onLost(q, value, requestId);
   const minutes = action === 'e' ? Number(value) : 0;
   const status = action === 'e' ? 'in_progress' : value;
   if (!chatId || !requestId || !['in_progress', 'done'].includes(status) || (action === 'e' && !(minutes > 0 && minutes <= 240)))
@@ -275,6 +318,35 @@ async function onRoomReady(q: any, bookingId: string) {
     message_id: q.message.message_id,
     reply_markup: { inline_keyboard: [[{ text: '✅ Marked ready', callback_data: `r:1:${bookingId}` }]] },
   });
+}
+
+// deno-lint-ignore no-explicit-any
+async function onRoomChecked(q: any, bookingId: string) {
+  const chatId: number | undefined = q.message?.chat?.id;
+  const { data: b } = await db.from('bookings').select('id, owner, room_checked_at').eq('id', bookingId).maybeSingle();
+  if (!chatId || !b || !(await isLinked(chatId, b.owner))) {
+    return tg('answerCallbackQuery', { callback_query_id: q.id, text: 'This booking is no longer available.' });
+  }
+  if (!b.room_checked_at) await db.from('bookings').update({ room_checked_at: new Date().toISOString(), room_check_ok: true }).eq('id', bookingId);
+  await tg('answerCallbackQuery', { callback_query_id: q.id, text: 'Marked: room checked, all good. The guest has been told.' });
+  await tg('editMessageReplyMarkup', {
+    chat_id: chatId,
+    message_id: q.message.message_id,
+    reply_markup: { inline_keyboard: [[{ text: '✅ Checked', callback_data: `k:1:${bookingId}` }]] },
+  });
+}
+
+// deno-lint-ignore no-explicit-any
+async function onLost(q: any, result: string, requestId: string) {
+  const chatId: number | undefined = q.message?.chat?.id;
+  const { data: r } = await db.from('requests').select('id, owner, status').eq('id', requestId).maybeSingle();
+  if (!chatId || !r || !(await isLinked(chatId, r.owner))) {
+    return tg('answerCallbackQuery', { callback_query_id: q.id, text: 'This request is no longer available.' });
+  }
+  const { error } = await db.rpc('lost_update', { p_request: requestId, p_result: result, p_note: '' });
+  if (error) return tg('answerCallbackQuery', { callback_query_id: q.id, text: error.message, show_alert: true });
+  await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: lostKeyboard(requestId, result) });
+  await tg('answerCallbackQuery', { callback_query_id: q.id, text: 'Saved. The guest can see it. Reply to this message to add details.' });
 }
 
 /** ✅ Accept (the guest's time, no fee) / ❌ Decline a stay change. Overlap with another guest: ask again. */
@@ -330,6 +402,7 @@ Deno.serve(async (req) => {
       if (body?.type === 'notify') await notify(Number(body.message_id));
       if (body?.type === 'remind') await remind(String(body.request_id), String(body.reason));
       if (body?.type === 'ready') await readyReminder(String(body.booking_id));
+      if (body?.type === 'checkout') await checkoutNotice(String(body.booking_id));
       return new Response('ok');
     }
     if (!WEBHOOK_SECRET || req.headers.get('x-telegram-bot-api-secret-token') !== WEBHOOK_SECRET) {

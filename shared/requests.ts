@@ -56,6 +56,16 @@ export type EtaKind = 'within' | 'at';
 
 // ---------- stay changes (early check-in, late check-out, extra night, luggage) ----------
 export const CHANGE_KIND = 'stay_change';
+/** A lost item, reported within 7 days after check-out. */
+export const LOST_KIND = 'lost_item';
+export type LostResult = 'found' | 'sent' | 'not_found';
+/** Suggested check-out checklist (the host edits it). */
+export const CHECKOUT_SUGGESTIONS = [
+  'Turn off the air conditioning and the lights',
+  'Close the windows',
+  'Put the rubbish in the bin outside',
+  'Leave the keys on the table',
+];
 export type ChangeType = 'early_checkin' | 'late_checkout' | 'extra_night' | 'luggage';
 export const CHANGE_TYPES: ChangeType[] = ['early_checkin', 'late_checkout', 'extra_night', 'luggage'];
 
@@ -73,7 +83,9 @@ export interface StayChange {
 
 /** The host's answer: yes (the time / nights agreed, a fee if any) or no (the reason is a message). */
 export interface ChangeDecision {
-  ok: boolean;
+  ok?: boolean;
+  /** a lost item: what happened */
+  result?: LostResult;
   time?: string;
   nights?: number;
   fee?: string;

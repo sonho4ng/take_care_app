@@ -93,6 +93,7 @@ export const SAMPLE_PROPERTY: Property = {
     zalo: '0901234567',
   },
   requests: defaultRequestSettings(),
+  checkoutItems: ['Turn off the air conditioning and the lights', 'Put the rubbish in the bin outside', 'Leave the keys on the table'],
   nearby: [
     { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Seaside Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null },
     { id: 'n-demo-bike', kind: 'transport', name: 'Minh Motorbike Rental', description: 'Automatic scooters from 150,000 VND/day, helmets included. They bring the bike to the house.', distance: '3 min walk', address: '20 Palm Road', mapUrl: '', phone: '0909111222', image: null },

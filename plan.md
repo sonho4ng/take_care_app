@@ -576,7 +576,7 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
    - Host đồng ý thì giờ nhận/trả của lượt khách **tự đổi**, khoảng thời gian hiện mã cửa cũng đổi theo.
    - Báo trùng lịch nếu giờ mới chạm vào lượt khách trước / sau.
 
-### Đợt C. Trả phòng và sau khi đi
+### Đợt C. Trả phòng và sau khi đi (đã làm, xem bên dưới)
 1. Ngày trả phòng: danh sách việc trước khi đi (do host soạn: tắt điều hòa, bỏ rác, để chìa khóa…), khách bấm **Tôi đã trả phòng**. Host được báo.
 2. Host kiểm tra phòng → **Đã kiểm tra, mọi thứ ổn** (hoặc ghi chú).
 3. **Tiền cọc** (nếu host có thu): Chờ kiểm tra → **Đã hoàn cọc** (số tiền, ngày). Không xử lý tiền trong app, chỉ là trạng thái.
@@ -623,3 +623,12 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
 - Host: nút **✅ Báo phòng đã sẵn sàng** (↺ để trở lại "đang dọn") trên thẻ nhà và trong hộp 👥 Khách, hiện từ ngày trước khi khách đến đến 6 giờ sau giờ nhận phòng. Trong hộp yêu cầu: khung **Đồng ý** (sửa giờ / số đêm, phí) / **Không được** (lý do). Đồng ý thì giờ lượt khách đổi ngay, mã cửa hiện theo giờ mới; nếu trùng lượt khách khác thì hỏi lại trước khi lưu.
 - Telegram: tin "🗓 Stay change" với nút ✅ Accept / ❌ Decline (trùng lịch → "Accept anyway"); tin "🧹 Guest arriving today" với nút ✅ Room ready.
 - Thông báo đẩy cho khách: phòng sẵn sàng ("bạn có thể vào từ 14:00" nếu còn sớm), chủ nhà đồng ý / không đồng ý. Bấm vào mở Trang chủ.
+
+### Đợt C: đã làm
+- `20261215000000_checkout.sql`: lượt khách có `checked_out_at`, `room_checked_at`, `room_check_ok`, `room_check_note` (ghi chú chỉ host thấy); yêu cầu loại `lost_item` với `decision.result` (found / sent / not_found); hàm `guest_check_out`, `guest_report_lost`, `host_lost_update`; link của khách dùng được phần này đến 7 ngày sau trả phòng (mã cửa, Wi-Fi vẫn ẩn sau 4 giờ). Không có tiền cọc.
+- Host soạn **danh sách việc trước khi trả phòng** trong editor (🧳 Trả phòng, có nút "Dùng gợi ý"); danh sách được dịch cho khách như các nội dung khác.
+- Khách, ngày trả phòng: "Trả phòng hôm nay lúc 12:00 · Trước khi đi:" + danh sách tích được + nút **Tôi đã trả phòng**. Sau đó: "Bạn đã trả phòng lúc 11:40. Cảm ơn bạn đã ở!" và "Chủ nhà đã kiểm tra phòng: mọi thứ ổn" (có thông báo đẩy).
+- **Quên đồ?** sau khi trả phòng, trong 7 ngày: khách ghi món đồ và chỗ để → Đã báo → Đang tìm → Đã tìm thấy → Đã gửi lại / Không tìm thấy, kèm lời nhắn của host (đã dịch).
+- Host: thẻ nhà và hộp 👥 Khách hiện "🧳 Khách đã trả phòng lúc 11:40" (hoặc "Đã qua giờ trả phòng") với nút **✅ Đã kiểm tra phòng, mọi thứ ổn** / **⚠️ Có vấn đề** (ghi chú riêng). Hộp yêu cầu: 4 nút trạng thái cho đồ bỏ quên + lời nhắn.
+- Telegram: "🧳 Guest checked out" với nút ✅ Room checked, all good; "🔎 Lost item" với nút Looking / Found / Sent back / Not found.
+

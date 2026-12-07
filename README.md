@@ -25,6 +25,7 @@ take_care_app/
    - `20261212000000_stats.sql` (thống kê cho host: khách xem / bấm gì, tìm gì mà không thấy; chỉ lưu số tổng theo ngày)
    - `20261213000000_request_care.sql` (sự cố, thời gian dự kiến, khách xác nhận "ổn / vẫn chưa được", nhắc host qua Telegram, thông báo đẩy cho khách). Trước khi chạy: **Database → Extensions → bật `pg_cron`** (để nhắc host)
    - `20261214000000_stay_care.sql` (lúc khách đến: "Phòng đang được dọn → Phòng đã sẵn sàng", đếm ngược, xin nhận phòng sớm / trả phòng muộn / ở thêm đêm / gửi hành lý; host đồng ý thì giờ của lượt khách tự đổi). Sau khi chạy file này, **deploy lại** hai function `telegram` và `push` (lệnh ở mục 4 và 5)
+   - `20261215000000_checkout.sql` (trả phòng: danh sách việc trước khi đi, nút "Tôi đã trả phòng", host kiểm tra phòng, đồ bỏ quên trong 7 ngày). Sau khi chạy, **deploy lại** `telegram` và `push`
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.

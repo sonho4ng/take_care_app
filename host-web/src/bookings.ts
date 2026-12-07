@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import type { Booking, Property } from '../../shared/types';
 import { LANGS, type Lang } from '../../shared/i18n';
 import { newBookingCode } from '../../shared/tree';
-import { createBooking, deleteBooking, listBookings, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
+import { createBooking, deleteBooking, listBookings, setRoomChecked, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc } from './ui';
 import { hostLang, t } from './i18n';
@@ -59,8 +59,50 @@ export function roomControl(b: Booking): string {
   return `<span class="room-st cleaning">🧹 ${esc(t('Being cleaned'))}<button class="primary small" data-ready="${b.id}">✅ ${esc(t('Mark room ready'))}</button></span>`;
 }
 
+/** After check-out (the guest tapped it, or the time has passed), for 2 days: check the room. */
+export function checkoutControl(b: Booking, now = Date.now()): string {
+  if (b.checked_out_at === undefined) return ''; // database not updated yet
+  const out = Date.parse(b.check_out_at);
+  if (!b.checked_out_at && now < out) return '';
+  if (now > out + 2 * 86400_000) return '';
+  const hmOf = (iso: string) => new Date(iso).toLocaleTimeString(hostLocale(), { hour: '2-digit', minute: '2-digit' });
+  if (b.room_checked_at)
+    return b.room_check_ok
+      ? `<span class="room-st ready">✅ ${esc(t('Room checked, all good'))} · ${esc(hmOf(b.room_checked_at))}</span>`
+      : `<span class="room-st problem">⚠️ ${esc(t('Room checked'))}${b.room_check_note ? `: ${esc(b.room_check_note)}` : ''}</span>`;
+  const who = b.checked_out_at ? `🧳 ${esc(t('Checked out at {time}', { time: hmOf(b.checked_out_at) }))}` : `⌛ ${esc(t('Check-out time passed (the guest did not tap it)'))}`;
+  return `<span class="room-st out">${who}
+    <button class="primary small" data-checked-ok="${b.id}">✅ ${esc(t('Room checked, all good'))}</button>
+    <button class="small" data-checked-bad="${b.id}">⚠️ ${esc(t('Problem'))}</button></span>`;
+}
+
 /** Clicks on the room buttons inside `el`. The guest sees it on Home and gets a notification. */
 export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () => void) {
+  el.querySelectorAll<HTMLButtonElement>('[data-checked-ok], [data-checked-bad]').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const ok = !!btn.dataset.checkedOk;
+      const id = btn.dataset.checkedOk ?? btn.dataset.checkedBad!;
+      const b = bookings.find((x) => x.id === id);
+      if (!b) return;
+      let note = '';
+      if (!ok) {
+        const n = prompt(t('What is the problem? (a note for you only, the guest does not see it)'));
+        if (n === null) return;
+        note = n.trim();
+      }
+      btn.disabled = true;
+      try {
+        b.room_checked_at = await setRoomChecked(id, ok, note);
+        b.room_check_ok = ok;
+        b.room_check_note = note;
+        after();
+      } catch (err) {
+        alert((err as Error).message);
+        btn.disabled = false;
+      }
+    };
+  });
   el.querySelectorAll<HTMLButtonElement>('[data-ready], [data-unready]').forEach((btn) => {
     btn.onclick = async (e) => {
       e.stopPropagation();
@@ -83,6 +125,13 @@ export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () 
 /** One line for the house card in "My stays": who is there now, or who comes next. */
 export function houseSummary(bookings: Booking[]): string {
   const now = Date.now();
+  // a guest has left and the room is not checked yet: first
+  const left = bookings.find((b) => !b.room_checked_at && checkoutControl(b, now));
+  const leftLine = left ? `<div class="stay-left">${esc(guestLabel(left))} · ${checkoutControl(left, now)}</div>` : '';
+  return leftLine + nowLine(bookings, now);
+}
+
+function nowLine(bookings: Booking[], now: number): string {
   const staying = bookings.find((b) => bookingState(b, now) === 'staying');
   if (staying)
     return `<span class="bk-chip s-staying">${esc(t('Guest staying'))}</span> ${esc(guestLabel(staying))} · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))} ${roomControl(staying)}`;
@@ -167,6 +216,7 @@ function renderList() {
         <div class="muted small">${esc(range(b))}</div>
         <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · 📞 ${esc(b.guest_phone)}` : ''}</div>
         ${roomControl(b) ? `<div class="bk-room">${roomControl(b)}</div>` : ''}
+        ${checkoutControl(b) ? `<div class="bk-room">${checkoutControl(b)}</div>` : ''}
       </div>
       <div class="bk-act">
         ${st === 'past' ? '' : `<button class="primary small" data-send>📤 ${t('Send')}</button>`}

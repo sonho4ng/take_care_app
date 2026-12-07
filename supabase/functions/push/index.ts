@@ -1,6 +1,7 @@
 // Push notifications to guests (web push), called by the database (see 20261213000000_request_care.sql):
 //   { request_id, event: 'seen' | 'in_progress' | 'eta' | 'done' | 'message' | 'change_ok' | 'change_no' }
-//   { booking_id, event: 'ready' }   (20261214000000_stay_care.sql: the host marked the room ready)
+//   { booking_id, event: 'ready' | 'checked' }   (the host marked the room ready / checked it after check-out)
+//   lost items: event 'lost_searching' | 'lost_found' | 'lost_sent' | 'lost_not_found'
 // The notification says only what changed, in the guest's language (no message text: it may not be translated yet).
 // Secrets (supabase secrets set …): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:you@example.com), INTERNAL_SECRET.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -23,6 +24,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     ready_from: 'Your room is ready. You can go in from {time}.',
     change_ok: 'Your host said yes to your request. Tap to see the details.',
     change_no: 'Your host could not accept your request.',
+    checked: 'Your host has checked the room: all good. Thank you for staying!',
+    lost_searching: 'Your host is looking for your item.',
+    lost_found: 'Good news: your host found your item.',
+    lost_sent: 'Your host has sent your item back.',
+    lost_not_found: 'Sorry, your host could not find your item.',
   },
   vi: {
     seen: 'Chủ nhà đã xem yêu cầu của bạn.',
@@ -35,6 +41,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     ready_from: 'Phòng của bạn đã sẵn sàng. Bạn có thể vào từ {time}.',
     change_ok: 'Chủ nhà đã đồng ý yêu cầu của bạn. Bấm để xem chi tiết.',
     change_no: 'Chủ nhà chưa thể đáp ứng yêu cầu của bạn.',
+    checked: 'Chủ nhà đã kiểm tra phòng: mọi thứ ổn. Cảm ơn bạn đã ở!',
+    lost_searching: 'Chủ nhà đang tìm đồ cho bạn.',
+    lost_found: 'Tin vui: chủ nhà đã tìm thấy đồ của bạn.',
+    lost_sent: 'Chủ nhà đã gửi đồ lại cho bạn.',
+    lost_not_found: 'Rất tiếc, chủ nhà không tìm thấy đồ của bạn.',
   },
   zh: {
     seen: '房东已查看您的请求。',
@@ -47,6 +58,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     ready_from: '您的房间已准备好，{time} 起可以入住。',
     change_ok: '房东已同意您的请求。点击查看详情。',
     change_no: '房东无法满足您的请求。',
+    checked: '房东已检查房间，一切正常。感谢您的入住！',
+    lost_searching: '房东正在帮您寻找物品。',
+    lost_found: '好消息：房东找到了您的物品。',
+    lost_sent: '房东已将您的物品寄回。',
+    lost_not_found: '抱歉，房东没有找到您的物品。',
   },
   ko: {
     seen: '호스트가 요청을 확인했습니다.',
@@ -59,6 +75,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     ready_from: '객실이 준비되었습니다. {time}부터 입실하실 수 있습니다.',
     change_ok: '호스트가 요청을 수락했습니다. 눌러서 자세히 보세요.',
     change_no: '호스트가 요청을 수락하지 못했습니다.',
+    checked: '호스트가 객실을 확인했습니다. 모두 괜찮습니다. 머물러 주셔서 감사합니다!',
+    lost_searching: '호스트가 물건을 찾고 있습니다.',
+    lost_found: '좋은 소식: 호스트가 물건을 찾았습니다.',
+    lost_sent: '호스트가 물건을 보내 드렸습니다.',
+    lost_not_found: '죄송합니다. 호스트가 물건을 찾지 못했습니다.',
   },
   ja: {
     seen: 'ホストがリクエストを確認しました。',
@@ -71,6 +92,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     ready_from: 'お部屋の準備ができました。{time} から入室できます。',
     change_ok: 'ホストがリクエストを承認しました。タップして詳細を確認してください。',
     change_no: 'ホストはリクエストに応じられませんでした。',
+    checked: 'ホストがお部屋を確認しました。問題ありません。ご滞在ありがとうございました！',
+    lost_searching: 'ホストがお忘れ物を探しています。',
+    lost_found: 'お知らせ：ホストがお忘れ物を見つけました。',
+    lost_sent: 'ホストがお忘れ物を発送しました。',
+    lost_not_found: '申し訳ありません。お忘れ物は見つかりませんでした。',
   },
   fr: {
     seen: 'Votre hôte a vu votre demande.',
@@ -83,6 +109,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     ready_from: 'Votre logement est prêt. Vous pouvez entrer à partir de {time}.',
     change_ok: 'Votre hôte a accepté votre demande. Touchez pour voir les détails.',
     change_no: 'Votre hôte ne peut pas accepter votre demande.',
+    checked: 'Votre hôte a vérifié le logement : tout va bien. Merci pour votre séjour !',
+    lost_searching: 'Votre hôte cherche votre objet.',
+    lost_found: 'Bonne nouvelle : votre hôte a retrouvé votre objet.',
+    lost_sent: 'Votre hôte vous a renvoyé votre objet.',
+    lost_not_found: 'Désolé, votre hôte n’a pas retrouvé votre objet.',
   },
 };
 const LOCALE: Record<Lang, string> = { vi: 'vi-VN', en: 'en-GB', zh: 'zh-CN', ko: 'ko-KR', ja: 'ja-JP', fr: 'fr-FR' };
@@ -108,7 +139,7 @@ async function send(requestId: string, event: string) {
       time = new Date(q.eta_at).toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', timeZone: prop?.timeZone || 'Asia/Ho_Chi_Minh' });
     }
     const body = (TEXT[lang][key] ?? TEXT[lang].message).replace('{time}', time);
-    const isChange = event === 'change_ok' || event === 'change_no';
+    const isChange = event === 'change_ok' || event === 'change_no' || event.startsWith('lost_');
     await deliver(s, { title: prop?.name || 'Take Care', body, tag: `req-${q.id}`, code, request: isChange ? '' : q.id });
   }
 }
@@ -125,15 +156,15 @@ async function deliver(s: { endpoint: string; p256dh: string; auth: string }, ms
   }
 }
 
-/** The room is ready: every phone of this booking. Before check-in time: "you can go in from 14:00". */
+/** Room ready / room checked: every phone of this booking. Before check-in time: "you can go in from 14:00". */
 async function sendBooking(bookingId: string, event: string) {
-  if (event !== 'ready') return;
+  if (event !== 'ready' && event !== 'checked') return;
   const { data: b } = await db
     .from('bookings')
     .select('id, code, check_in_at, room_ready_at, properties(data->>name, data->>timeZone)')
     .eq('id', bookingId)
     .maybeSingle();
-  if (!b?.room_ready_at) return;
+  if (!b || (event === 'ready' && !b.room_ready_at)) return;
   // deno-lint-ignore no-explicit-any
   const prop: any = b.properties;
   const { data: subs } = await db.from('push_subs').select('endpoint, p256dh, auth, lang').eq('booking_id', b.id);
@@ -141,8 +172,8 @@ async function sendBooking(bookingId: string, event: string) {
   for (const s of subs ?? []) {
     const lang = (s.lang in TEXT ? s.lang : 'en') as Lang;
     const time = new Date(b.check_in_at).toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', timeZone: prop?.timeZone || 'Asia/Ho_Chi_Minh' });
-    const body = TEXT[lang][early ? 'ready_from' : 'ready'].replace('{time}', time);
-    await deliver(s, { title: prop?.name || 'Take Care', body, tag: `ready-${b.id}`, code: b.code, request: '' });
+    const body = (event === 'checked' ? TEXT[lang].checked : TEXT[lang][early ? 'ready_from' : 'ready']).replace('{time}', time);
+    await deliver(s, { title: prop?.name || 'Take Care', body, tag: `${event}-${b.id}`, code: b.code, request: '' });
   }
 }
 

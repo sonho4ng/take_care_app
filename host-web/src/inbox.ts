@@ -1,10 +1,11 @@
 // Host "Requests" inbox: guest requests and questions from all stays, live.
 // New guest messages: chime + browser notification + red badge. Telegram is set up from here too.
-import { CHANGE_KIND, HOST_STATUS_LABEL, QUICK_REPLIES, isOpen } from '../../shared/requests';
+import { CHANGE_KIND, HOST_STATUS_LABEL, LOST_KIND, QUICK_REPLIES, isOpen } from '../../shared/requests';
 import {
   TELEGRAM_BOT,
   decideChange,
   deleteRequest,
+  lostUpdate,
   listRequests,
   listTelegramChats,
   markRequestRead,
@@ -254,9 +255,31 @@ function changeBox(r: HostRequest): string {
   </div>`;
 }
 
+const LOST_STEPS: { v: 'searching' | 'found' | 'sent' | 'not_found'; label: string }[] = [
+  { v: 'searching', label: '🔍 Looking for it' },
+  { v: 'found', label: '✅ Found' },
+  { v: 'sent', label: '📦 Sent back' },
+  { v: 'not_found', label: '❌ Not found' },
+];
+const lostNow = (r: HostRequest) => r.decision?.result ?? (r.status === 'in_progress' ? 'searching' : '');
+
+/** A lost item: where it stands, with a note for the guest (translated for them). */
+function lostBox(r: HostRequest): string {
+  const now = lostNow(r);
+  return `<div class="req-change">
+    <div class="req-change-row">${LOST_STEPS.map((x) => `<button class="st ${now === x.v ? 'on' : ''}" data-lost="${x.v}" ${r.status === 'cancelled' ? 'disabled' : ''}>${esc(t(x.label))}</button>`).join('')}</div>
+    <div class="req-change-row"><input id="lost-note" maxlength="500" placeholder="${esc(t('Note for the guest (optional), e.g. how you will send it'))}"></div>
+    <p class="muted small">${t('The guest sees each step on their page and gets a notification.')}</p>
+  </div>`;
+}
+
 /** Expected time / the guest's answer after Done, in one short line ('' when nothing to say). */
 function extraLine(r: HostRequest): string {
   if (r.kind === CHANGE_KIND) return changeLine(r);
+  if (r.kind === LOST_KIND) {
+    const x = LOST_STEPS.find((s) => s.v === lostNow(r));
+    return x ? esc(t(x.label)) : '';
+  }
   const reopened = r.status === 'in_progress' && r.guest_ok === false ? `↩️ ${esc(t('Guest says it is still not working'))}` : '';
   if (r.status === 'in_progress' && r.eta_at) {
     const late = Date.parse(r.eta_at) < Date.now();
@@ -326,14 +349,16 @@ function renderThread() {
     ${
       r.kind === CHANGE_KIND
         ? changeBox(r)
-        : `<div class="req-status-row">
+        : r.kind === LOST_KIND
+          ? lostBox(r)
+          : `<div class="req-status-row">
       ${statusBtn('in_progress', '🔧 ' + esc(t('In progress')))}
       ${statusBtn('done', '✅ ' + esc(t('Done')))}
       <span class="muted">${t('The guest sees the status right away.')}</span>
     </div>`
     }
     ${
-      r.kind === CHANGE_KIND
+      r.kind === CHANGE_KIND || r.kind === LOST_KIND
         ? ''
         : isOpen(r.status)
         ? `<div class="req-eta">
@@ -391,6 +416,16 @@ function renderThread() {
       alert((e as Error).message);
     }
   };
+  el.querySelectorAll<HTMLButtonElement>('[data-lost]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await lostUpdate(r.id, b.dataset.lost as 'searching' | 'found' | 'sent' | 'not_found', el.querySelector<HTMLInputElement>('#lost-note')?.value.trim() ?? '');
+        await reload();
+      } catch (e) {
+        alert((e as Error).message);
+      }
+    };
+  });
   el.querySelector<HTMLButtonElement>('#ch-yes')?.addEventListener('click', () => void decide(true));
   el.querySelector<HTMLButtonElement>('#ch-no')?.addEventListener('click', () => void decide(false));
   el.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((b) => {
