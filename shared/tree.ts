@@ -1,6 +1,7 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
 import { defaultRequestSettings } from './requests';
-import type { Entity, Img, Property, QuickInfo } from './types';
+import type { Entity, Img, NearbyPlace, Property, QuickInfo } from './types';
+import { NEARBY_KINDS } from './types';
 import type { HostLang } from './i18n';
 
 export function newId(prefix: string): string {
@@ -75,8 +76,37 @@ export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Prop
     wayInVideo: null,
     info: defaultQuickInfo(),
     requests: defaultRequestSettings(),
+    nearby: [],
     root: newEntity({ name: 'Overview', type: 'house' }),
   };
+}
+
+export function newNearby(partial: Partial<NearbyPlace> & Pick<NearbyPlace, 'kind'>): NearbyPlace {
+  return { id: newId('n'), name: '', description: '', distance: '', address: '', mapUrl: '', phone: '', image: null, ...partial };
+}
+
+/** The fields of a place that are the same in every stay that has it (all but the distance). */
+export function sharedNearby(n: NearbyPlace): Omit<NearbyPlace, 'distance'> {
+  const { distance: _d, ...rest } = n;
+  return rest;
+}
+
+function normalizeNearby(raw: unknown): NearbyPlace[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (x: unknown) => (typeof x === 'string' ? x : '');
+  return raw
+    .filter((x) => x && typeof x === 'object' && NEARBY_KINDS.includes(x.kind))
+    .map((x: any) => ({
+      id: str(x.id) || newId('n'),
+      kind: x.kind,
+      name: str(x.name),
+      description: str(x.description),
+      distance: str(x.distance),
+      address: str(x.address),
+      mapUrl: str(x.mapUrl),
+      phone: str(x.phone),
+      image: x.image && Array.isArray(x.image.src) && x.image.src.length ? x.image : null,
+    }));
 }
 
 /** Depth-first walk. */
@@ -132,6 +162,7 @@ export function normalizeProperty(raw: any): Property {
   raw.requests.enabled = raw.requests.enabled !== false;
   raw.address ??= '';
   raw.welcome ??= '';
+  raw.nearby = normalizeNearby(raw.nearby);
   {
     const d = defaultQuickInfo();
     const old = raw.info && typeof raw.info === 'object' ? raw.info : {};

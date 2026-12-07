@@ -440,3 +440,23 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 - Mã nhà: không sửa theo từng phím gõ nữa; nút **Đổi** có xác nhận.
 - Hộp Chia sẻ đổi thành "Mã nhà": nói rõ chỉ mở hướng dẫn, có nút sang link riêng của khách.
 - Chưa làm: chọn múi giờ trong editor (đang luôn là giờ Việt Nam); tin Telegram chưa ghi tên khách.
+
+## 18. Tab "Xung quanh": di chuyển, quán ăn, đồ uống, vui chơi (đã làm)
+
+### Phía khách
+- Thanh dưới thành **Hỏi đáp · Trang chủ · Xung quanh · Yêu cầu**. Tab Xung quanh chỉ hiện khi host đã thêm ít nhất một địa điểm.
+- 4 nhóm: **Di chuyển** (Grab/Be, thuê xe máy, taxi sân bay, trạm xe buýt…), **Quán ăn**, **Cà phê & đồ uống**, **Vui chơi**. Hàng nút lọc ở trên: Tất cả / từng nhóm.
+- Mỗi địa điểm: ảnh (nếu có), tên, khoảng cách ("đi bộ 5 phút"), địa chỉ, lời giới thiệu của host, nút **Chỉ đường** (mở Google Maps: link host dán, nếu không có thì tìm theo tên + địa chỉ) và nút **Gọi** (nếu có số).
+- Lời giới thiệu và khoảng cách được dịch tự động như các nội dung khác; **tên quán và địa chỉ giữ nguyên** (tên riêng).
+
+### Phía host: nút "🗺 Xung quanh" ở cột trái (cạnh ❓ Hỏi đáp)
+- Mở bảng bên phải, chia 4 nhóm. Mỗi nhóm có **+ Mới** và **+ Lấy từ chỗ ở khác**.
+- **Lấy từ chỗ ở khác:** danh sách địa điểm cùng loại đã nhập ở các nhà khác của host (ghi rõ đang ở nhà nào), tích chọn (có "Chọn tất cả") → Thêm. Không phải gõ lại.
+- Địa điểm lấy sang **vẫn là cùng một địa điểm**: sửa tên, mô tả, địa chỉ, link, số điện thoại, ảnh ở nhà này thì các nhà khác có địa điểm đó cũng được cập nhật (khoảng 3 giây sau khi lưu, và khi rời editor). Riêng **khoảng cách** là của từng nhà, không bị chép đè.
+- Địa điểm dùng chung có dấu 🔗 và dòng "Cũng có ở: …". "Bỏ khỏi chỗ ở này" chỉ bỏ ở nhà đang sửa.
+
+### Kỹ thuật
+- Dữ liệu nằm trong JSON của nhà: `nearby: [{ id, kind: transport|eat|drink|play, name, description, distance, address, mapUrl, phone, image }]`. Cùng `id` ở nhiều nhà = cùng địa điểm.
+- "Kho" địa điểm = các địa điểm trong mọi nhà của host, nên **không cần chạy SQL mới**. Ảnh địa điểm lưu ở thư mục `<user>/nearby/` (không gắn với nhà nào).
+- Chép sang nhà khác dùng cùng cơ chế lưu an toàn (không đè khi nhà đó vừa được lưu ở máy khác) và gọi dịch lại cho nhà đó.
+- Chưa làm: tìm kiếm ở Trang chủ chưa tìm trong địa điểm xung quanh; ảnh địa điểm chưa được tải sẵn để xem khi không có mạng (chữ thì có).

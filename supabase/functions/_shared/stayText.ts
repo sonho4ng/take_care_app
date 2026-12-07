@@ -10,7 +10,7 @@ function walk(e: Any, fn: (e: Any, isRoot: boolean) => void, isRoot = true) {
   for (const c of e?.children ?? []) walk(c, fn, false);
 }
 
-/** Every host-written text of a stay that guests read (unique, non-empty). Addresses are not translated. */
+/** Every host-written text of a stay that guests read (unique, non-empty). Addresses and place names are not translated. */
 export function collectTexts(p: Any): string[] {
   const out = new Set<string>();
   const add = (s: unknown) => {
@@ -22,6 +22,11 @@ export function collectTexts(p: Any): string[] {
   // quick info: only the host's own words (Wi-Fi password, codes, numbers, times stay as they are)
   add(p?.info?.note);
   for (const r of p?.requests?.presets ?? []) if (r?.enabled !== false) add(r?.label);
+  // nearby places: names and addresses stay as written (names of shops, streets)
+  for (const n of p?.nearby ?? []) {
+    add(n?.description);
+    add(n?.distance);
+  }
   if (p?.root)
     walk(p.root, (e, isRoot) => {
       if (!isRoot) add(e.name);
@@ -47,6 +52,10 @@ export function applyTranslations<P>(p: P, tr: Record<string, string> | null | u
     x.info.note = t(x.info.note);
   }
   for (const r of x.requests?.presets ?? []) r.label = t(r.label);
+  for (const n of x.nearby ?? []) {
+    n.description = t(n.description);
+    n.distance = t(n.distance);
+  }
   if (x.root)
     walk(x.root, (e, isRoot) => {
       if (!isRoot) e.name = t(e.name);

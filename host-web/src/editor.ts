@@ -13,6 +13,7 @@ import { guestPageUrl } from './shareLink';
 import { $, busy, esc, setTab } from './ui';
 import { t, tIn } from './i18n';
 import { editPhoto } from './photoEdit';
+import { flushNearbySync, nearbyCount, nearbySaved, renderNearbyPanel, type NearbyCtx } from './nearbyEditor';
 import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
 
 export { emptyProperty };
@@ -69,6 +70,7 @@ export async function flush(): Promise<void> {
       row = await saveProperty(row!, property);
       status(t('All changes saved ✓'), 'ok');
       textsChanged(property);
+      nearbySaved(row!.id, property); // copy changed places to the other stays that have them
     } catch (e) {
       if (e instanceof ConflictError) {
         alert(t('This stay was changed on another device. The latest version will be loaded.'));
@@ -103,6 +105,7 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
     qiOpen = null;
   }
   faqMode = false;
+  nearbyMode = false;
   dirty = false;
   status(t('All changes saved ✓'), 'ok');
   setTab('view');
@@ -112,6 +115,7 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
 
 export async function closeEditor() {
   await flush();
+  await flushNearbySync();
   closePopover();
   closeTranslations(); // translates what changed, if anything
   row = null;
@@ -124,6 +128,7 @@ export function resizeViewer() {
 function select(id: string, tab?: 'view' | 'right') {
   selId = id;
   faqMode = false;
+  nearbyMode = false;
   viewIdx = 0;
   // make sure it is visible in the tree
   let p = parentOf(id);
@@ -229,6 +234,7 @@ function renderLeft() {
       }
     </details>
     <button type="button" class="settings faq-open${faqMode ? ' cur' : ''}" id="faq-open">❓ ${t('FAQ')}<span class="badge">${faqCount()}</span></button>
+    <button type="button" class="settings faq-open${nearbyMode ? ' cur' : ''}" id="nearby-open">🗺 ${t('Nearby')}<span class="badge">${nearbyCount(p)}</span></button>
     ${quickInfoHtml()}
     ${requestSettingsHtml()}
     ${translationsHtml()}
@@ -265,7 +271,15 @@ function renderLeft() {
   el.querySelectorAll<HTMLElement>('[data-accent]').forEach((b) => (b.onclick = () => setAccent(b.dataset.accent!)));
   const custom = el.querySelector<HTMLInputElement>('#accent-custom');
   if (custom) custom.onchange = () => setAccent(custom.value.toLowerCase());
+  el.querySelector<HTMLElement>('#nearby-open')!.onclick = () => {
+    nearbyMode = true;
+    faqMode = false;
+    setTab('right');
+    renderLeft();
+    renderRight();
+  };
   el.querySelector<HTMLElement>('#faq-open')!.onclick = () => {
+    nearbyMode = false;
     faqMode = true;
     setTab('right');
     renderLeft();
@@ -697,7 +711,22 @@ function openPinPopover(photo: HTMLElement, e: Entity, view: View, childId: stri
 }
 
 // ---------- right: details ----------
+// ---------------- Nearby (getting around, eat, drink, things to do) ----------------
+let nearbyMode = false; // right panel shows the nearby places
+const nearbyCtx: NearbyCtx = {
+  property: () => property,
+  rowId: () => row?.id ?? null,
+  save: () => save(),
+  changed: () => changed(),
+  back: () => {
+    nearbyMode = false;
+    renderLeft();
+    renderRight();
+  },
+};
+
 function renderRight() {
+  if (nearbyMode) return renderNearbyPanel(nearbyCtx);
   if (faqMode) return renderFaqPanel();
   const e = sel();
   const isRoot = e.id === property.root.id;

@@ -90,6 +90,27 @@ export interface QuickInfo {
   note: string;
 }
 
+/** "Nearby" tab: how to get around, where to eat, drink and have fun. */
+export type NearbyKind = 'transport' | 'eat' | 'drink' | 'play';
+export const NEARBY_KINDS: NearbyKind[] = ['transport', 'eat', 'drink', 'play'];
+
+/**
+ * A place near the stay. The same place (same id) can be in several of the host's stays:
+ * the host picks it again instead of typing it again, and a change is copied to those stays
+ * (except `distance`, which belongs to each stay).
+ */
+export interface NearbyPlace {
+  id: string;
+  kind: NearbyKind;
+  name: string; // shown as written (names of shops are not translated)
+  description: string; // what to order, price, opening hours, how to book…
+  distance: string; // from this stay, e.g. "5 min walk" (per stay)
+  address: string;
+  mapUrl: string; // Google Maps link (optional; else the name + address are searched)
+  phone: string;
+  image: Img | null;
+}
+
 export interface Property {
   version: 2;
   /** language the host writes in (guests get machine translations of it) */
@@ -104,6 +125,8 @@ export interface Property {
   /** quick info for guests (Wi-Fi, door code, times, how to reach the host) */
   info: QuickInfo;
   requests: RequestSettings; // the guest "Requests" tab
+  /** the guest "Nearby" tab (getting around, places to eat / drink, things to do) */
+  nearby: NearbyPlace[];
   root: Entity; // the house itself
   /** Set by the server for guests: opened with the house code (guide only) or a booking code. */
   codeKind?: 'house' | 'booking';

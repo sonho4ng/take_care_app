@@ -93,5 +93,13 @@ export const SAMPLE_PROPERTY: Property = {
     zalo: '0901234567',
   },
   requests: defaultRequestSettings(),
+  nearby: [
+    { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Seaside Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null },
+    { id: 'n-demo-bike', kind: 'transport', name: 'Minh Motorbike Rental', description: 'Automatic scooters from 150,000 VND/day, helmets included. They bring the bike to the house.', distance: '3 min walk', address: '20 Palm Road', mapUrl: '', phone: '0909111222', image: null },
+    { id: 'n-demo-pho', kind: 'eat', name: 'Phở Hồng', description: 'Beef noodle soup for breakfast, 6:00–10:00. Try the "tái nạm". About 50,000 VND.', distance: '5 min walk', address: '5 Market Street', mapUrl: '', phone: '', image: null },
+    { id: 'n-demo-seafood', kind: 'eat', name: 'Sea Breeze Seafood', description: 'Fresh seafood by the beach, choose from the tanks. Open 16:00–22:00.', distance: '8 min by motorbike', address: 'Beach Road', mapUrl: '', phone: '', image: null },
+    { id: 'n-demo-cafe', kind: 'drink', name: 'Salt Coffee Corner', description: 'Vietnamese salt coffee and coconut coffee. Quiet, good Wi-Fi.', distance: '2 min walk', address: '8 Palm Road', mapUrl: '', phone: '', image: null },
+    { id: 'n-demo-beach', kind: 'play', name: 'Long Beach', description: 'Clean sandy beach, best at sunset. Sunbeds 50,000 VND.', distance: '10 min walk', address: '', mapUrl: '', phone: '', image: null },
+  ],
   root,
 };

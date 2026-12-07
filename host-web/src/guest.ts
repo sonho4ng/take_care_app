@@ -16,6 +16,7 @@ import { cloudConfigured, cloudRequestsApi, fetchStayLang } from './cloud';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
 import { mountFaq } from './viewer/faq';
+import { hasNearby, mountNearby } from './viewer/nearby';
 import { pickLanguage } from './viewer/langPicker';
 import { I } from './viewer/icons';
 import { mountContact } from './viewer/quickInfo';
@@ -42,6 +43,7 @@ function setLang(l: Lang) {
 let viewer: ReturnType<typeof mountViewer> | null = null;
 let requests: ReturnType<typeof mountRequests> | null = null;
 let faq: ReturnType<typeof mountFaq> | null = null;
+let nearby: ReturnType<typeof mountNearby> | null = null;
 let contact: ReturnType<typeof mountContact> | null = null;
 let shellFor = ''; // code the shell was built for
 
@@ -118,26 +120,30 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
   const translated = lang !== orig.lang && Object.keys(tr).length > 0;
   // the house code (QR at the door) opens the guide only: requests need the guest's personal link
   const wantTabs = p.requests.enabled && access === 'open' && orig.codeKind !== 'house';
-  const key = `${p.code}|${wantTabs}|${mode}`;
+  const wantNearby = hasNearby(p);
+  const key = `${p.code}|${wantTabs}|${wantNearby}|${mode}`;
   if (viewer && shellFor === key) {
     viewer.update(p, orig);
     requests?.update(p);
     faq?.update(p, orig);
+    nearby?.update(p);
     contact?.update(p);
     return;
   }
   destroyAll();
   shellFor = key;
-  // tabs: FAQ · Home · Requests (Requests only when the host turned it on)
+  // tabs: FAQ · Home · Nearby · Requests (Nearby when the host added places, Requests when turned on)
   app.innerHTML = `
     <div class="tcg">
       <div class="tcg-pane" data-pane="faq" hidden></div>
       <div class="tcg-pane" data-pane="home"></div>
+      ${wantNearby ? '<div class="tcg-pane" data-pane="nearby" hidden></div>' : ''}
       ${wantTabs ? '<div class="tcg-pane" data-pane="requests" hidden></div>' : ''}
       <div class="tcg-offline" ${navigator.onLine === false ? '' : 'hidden'} role="status">${I.offline}<span>${t('You are offline. You can still read this guide.')}</span></div>
       <nav class="tcg-tabs">
         <button data-tab="faq">${I.faq}<span>${t('FAQ')}</span></button>
         <button data-tab="home" class="on">${I.home}<span>${t('Home')}</span></button>
+        ${wantNearby ? `<button data-tab="nearby">${I.nearby}<span>${t('Nearby')}</span></button>` : ''}
         ${wantTabs ? `<button data-tab="requests">${I.requests}<span>${t('Requests')}</span><b class="badge" hidden></b></button>` : ''}
       </nav>
     </div>`;
@@ -168,6 +174,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
         }
       : null,
   });
+  if (wantNearby) nearby = mountNearby(app.querySelector<HTMLElement>('[data-pane="nearby"]')!, p, { t });
   if (wantTabs) {
     const reqPane = app.querySelector<HTMLElement>('[data-pane="requests"]')!;
     const badge = app.querySelector<HTMLElement>('.badge')!;
@@ -278,6 +285,8 @@ function destroyAll() {
   viewer?.destroy();
   requests?.destroy();
   faq?.destroy();
+  nearby?.destroy();
+  nearby = null;
   contact?.destroy();
   contact = null;
   viewer = null;

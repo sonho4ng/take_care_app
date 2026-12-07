@@ -1,0 +1,132 @@
+// Guest "Nearby" tab: how to get around, places to eat and drink, things to do — picked by the host.
+// Each place: photo, name, distance, the host's words, and buttons for directions (Google Maps) and calling.
+import type { NearbyKind, NearbyPlace, Property } from '../../../shared/types';
+import { NEARBY_KINDS } from '../../../shared/types';
+import { pickSrc } from '../../../shared/tree';
+import { KEEP_RE, unkeep, type T } from '../../../shared/i18n';
+import { I } from './icons';
+import { showCopied } from './quickInfo';
+
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+const dial = (s: string) => s.replace(/[^\d+]/g, '');
+
+export const NEARBY_TITLE: Record<NearbyKind, string> = {
+  transport: 'Getting around',
+  eat: 'Places to eat',
+  drink: 'Places to drink',
+  play: 'Things to do',
+};
+export const NEARBY_ICON: Record<NearbyKind, string> = { transport: I.transport, eat: I.eat, drink: I.drink, play: I.fun };
+
+function rich(s: string, t: T): string {
+  let out = '';
+  let last = 0;
+  for (const m of s.matchAll(KEEP_RE)) {
+    out += esc(s.slice(last, m.index));
+    out += `<span class="tcv-keep"><code>${esc(m[1])}</code><button data-copy="${esc(m[1])}">${esc(t('Copy'))}</button></span>`;
+    last = m.index! + m[0].length;
+  }
+  return out + esc(s.slice(last));
+}
+
+/** Google Maps: the host's link, else a search for the name and address (nothing when there is no address). */
+export function mapsUrl(n: Pick<NearbyPlace, 'mapUrl' | 'name' | 'address'>): string {
+  const u = n.mapUrl.trim();
+  if (/^https?:\/\//i.test(u)) return u;
+  if (!n.address.trim()) return '';
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([unkeep(n.name), n.address].filter((x) => x.trim()).join(', '));
+}
+
+export const hasNearby = (p: Property) => p.nearby.some((n) => n.name.trim() || n.description.trim());
+
+export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T }) {
+  let p = initial;
+  let kind: NearbyKind | 'all' = 'all';
+  const { t } = opts;
+
+  host.innerHTML = `<div class="tcf tcn">
+      <header class="tcf-head">
+        <h1>${esc(t('Nearby'))}</h1>
+        <p class="tcn-sub">${esc(t('Recommended by your host'))}</p>
+        <div class="tcn-chips" role="tablist"></div>
+      </header>
+      <div class="tcf-body"></div>
+    </div>`;
+  const chips = host.querySelector<HTMLElement>('.tcn-chips')!;
+  const body = host.querySelector<HTMLElement>('.tcf-body')!;
+
+  const card = (n: NearbyPlace) => {
+    const map = mapsUrl(n);
+    const phone = dial(n.phone);
+    return `<article class="tcn-card">
+        <div class="tcn-top">
+          ${n.image ? `<img src="${esc(pickSrc(n.image, 320))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="tcn-ph">${NEARBY_ICON[n.kind]}</span>`}
+          <div class="tcn-tx">
+            <b>${esc(unkeep(n.name))}</b>
+            ${n.distance ? `<small>${I.pin}<span>${esc(unkeep(n.distance))}</span></small>` : ''}
+            ${n.address ? `<small class="tcn-addr">${esc(n.address)}</small>` : ''}
+          </div>
+        </div>
+        ${n.description ? `<p>${rich(n.description, t)}</p>` : ''}
+        ${
+          map || phone
+            ? `<div class="tcn-acts">
+          ${map ? `<a href="${esc(map)}" target="_blank" rel="noopener">${I.directions}<span>${esc(t('Directions'))}</span></a>` : ''}
+          ${phone ? `<a href="tel:${esc(phone)}">${I.call}<span>${esc(t('Call'))}</span></a>` : ''}
+        </div>`
+            : ''
+        }
+      </article>`;
+  };
+
+  function render() {
+    const shown = p.nearby.filter((n) => n.name.trim() || n.description.trim());
+    const kinds = NEARBY_KINDS.filter((k) => shown.some((n) => n.kind === k));
+    if (kind !== 'all' && !kinds.includes(kind)) kind = 'all';
+    chips.hidden = kinds.length < 2;
+    chips.innerHTML = [
+      `<button data-kind="all" class="${kind === 'all' ? 'on' : ''}">${esc(t('All'))}</button>`,
+      ...kinds.map((k) => `<button data-kind="${k}" class="${kind === k ? 'on' : ''}">${NEARBY_ICON[k]}<span>${esc(t(NEARBY_TITLE[k]))}</span></button>`),
+    ].join('');
+    body.innerHTML =
+      kinds
+        .filter((k) => kind === 'all' || kind === k)
+        .map(
+          (k) =>
+            `<section class="tcf-group"><h2><span class="tcv-chip">${NEARBY_ICON[k]}</span>${esc(t(NEARBY_TITLE[k]))}</h2>${shown
+              .filter((n) => n.kind === k)
+              .map(card)
+              .join('')}</section>`,
+        )
+        .join('') || `<p class="tcf-none">${esc(t('No details yet.'))}</p>`;
+  }
+
+  host.addEventListener('click', (ev) => {
+    const el = ev.target as HTMLElement;
+    const copy = el.closest<HTMLElement>('[data-copy]');
+    if (copy) {
+      ev.preventDefault();
+      void navigator.clipboard?.writeText(copy.dataset.copy!).catch(() => {});
+      showCopied(copy, t);
+      return;
+    }
+    const chip = el.closest<HTMLElement>('[data-kind]');
+    if (chip) {
+      kind = chip.dataset.kind as NearbyKind | 'all';
+      render();
+      body.scrollTop = 0;
+    }
+  });
+
+  render();
+  return {
+    update(next: Property) {
+      p = next;
+      render();
+    },
+    destroy() {
+      host.innerHTML = '';
+    },
+  };
+}

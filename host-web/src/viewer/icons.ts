@@ -48,6 +48,12 @@ import {
   X,
   Zap,
   ConciergeBell,
+  Bus,
+  Utensils,
+  Coffee,
+  FerrisWheel,
+  Navigation,
+  Compass,
 } from 'lucide-static';
 import type { EntityType } from '../../../shared/types';
 import { DEFAULT_PRESETS, QUESTION_KIND } from '../../../shared/requests';
@@ -93,6 +99,12 @@ export const I = {
   clock: svg(Clock),
   call: svg(Phone),
   offline: svg(CloudOff),
+  nearby: svg(Compass),
+  directions: svg(Navigation),
+  transport: svg(Bus),
+  eat: svg(Utensils),
+  drink: svg(Coffee),
+  fun: svg(FerrisWheel),
 };
 
 const TYPE: Record<EntityType, string> = {
