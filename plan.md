@@ -533,3 +533,85 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
 1. SQL + gửi sự kiện từ trang khách (Xung quanh, đồ vật, Hỏi đáp, tìm kiếm).
 2. Màn Thống kê cho một nhà.
 3. Tất cả chỗ ở, địa điểm dùng chung, Xuất CSV.
+
+## 20. Trạng thái (status) để khách luôn thấy được chăm sóc (đã duyệt; Đợt A đã làm)
+
+### Vì sao
+- Nếu chỉ để đọc thì một file PDF làm được phần lớn việc của app. Điểm khác thật sự của web/app là **khách hỏi hoặc chờ một việc, và luôn biết việc đó đang tới đâu**.
+- Nguyên tắc:
+  1. Chỉ gắn trạng thái vào chỗ **khách đang chờ host làm gì đó**. Không gắn vào thông tin tĩnh (Wi-Fi, hỏi đáp).
+  2. Trạng thái "đang chờ" mà bị bỏ quên còn tệ hơn không có. Vì vậy host phải đổi trạng thái gần như không mất công, và app phải nhắc khi có việc treo lâu.
+  3. Trạng thái đổi thì **khách phải được báo**, kể cả khi đã đóng trang.
+
+### Hiện có
+- Yêu cầu: Đã gửi → Đã xem (tự động khi host mở) → Đang xử lý → Xong / Đã hủy. Host đổi được ngay trong Telegram (nút Đang xử lý / Xong).
+- Còn thiếu: thời gian dự kiến, bước khách xác nhận, nhắc khi bị treo, báo cho khách khi trang đã đóng.
+
+### Đợt A. Làm đủ vòng cho Yêu cầu và Sự cố (làm trước, là nền cho các đợt sau)
+1. **Tách 2 loại**:
+   - **Sự cố**: mất điện, mất nước / nước nóng, Wi-Fi, điều hòa, khóa cửa… Hiện màu đỏ, nằm trên cùng.
+   - **Yêu cầu**: nước, khăn, dọn phòng…
+2. **Thời gian dự kiến**: khi bấm "Đang xử lý", host chọn nhanh: 15 phút · 30 phút · 1 giờ · **hẹn giờ** (vd thợ đến 15:30) · không ghi. Khách thấy "Chủ nhà sẽ xử lý trong khoảng 15 phút" hoặc "Thợ sẽ đến lúc 15:30".
+   - Trong Telegram: thêm các nút thời gian này dưới nút "Đang xử lý".
+3. **Khách xác nhận**: khi host bấm Xong, khách thấy "Đã ổn chưa?" với 2 nút **Ổn rồi** / **Vẫn chưa được**.
+   - "Vẫn chưa được" thì yêu cầu mở lại (về Đang xử lý) và host được báo ngay.
+   - Khách không trả lời trong 24 giờ thì coi như ổn.
+4. **Treo quá lâu**:
+   - Sự cố chưa ai xem sau **10 phút**, yêu cầu thường sau **30 phút**: gửi nhắc lại cho host (Telegram).
+   - Phía khách hiện thêm: "Chủ nhà chưa xem. Bạn có thể gọi trực tiếp" + nút Gọi.
+   - Quá thời gian dự kiến mà chưa Xong: nhắc host "Đã quá giờ hẹn với khách".
+5. **Báo cho khách khi trạng thái đổi** (kể cả khi đã đóng trang):
+   - **Thông báo đẩy (web push)**: khách bật một lần khi gửi yêu cầu đầu tiên ("Nhận thông báo khi chủ nhà trả lời?"). Android dùng được ngay; iPhone chỉ được khi khách đã "Thêm vào màn hình chính", nên với iPhone app sẽ hướng dẫn việc này.
+   - Trong app Expo: thông báo của app.
+   - Khi trang đang mở: như hiện nay (cập nhật ngay, có số trên tab).
+6. Host xem được trong Thống kê: thời gian trung bình từ lúc khách gửi đến lúc host xem / lúc xong.
+
+### Đợt B. Lúc khách đến
+1. **Tình trạng phòng** (cho từng lượt khách): **Đang dọn → Phòng đã sẵn sàng**.
+   - Host bấm "Phòng đã sẵn sàng" ở thẻ nhà, trong hộp 👥 Khách, hoặc trong Telegram (app nhắc host vào buổi sáng ngày khách đến).
+   - Phía khách, đầu Trang chủ: "Nhận phòng hôm nay lúc 14:00 · Phòng đang được dọn" → "Phòng đã sẵn sàng, bạn có thể vào". Báo cho khách (push) khi sẵn sàng.
+2. **Đếm ngược**: trước ngày đến, khách thấy "Còn 2 ngày · mã cửa sẽ hiện từ 14:00 thứ Năm".
+3. **Xin đổi lịch ở**: nút "Nhận phòng sớm / Trả phòng muộn / Ở thêm đêm / Gửi hành lý" (khách chọn giờ mong muốn).
+   - Trạng thái: **Đang chờ chủ nhà** → **Đồng ý** (kèm giờ mới, phí nếu có) / **Không được** (kèm lý do).
+   - Host đồng ý thì giờ nhận/trả của lượt khách **tự đổi**, khoảng thời gian hiện mã cửa cũng đổi theo.
+   - Báo trùng lịch nếu giờ mới chạm vào lượt khách trước / sau.
+
+### Đợt C. Trả phòng và sau khi đi
+1. Ngày trả phòng: danh sách việc trước khi đi (do host soạn: tắt điều hòa, bỏ rác, để chìa khóa…), khách bấm **Tôi đã trả phòng**. Host được báo.
+2. Host kiểm tra phòng → **Đã kiểm tra, mọi thứ ổn** (hoặc ghi chú).
+3. **Tiền cọc** (nếu host có thu): Chờ kiểm tra → **Đã hoàn cọc** (số tiền, ngày). Không xử lý tiền trong app, chỉ là trạng thái.
+4. **Đồ bỏ quên**: khách báo trong 7 ngày sau khi đi → Đang tìm → Đã tìm thấy → Đã gửi / Không tìm thấy.
+5. Link của khách vẫn mở được phần này đến **7 ngày** sau trả phòng (mã cửa, Wi-Fi vẫn ẩn sau 4 giờ như hiện nay).
+
+### Đợt D (sau, khi có đối tác thật). Dịch vụ đặt qua host
+- Xe đón sân bay, thuê xe máy, tour… từ tab Xung quanh: nút **Nhờ chủ nhà đặt**.
+- Trạng thái: Đã yêu cầu → **Đã đặt** (tài xế, biển số, giờ đón) → Đang tới → Hoàn thành.
+
+### Kỹ thuật (tóm tắt)
+- Yêu cầu: thêm loại (sự cố / yêu cầu / đổi lịch / đồ bỏ quên), thời gian dự kiến, trạng thái "khách xác nhận", lần nhắc host gần nhất.
+- Lượt khách: thêm tình trạng phòng, trạng thái trả phòng, kiểm tra phòng, tiền cọc.
+- Web push: cần khóa VAPID (miễn phí) và một hàm gửi thông báo trên Supabase; bảng lưu đăng ký nhận thông báo của từng điện thoại (theo lượt khách, xóa khi hết hạn link).
+- Nhắc host khi treo: một tác vụ chạy mỗi 5 phút trên Supabase (pg_cron, có sẵn ở gói Free).
+- Mỗi đợt cần chạy một file SQL mới.
+
+### Cần chốt
+1. Thứ tự **A → B → C → D** có được không?
+2. Kênh báo cho khách: chỉ **web push + thông báo trong app** (miễn phí), hay cần thêm **Zalo / SMS** (tốn phí, cần tài khoản Zalo OA hoặc nhà mạng)?
+3. Mốc nhắc host: **10 phút** cho sự cố, **30 phút** cho yêu cầu thường, có hợp không?
+4. Đợt C: host của bạn có thu **tiền cọc** không? Nếu không thì bỏ phần cọc.
+5. Đợt B: ai bấm "Phòng đã sẵn sàng"? Chỉ host, hay cần tài khoản riêng cho **người dọn phòng** (chỉ thấy lịch dọn và nút Sẵn sàng)?
+
+### Đã chốt
+1. Làm theo thứ tự A → B → C → D.
+2. Không dùng Zalo / SMS: chỉ thông báo đẩy (web push) và thông báo trong app.
+3. Nhắc 10 phút (sự cố) / 30 phút (yêu cầu thường) **chỉ là nhắc host**. Phía khách không hiện thêm dòng "chủ nhà chưa xem".
+4. Không có tiền cọc: bỏ phần cọc ở Đợt C.
+5. Chỉ host bấm "Phòng đã sẵn sàng" (không có tài khoản người dọn phòng).
+
+### Đợt A: đã làm
+- `20261213000000_request_care.sql`: cột `urgent`, `eta_at` / `eta_kind`, `guest_ok`, `seen_at`, `done_at`, mốc đã nhắc; hàm `guest_confirm`, `remind_hosts` (pg_cron mỗi 2 phút), bảng `push_subs` + `guest_push_subscribe`, trigger gọi function `push`.
+- Khách: nhóm **"Có gì không hoạt động?"** màu đỏ ở đầu tab Yêu cầu; dòng trạng thái "Chủ nhà sẽ xử lý xong trước 14:48" / "Chủ nhà sẽ đến lúc 15:30"; sau Xong hỏi **"Mọi thứ ổn chưa?"** (Ổn rồi / Vẫn chưa được, trong 24 giờ); hỏi bật thông báo một lần sau yêu cầu đầu tiên (iPhone: hướng dẫn Thêm vào MH chính). Bấm thông báo → mở đúng yêu cầu.
+- Host: sự cố 🚨 xếp đầu hộp yêu cầu; chọn thời gian dự kiến (15 / 30 phút / 1 giờ / lúc mấy giờ); thấy "Khách xác nhận đã ổn" / "Khách báo vẫn chưa được" / "đã quá giờ"; nút 🚨 cho từng mẫu yêu cầu trong 🛎 Guest requests.
+- Telegram: tiêu đề 🚨 cho sự cố, nút ⏱ 15 min / 30 min / 1 h, tin nhắc "Not seen yet" và "Past the time you gave the guest".
+- Thống kê: phần **Phản hồi** (thời gian trung bình đến khi xem / xong, riêng cho sự cố, tỉ lệ khách xác nhận ổn, số lần bị mở lại).
+- Chưa làm: thông báo trong **app Expo** (cần tài khoản Expo/EAS để có push token). Trong app, khách vẫn thấy trạng thái khi mở app.

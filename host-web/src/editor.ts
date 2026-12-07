@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 
 import type { Entity, EntityType, Faq, Property, View } from '../../shared/types';
 import { MAX_VIEWS } from '../../shared/types';
-import { DEFAULT_PRESETS } from '../../shared/requests';
+import { DEFAULT_PRESETS, isUrgentPreset } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
 import { countDescendants, emptyProperty, forHouse, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, codeAvailable, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
@@ -410,6 +410,7 @@ function requestSettingsHtml(): string {
       <summary>🛎 ${t('Guest requests')}</summary>
       <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> ${t('Show the Requests tab to guests')}</label>
       <p class="muted">${t('Buttons guests can tap. Untick to hide one; edit the icon or text as you like.')}</p>
+      <p class="muted small">${t('🚨 = a problem (power, water…): shown in red at the top, and you are reminded sooner.')}</p>
       <div id="rq-list" ${r.enabled ? '' : 'style="opacity:.5"'}>
         ${r.presets
           .map(
@@ -417,6 +418,7 @@ function requestSettingsHtml(): string {
               <input type="checkbox" data-rq="enabled" ${p.enabled ? 'checked' : ''} title="${esc(t('Show this button'))}">
               <input class="rq-icon" data-rq="icon" value="${esc(p.icon)}" maxlength="8">
               <input class="rq-label" data-rq="label" value="${esc(p.label)}" maxlength="60">
+              <label class="rq-urgent" title="${esc(t('Problem: shown in red at the top for guests; you are reminded after 10 minutes instead of 30'))}"><input type="checkbox" data-rq="urgent" ${isUrgentPreset(p) ? 'checked' : ''}>🚨</label>
               ${DEFAULT_PRESETS.some((d) => d.id === p.id) ? '' : `<button class="small danger" data-rq-del title="${esc(t('Delete'))}">✕</button>`}
             </div>`,
           )
@@ -440,8 +442,13 @@ function bindRequestSettings(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('.rq-row').forEach((rowEl) => {
     const p = r.presets[Number(rowEl.dataset.i)];
     rowEl.querySelectorAll<HTMLInputElement>('[data-rq]').forEach((input) => {
-      const f = input.dataset.rq as 'enabled' | 'icon' | 'label';
-      if (f === 'enabled')
+      const f = input.dataset.rq as 'enabled' | 'icon' | 'label' | 'urgent';
+      if (f === 'urgent')
+        input.onchange = () => {
+          p.urgent = input.checked;
+          save();
+        };
+      else if (f === 'enabled')
         input.onchange = () => {
           p.enabled = input.checked;
           rowEl.classList.toggle('off', !p.enabled);

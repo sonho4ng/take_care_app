@@ -357,3 +357,14 @@ body.in-app .desktop-only { display: none; }
 .st-tag.cold { background: #eef1f6; color: #5b6478; }
 .st-tag.none { color: #9aa2b3; font-weight: 500; }
 @media (max-width: 700px) { .st-table { font-size: 13px; } .st-table th, .st-table td { padding: 6px 4px; } }
+
+/* ---------- requests: problems, expected time, guest's answer ---------- */
+.req-item.urgent { border-color: #f6c9c4; background: #fff8f7; }
+.req-item.urgent.sel { border-color: #d92d20; }
+.req-item .tx small.extra { color: #5b6478; }
+.req-item .tx small.extra .late, .req-eta .late { color: #b42318; }
+.req-eta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #e2e6ef; font-size: 13px; }
+.req-eta label { display: inline-flex; align-items: center; gap: 4px; }
+.req-eta input[type=time] { width: auto; padding: 3px 6px; font-size: 13px; }
+.req-eta-now { margin-left: auto; color: #3a4255; }
+.rq-urgent { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; cursor: pointer; flex: 0 0 auto; }

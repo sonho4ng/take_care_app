@@ -216,3 +216,22 @@
 .tcg:has(.tcc) .tcg-hint { right: 86px; }
 .tcg:has(.tcc) .tcv-page { padding-bottom: calc(env(safe-area-inset-bottom) + 92px); }
 .tcg:has(.tcc) .tcf-body { padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
+
+/* ---------- problems, expected time, "is everything OK?", notifications ---------- */
+.tcr-sub { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 15px; font-weight: 650; color: var(--tc-ink-2); }
+.tcr-sub.danger { color: #b42318; }
+.tcr-sub .i { font-size: 18px; }
+.tcr-preset.urgent .ic, .tcr-card.urgent .ic { background: #fdecea; color: #b42318; }
+.tcr-preset.urgent { border-color: #f6c9c4 !important; }
+.tcr-card.urgent { border-left: 4px solid #d92d20 !important; }
+.tcr-card.ask { border-color: #17713a !important; box-shadow: 0 0 0 1px #17713a inset; }
+.tcr-card.ask .tx small { color: #17713a; font-weight: 600; }
+.tcr-confirm { margin: 14px 0 4px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid var(--tc-line); box-shadow: var(--tc-shadow); text-align: center; }
+.tcr-confirm b { display: block; margin-bottom: 10px; font-size: 15.5px; }
+.tcr-confirm .tcr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px !important; }
+.tcr-push { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--tc-accent-soft); border: 1px solid var(--tc-accent-line); font-size: 14px; color: var(--tc-ink); }
+.tcr-push > .i { font-size: 20px; color: var(--tc-accent-ink); flex: 0 0 auto; }
+.tcr-push span { flex: 1; }
+.tcr-push .tcr-btn { flex: 0 0 auto; padding: 8px 14px !important; }
+.tcr-x { flex: 0 0 auto; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: var(--tc-ink-3); border-radius: 8px; }
+.tcr-scroll .tcr-push { margin-top: 14px; }

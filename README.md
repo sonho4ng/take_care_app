@@ -23,6 +23,7 @@ take_care_app/
    - `20261210000000_stay_dates.sql` (ngày nhận/trả phòng: khách chỉ thấy mã cửa, mật khẩu Wi-Fi và gửi được yêu cầu từ 24 giờ trước nhận phòng đến 4 giờ sau trả phòng)
    - `20261211000000_bookings.sql` (lượt khách: mỗi khách một mã riêng; mã nhà chỉ mở phần hướng dẫn)
    - `20261212000000_stats.sql` (thống kê cho host: khách xem / bấm gì, tìm gì mà không thấy; chỉ lưu số tổng theo ngày)
+   - `20261213000000_request_care.sql` (sự cố, thời gian dự kiến, khách xác nhận "ổn / vẫn chưa được", nhắc host qua Telegram, thông báo đẩy cho khách). Trước khi chạy: **Database → Extensions → bật `pg_cron`** (để nhắc host)
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.
@@ -72,6 +73,24 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
   ```
   Báo Telegram gửi tin tới function: mở `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<địa chỉ function>&secret_token=<TELEGRAM_WEBHOOK_SECRET>`.
 - Token bot và các secret **không** để trong git.
+
+### Sự cố, thời gian dự kiến, nhắc host, thông báo cho khách
+- Nút có 🚨 (mặc định: điện, nước, Wi-Fi, điều hòa) là **sự cố**: khách thấy màu đỏ ở đầu tab Yêu cầu; host thấy ở đầu hộp yêu cầu và trong Telegram (🚨 Problem reported). Đổi trong 🛎 Guest requests.
+- Host chọn **thời gian dự kiến** (15 phút / 30 phút / 1 giờ / hoặc lúc mấy giờ) trong hộp yêu cầu hoặc bằng nút ⏱ trong Telegram. Khách thấy "Chủ nhà sẽ xử lý xong trước 14:35".
+- Host bấm **Done** → khách được hỏi **"Mọi thứ ổn chưa?"** (trong 24 giờ). "Vẫn chưa được" thì yêu cầu mở lại và host được báo như một tin nhắn mới.
+- **Nhắc host** qua Telegram (cần `pg_cron`): sự cố chưa xem sau 10 phút, yêu cầu thường sau 30 phút, và khi đã quá thời gian dự kiến. Chỉ nhắc host, khách không thấy gì thêm.
+- **Thông báo đẩy cho khách** (web push, miễn phí) khi host xem / xử lý / xong / nhắn. Android dùng được ngay trong trình duyệt; iPhone cần "Thêm vào MH chính" (trang tự hướng dẫn). Trong app Expo chưa có (cần tài khoản Expo/EAS). Cài một lần:
+  ```
+  npx web-push generate-vapid-keys
+  npx supabase functions deploy push --project-ref <project-ref> --no-verify-jwt
+  npx supabase secrets set --project-ref <project-ref> VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:<email của bạn>
+  ```
+  Thêm `VITE_VAPID_PUBLIC_KEY=<public key>` vào `host-web/.env.production` (khóa công khai, được phép để trong git). Trong SQL Editor:
+  ```sql
+  insert into private.settings values ('push_function_url', 'https://<project-ref>.supabase.co/functions/v1/push');
+  ```
+  Chưa cài thì mọi thứ khác vẫn chạy, chỉ là khách không nhận thông báo khi đã đóng trang.
+- Telegram function có thay đổi (nút ⏱, 🚨, nhắc host): cần deploy lại `telegram`.
 
 ## Nhiều ngôn ngữ
 - Host chọn **English / Tiếng Việt** ở lần đăng nhập đầu (nút 🌐 ở My stays để đổi). Trang host theo ngôn ngữ đó; nhà mới được soạn bằng ngôn ngữ đó.

@@ -112,3 +112,43 @@ async function trim(cache) {
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - MAX_ENTRIES; i++) await cache.delete(keys[i]);
 }
+
+// ---------- push notifications (the host answered, status changed) ----------
+self.addEventListener('push', (event) => {
+  let d = {};
+  try {
+    d = event.data ? event.data.json() : {};
+  } catch {
+    d = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(d.title || 'Take Care', {
+      body: d.body || '',
+      tag: d.tag || 'take-care', // one notification per request: a newer one replaces it
+      renotify: true,
+      icon: new URL('icons/guest-192.png', self.registration.scope).href,
+      badge: new URL('icons/guest-192.png', self.registration.scope).href,
+      data: { code: d.code || '', request: d.request || '' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { code, request } = event.notification.data || {};
+  const url = new URL('guest.html', self.registration.scope);
+  if (code) url.searchParams.set('code', code);
+  url.searchParams.set('tab', 'requests');
+  if (request) url.searchParams.set('request', request);
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = wins.find((w) => new URL(w.url).pathname.endsWith('/guest.html'));
+      if (open) {
+        open.postMessage({ type: 'open-request', request });
+        return open.focus();
+      }
+      return self.clients.openWindow(url.href);
+    })(),
+  );
+});

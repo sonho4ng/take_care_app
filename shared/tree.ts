@@ -1,5 +1,5 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
-import { defaultRequestSettings } from './requests';
+import { URGENT_KINDS, defaultRequestSettings } from './requests';
 import type { Entity, Img, NearbyPlace, Property, QuickInfo } from './types';
 import { NEARBY_KINDS } from './types';
 import type { HostLang } from './i18n';
@@ -159,6 +159,7 @@ export function normalizeProperty(raw: any): Property {
   raw.lang = raw.lang === 'vi' ? 'vi' : 'en';
   raw.wayInVideo ??= null;
   if (!raw.requests || !Array.isArray(raw.requests.presets)) raw.requests = defaultRequestSettings();
+  for (const p of raw.requests.presets) if (typeof p.urgent !== 'boolean') p.urgent = URGENT_KINDS.includes(p.id);
   raw.requests.enabled = raw.requests.enabled !== false;
   raw.address ??= '';
   raw.welcome ??= '';

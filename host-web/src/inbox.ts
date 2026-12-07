@@ -9,6 +9,7 @@ import {
   markRequestRead,
   removeTelegramChat,
   replyRequest,
+  setRequestEta,
   setRequestStatus,
   subscribeRequests,
   telegramLink,
@@ -174,16 +175,20 @@ function render() {
   document.querySelectorAll<HTMLButtonElement>('#req-filter [data-f]').forEach((b) => b.classList.toggle('active', b.dataset.f === filter));
   const openN = rows.filter((r) => isOpen(r.status)).length;
   $('req-count-open').textContent = openN ? String(openN) : '';
-  const list = rows.filter((r) => (filter === 'open' ? isOpen(r.status) : !isOpen(r.status)));
+  // open: problems first; then the newest
+  const list = rows
+    .filter((r) => (filter === 'open' ? isOpen(r.status) : !isOpen(r.status)))
+    .sort((a, b) => (filter === 'open' ? Number(!!b.urgent) - Number(!!a.urgent) : 0) || b.updated_at.localeCompare(a.updated_at));
   $('req-list').innerHTML = list.length
     ? list
         .map((r) => {
           const last = r.request_messages[r.request_messages.length - 1];
           const unread = r.host_unread > 0 || r.status === 'new';
-          return `<button class="req-item ${r.id === selected ? 'sel' : ''} ${unread ? 'unread' : ''}" data-id="${r.id}">
+          return `<button class="req-item ${r.id === selected ? 'sel' : ''} ${unread ? 'unread' : ''} ${r.urgent && isOpen(r.status) ? 'urgent' : ''}" data-id="${r.id}">
             <span class="ic">${esc(r.icon || '💬')}</span>
             <span class="tx">
-              <b>${esc(r.title)}</b>
+              <b>${r.urgent ? '🚨 ' : ''}${esc(r.title)}</b>
+              ${extraLine(r) ? `<small class="extra">${extraLine(r)}</small>` : ''}
               <small>${esc(stayName(r))}</small>
               <small class="last">${last ? (last.sender === 'host' ? esc(t('You')) + ': ' : '') + esc(shownMsg(r, last).text) : ''}</small>
             </span>
@@ -196,6 +201,23 @@ function render() {
     .querySelectorAll<HTMLElement>('.req-item')
     .forEach((el) => (el.onclick = () => openThread(el.dataset.id!)));
   renderThread();
+}
+
+const hm = (iso: string, r: HostRequest) =>
+  new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: r.properties?.tz || 'Asia/Ho_Chi_Minh' });
+
+/** Expected time / the guest's answer after Done, in one short line ('' when nothing to say). */
+function extraLine(r: HostRequest): string {
+  const reopened = r.status === 'in_progress' && r.guest_ok === false ? `↩️ ${esc(t('Guest says it is still not working'))}` : '';
+  if (r.status === 'in_progress' && r.eta_at) {
+    const late = Date.parse(r.eta_at) < Date.now();
+    const eta = `${late ? '⏰' : '⏱'} ${esc(t(r.eta_kind === 'at' ? 'At {time}' : 'By {time}', { time: hm(r.eta_at, r) }))}${late ? ` · <b class="late">${esc(t('past the time'))}</b>` : ''}`;
+    return reopened ? `${reopened} · ${eta}` : eta;
+  }
+  if (reopened) return reopened;
+  if (r.status === 'done' && r.guest_ok === true) return `👍 ${esc(t('Guest confirmed it is OK'))}`;
+  if (r.status === 'done' && r.guest_ok == null) return `… ${esc(t('Waiting for the guest to confirm'))}`;
+  return '';
 }
 
 /** "Seaside Villa · Anna" (the booking's guest), or the house code for older requests. */
@@ -257,6 +279,19 @@ function renderThread() {
       ${statusBtn('done', '✅ ' + esc(t('Done')))}
       <span class="muted">${t('The guest sees the status right away.')}</span>
     </div>
+    ${
+      isOpen(r.status)
+        ? `<div class="req-eta">
+      <span>⏱ ${t('Expected time')}:</span>
+      ${[15, 30, 60].map((m) => `<button class="small" data-eta="${m}">${m < 60 ? t('{n} min', { n: m }) : t('1 hour')}</button>`).join('')}
+      <label class="small">${t('or at')} <input type="time" id="req-eta-at"></label>
+      ${r.eta_at ? `<button class="small" data-eta="0">${t('Clear')}</button>` : ''}
+      ${extraLine(r) ? `<span class="req-eta-now">${extraLine(r)}</span>` : ''}
+    </div>`
+        : extraLine(r)
+          ? `<div class="req-eta"><span class="req-eta-now">${extraLine(r)}</span></div>`
+          : ''
+    }
     <div class="req-msgs" id="req-msgs">
       ${r.request_messages
         .map((m) => {
@@ -296,6 +331,35 @@ function renderThread() {
       }
     };
   });
+  const setEta = async (at: Date | null, kind: 'within' | 'at' = 'within') => {
+    try {
+      await setRequestEta(r.id, at, kind);
+      r.status = 'in_progress';
+      r.eta_at = at ? at.toISOString() : null;
+      r.eta_kind = at ? kind : null;
+      r.guest_ok = null;
+      render();
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
+  el.querySelectorAll<HTMLButtonElement>('[data-eta]').forEach((b) => {
+    b.onclick = () => {
+      const m = Number(b.dataset.eta);
+      void setEta(m ? new Date(Date.now() + m * 60000) : null);
+    };
+  });
+  const etaAt = el.querySelector<HTMLInputElement>('#req-eta-at');
+  if (etaAt)
+    etaAt.onchange = () => {
+      const [h, m] = etaAt.value.split(':').map(Number);
+      if (Number.isNaN(h)) return;
+      // the time on this computer, today (tomorrow if it has passed)
+      const at = new Date();
+      at.setHours(h, m, 0, 0);
+      if (at.getTime() < Date.now() - 5 * 60000) at.setDate(at.getDate() + 1);
+      void setEta(at, 'at');
+    };
   el.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((b) => {
     b.onclick = () => {
       ta.value = b.dataset.quick!;

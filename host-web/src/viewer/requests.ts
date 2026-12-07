@@ -2,7 +2,8 @@
 // Each request is a small chat with a status: Sent → Seen → In progress → Done.
 import './requests.css';
 import type { GuestRequest, RequestPreset, RequestStatus } from '../../../shared/requests';
-import { QUESTION_KIND, STATUS_STEPS, STATUS_TEXT, isOpen } from '../../../shared/requests';
+import { QUESTION_KIND, STATUS_STEPS, STATUS_TEXT, awaitingConfirm, isOpen, isUrgentPreset } from '../../../shared/requests';
+import type { Push, PushState } from './push';
 import type { Property } from '../../../shared/types';
 import { unkeep, type Lang, type T } from '../../../shared/i18n';
 import { I, requestIcon } from './icons';
@@ -13,6 +14,10 @@ export interface RequestsApi {
   create(kind: string, title: string, icon: string, note: string): Promise<string>;
   send(requestId: string, body: string): Promise<void>;
   cancel(requestId: string): Promise<void>;
+  /** after Done: all good (true) or still not working (false, reopens it) */
+  confirm?(requestId: string, ok: boolean): Promise<void>;
+  /** this phone wants push notifications about its requests */
+  subscribePush?(sub: PushSubscriptionJSON): Promise<void>;
 }
 
 interface Options {
@@ -23,7 +28,11 @@ interface Options {
   lang?: Lang; // the guest's language (shows host replies translated into it)
   /** title sent to the host for a request button: the label as the host wrote it */
   sourceLabel?: (presetId: string) => string | undefined;
+  /** push notifications (null: not offered, e.g. in the app or the preview) */
+  push?: Push | null;
 }
+
+const PUSH_DISMISSED = 'take-care-push-dismissed';
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -78,6 +87,54 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   let timer = 0;
   let destroyed = false;
   let error = '';
+  let pushState: PushState = 'unsupported';
+  const refreshPush = async () => {
+    if (!opts.push) return;
+    const before = pushState;
+    pushState = await opts.push.state().catch((): PushState => 'unsupported');
+    if (pushState !== before) render();
+  };
+  if (opts.push) void refreshPush().then(() => opts.push?.sync());
+  /** "In progress · by 14:35" / "at 15:30" */
+  const etaText = (r: GuestRequest) =>
+    r.status === 'in_progress' && r.eta_at
+      ? t(r.eta_kind === 'at' ? 'Your host will come at {time}.' : 'Your host will take care of it by {time}.', { time: time(r.eta_at) })
+      : '';
+  /** What the guest needs to know now, in one line. */
+  const statusLine = (r: GuestRequest) => {
+    if (awaitingConfirm(r)) return t('Is everything OK now?');
+    const eta = etaText(r); // a new time from the host comes before "still not working"
+    if (eta) return eta;
+    if (r.status === 'in_progress' && r.guest_ok === false) return t('You said it is still not working. Your host has been told.');
+    return t(STATUS_TEXT[r.status]);
+  };
+  /** Ask once for notifications (after the first request). */
+  const pushCard = () => {
+    if (!opts.push || !items.length || localStorage.getItem(PUSH_DISMISSED)) return '';
+    if (pushState === 'off')
+      return `<div class="tcr-push">${I.bell}<span>${esc(t('Get a notification when your host answers?'))}</span>
+        <button class="tcr-btn primary" data-push-on>${esc(t('Turn on'))}</button><button class="tcr-x" data-push-x aria-label="${esc(t('Not now'))}">${I.close}</button></div>`;
+    if (pushState === 'ios-home')
+      return `<div class="tcr-push">${I.bell}<span>${esc(t('On iPhone: tap Share, then "Add to Home Screen", and open Take Care from there to get notifications.'))}</span>
+        <button class="tcr-x" data-push-x aria-label="${esc(t('Not now'))}">${I.close}</button></div>`;
+    return '';
+  };
+  const bindPush = () => {
+    page.querySelector<HTMLElement>('[data-push-x]')?.addEventListener('click', () => {
+      localStorage.setItem(PUSH_DISMISSED, '1');
+      render();
+    });
+    page.querySelector<HTMLElement>('[data-push-on]')?.addEventListener('click', async () => {
+      try {
+        pushState = (await opts.push?.enable()) ?? 'unsupported';
+      } catch {
+        pushState = 'off';
+        alert(t('Could not reach the server. Check your internet connection.'));
+      }
+      if (pushState === 'blocked') alert(t('Notifications are blocked in your browser settings.'));
+      render();
+    });
+  };
 
   // ---------- offline outbox ----------
   const outboxKey = () => `take-care-outbox:${property.code}`;
@@ -177,17 +234,23 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   }
 
   function renderList() {
-    const open = items.filter((r) => isOpen(r.status));
-    const closed = items.filter((r) => !isOpen(r.status));
+    // problems first, then waiting for "Is everything OK now?", then the rest
+    const open = items
+      .filter((r) => isOpen(r.status) || awaitingConfirm(r))
+      .sort((a, b) => Number(!!b.urgent && isOpen(b.status)) - Number(!!a.urgent && isOpen(a.status)) || Number(awaitingConfirm(b)) - Number(awaitingConfirm(a)));
+    const closed = items.filter((r) => !isOpen(r.status) && !awaitingConfirm(r));
     const card = (r: GuestRequest) => {
       const last = r.messages[r.messages.length - 1];
       const fromHost = [...r.messages].reverse().find((m) => m.sender === 'host');
-      const line = fromHost
-        ? `${t('Host')}: ${shown(fromHost).text}`
-        : last && last.body !== r.title
-          ? last.body
-          : t(STATUS_TEXT[r.status]);
-      return `<button class="tcr-card ${r.guest_unread ? 'unread' : ''}" data-open="${r.id}">
+      const special = awaitingConfirm(r) || etaText(r) || (r.status === 'in_progress' && r.guest_ok === false);
+      const line = special
+        ? statusLine(r)
+        : fromHost
+          ? `${t('Host')}: ${shown(fromHost).text}`
+          : last && last.body !== r.title
+            ? last.body
+            : t(STATUS_TEXT[r.status]);
+      return `<button class="tcr-card ${r.guest_unread ? 'unread' : ''} ${r.urgent ? 'urgent' : ''} ${awaitingConfirm(r) ? 'ask' : ''}" data-open="${r.id}">
         <span class="ic">${requestIcon(r.kind, r.icon)}</span>
         <span class="tx">
           <b>${esc(titleOf(r))}</b>
@@ -196,6 +259,10 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         <span class="side"><span class="chip s-${r.status}">${esc(t(CHIP[r.status]))}</span><em>${esc(ago(r.updated_at))}</em></span>
       </button>`;
     };
+    const presetBtn = (p: RequestPreset) =>
+      `<button class="tcr-preset ${isUrgentPreset(p) ? 'urgent' : ''}" data-preset="${esc(p.id)}"><span class="ic">${requestIcon(p.id, p.icon)}</span><span class="nm">${esc(unkeep(p.label)).replace(/(\S)-(\S)/g, '$1‑$2') /* no line break at "check-out" */}</span></button>`;
+    const problems = presets().filter(isUrgentPreset);
+    const others = presets().filter((p) => !isUrgentPreset(p));
     const pending = readOutbox();
     const waitCard = (c: Outbox['creates'][number]) => `<div class="tcr-card waiting">
         <span class="ic">${requestIcon(c.kind, c.icon)}</span>
@@ -208,11 +275,14 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         ${pending.creates.length || pending.messages.length ? `<p class="tcr-notice wait">${I.offline}<span>${esc(t('Will be sent when you are back online.'))}</span></p>` : ''}
         <h1>${esc(t('Need something?'))}</h1>
         <p class="tcr-muted">${esc(t('Tap a request and your host will be notified right away.'))}</p>
-        <div class="tcr-grid">
-          ${presets()
-            .map((p) => `<button class="tcr-preset" data-preset="${esc(p.id)}"><span class="ic">${requestIcon(p.id, p.icon)}</span><span class="nm">${esc(unkeep(p.label)).replace(/(\S)-(\S)/g, '$1‑$2') /* no line break at "check-out" */}</span></button>`)
-            .join('')}
-        </div>
+        ${pushCard()}
+        ${
+          problems.length
+            ? `<h3 class="tcr-sub danger">${I.alert}<span>${esc(t('Something not working?'))}</span></h3><div class="tcr-grid">${problems.map(presetBtn).join('')}</div>
+               ${others.length ? `<h3 class="tcr-sub">${esc(t('Requests'))}</h3>` : ''}`
+            : ''
+        }
+        <div class="tcr-grid">${others.map(presetBtn).join('')}</div>
         <button class="tcr-ask" data-ask>${I.chat}<span>${esc(t('Ask the host a question'))}</span></button>
         ${error ? `<p class="tcr-error">${esc(error)}</p>` : ''}
         ${open.length || pending.creates.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${pending.creates.map(waitCard).join('')}${open.map(card).join('')}</div>` : ''}
@@ -223,6 +293,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       b.onclick = () => compose(presets().find((p) => p.id === b.dataset.preset) ?? null);
     });
     page.querySelector<HTMLElement>('[data-ask]')!.onclick = () => compose(null);
+    bindPush();
     page.querySelectorAll<HTMLElement>('[data-open]').forEach((b) => {
       b.onclick = () => openThread(b.dataset.open!);
     });
@@ -255,8 +326,18 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
               ? `<div class="tcr-banner">${I.done}<span>${esc(t('Your request has been sent. The host is being notified.'))}</span></div>`
               : r.status === 'cancelled'
                 ? ''
-                : `<p class="tcr-status s-${r.status}">${esc(t(STATUS_TEXT[r.status]))}</p>`
+                : `<p class="tcr-status s-${r.status}">${esc(awaitingConfirm(r) ? t(STATUS_TEXT.done) : statusLine(r))}</p>`
           }
+          ${
+            awaitingConfirm(r)
+              ? `<div class="tcr-confirm"><b>${esc(t('Is everything OK now?'))}</b><div class="tcr-row">
+                  <button class="tcr-btn primary" data-ok="1">${I.check}${esc(t('Yes, all good'))}</button>
+                  <button class="tcr-btn" data-ok="0">${esc(t('Still not working'))}</button></div></div>`
+              : r.status === 'done' && r.guest_ok
+                ? `<p class="tcr-status s-done">${esc(t('Thanks! Glad it is sorted.'))}</p>`
+                : ''
+          }
+          ${justSent === r.id ? pushCard() : ''}
           <div class="tcr-msgs">
             ${r.messages
               .map((m) => {
@@ -316,6 +397,19 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         btn.disabled = false;
       }
     };
+    bindPush();
+    page.querySelectorAll<HTMLElement>('[data-ok]').forEach((b) => {
+      b.onclick = async () => {
+        if (!opts.api?.confirm) return alert(t('This is a preview. Messages are not sent.'));
+        const ok = b.dataset.ok === '1';
+        try {
+          await opts.api.confirm(r.id, ok);
+          await refresh();
+        } catch (err) {
+          alert(isNetErr(err) ? t('Could not reach the server. Check your internet connection.') : errText(err));
+        }
+      };
+    });
     const cancel = page.querySelector<HTMLElement>('[data-cancel]');
     if (cancel)
       cancel.onclick = async () => {
@@ -421,6 +515,13 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       property = p;
       render();
     },
+    /** Open one request (e.g. from a notification). */
+    openRequest(id: string) {
+      openId = id;
+      justSent = null;
+      render();
+      void refresh();
+    },
     /** Open "Ask the host" (from the FAQ tab). */
     ask() {
       openId = null;
@@ -456,13 +557,21 @@ export function demoRequestsApi(t: T = (s) => s): RequestsApi {
   const save = (l: GuestRequest[]) => sessionStorage.setItem(KEY, JSON.stringify(l));
   let n = Date.now();
   const now = () => new Date().toISOString();
-  const host = (id: string, status: RequestStatus, body: string | null, delay: number) =>
+  const host = (id: string, status: RequestStatus, body: string | null, delay: number, etaMin = 0) =>
     setTimeout(() => {
       const l = load();
       const r = l.find((x) => x.id === id);
       if (!r || r.status === 'cancelled') return;
       r.status = status;
       r.updated_at = now();
+      if (etaMin) {
+        r.eta_at = new Date(Date.now() + etaMin * 60000).toISOString();
+        r.eta_kind = 'within';
+      }
+      if (status === 'done') {
+        r.done_at = now();
+        r.guest_ok = null;
+      }
       r.guest_unread++;
       if (body) r.messages.push({ id: ++n, sender: 'host', body, created_at: now() });
       save(l);
@@ -490,7 +599,8 @@ export function demoRequestsApi(t: T = (s) => s): RequestsApi {
       });
       save(l);
       host(id, 'seen', null, 4000);
-      host(id, 'in_progress', t('Got it! I will bring it in about 15 minutes.'), 9000);
+      host(id, 'in_progress', t('Got it! I will bring it in about 15 minutes.'), 9000, 15);
+      host(id, 'done', null, 25000);
       return id;
     },
     async send(requestId, body) {
@@ -502,6 +612,20 @@ export function demoRequestsApi(t: T = (s) => s): RequestsApi {
       const l = load();
       const r = l.find((x) => x.id === requestId);
       if (r) r.status = 'cancelled';
+      save(l);
+    },
+    async confirm(requestId, ok) {
+      const l = load();
+      const r = l.find((x) => x.id === requestId);
+      if (!r || r.status !== 'done') return;
+      r.guest_ok = ok;
+      if (!ok) {
+        r.status = 'in_progress';
+        r.eta_at = null;
+        r.messages.push({ id: ++n, sender: 'guest', body: '↩️ ' + t('Still not working'), created_at: now() });
+        host(requestId, 'in_progress', t('Sorry! I am coming to check it now.'), 5000, 10);
+      }
+      r.updated_at = now();
       save(l);
     },
   };

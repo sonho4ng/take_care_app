@@ -6,6 +6,8 @@ export interface RequestPreset {
   icon: string;
   label: string;
   enabled: boolean;
+  /** a problem (power, water, Wi-Fi…): shown in red at the top, the host is reminded sooner */
+  urgent?: boolean;
 }
 
 export interface RequestSettings {
@@ -37,7 +39,22 @@ export interface GuestRequest {
   created_at: string;
   updated_at: string;
   messages: RequestMessage[];
+  /** a problem (power, water…) */
+  urgent?: boolean;
+  /** when the host expects to be done ('within') or will come ('at') */
+  eta_at?: string | null;
+  eta_kind?: EtaKind | null;
+  /** after Done: true = the guest said all good, false = still not working (the request was reopened) */
+  guest_ok?: boolean | null;
+  done_at?: string | null;
 }
+
+export type EtaKind = 'within' | 'at';
+
+/** Requests that are problems by default (the host can change it per button). */
+export const URGENT_KINDS = ['power', 'water_problem', 'wifi', 'ac'];
+/** After Done, the guest is asked "Is everything OK now?" for this long. */
+export const CONFIRM_HOURS = 24;
 
 export const QUESTION_KIND = 'question';
 
@@ -47,10 +64,10 @@ export const DEFAULT_PRESETS: RequestPreset[] = [
   { id: 'towels', icon: '🛁', label: 'Fresh towels', enabled: true },
   { id: 'bedding', icon: '🛏️', label: 'Extra bedding', enabled: true },
   { id: 'cleaning', icon: '🧹', label: 'Cleaning', enabled: true },
-  { id: 'power', icon: '⚡', label: 'Power problem', enabled: true },
-  { id: 'water_problem', icon: '🚿', label: 'No water / hot water', enabled: true },
-  { id: 'wifi', icon: '📶', label: 'Wi-Fi problem', enabled: true },
-  { id: 'ac', icon: '❄️', label: 'AC problem', enabled: true },
+  { id: 'power', icon: '⚡', label: 'Power problem', enabled: true, urgent: true },
+  { id: 'water_problem', icon: '🚿', label: 'No water / hot water', enabled: true, urgent: true },
+  { id: 'wifi', icon: '📶', label: 'Wi-Fi problem', enabled: true, urgent: true },
+  { id: 'ac', icon: '❄️', label: 'AC problem', enabled: true, urgent: true },
   { id: 'late_checkout', icon: '🕐', label: 'Late check-out', enabled: true },
 ];
 
@@ -80,6 +97,16 @@ export const HOST_STATUS_LABEL: Record<RequestStatus, string> = {
   done: 'Done',
   cancelled: 'Cancelled by guest',
 };
+
+/** Is this button a problem? (older stays saved before the setting existed: by its id) */
+export const isUrgentPreset = (p: Pick<RequestPreset, 'id' | 'urgent'>) => p.urgent ?? URGENT_KINDS.includes(p.id);
+
+/** Still waiting for the guest's "Is everything OK now?" */
+export function awaitingConfirm(r: Pick<GuestRequest, 'status' | 'guest_ok' | 'done_at' | 'updated_at'>, now = Date.now()) {
+  if (r.status !== 'done' || r.guest_ok != null) return false;
+  const at = Date.parse(r.done_at || r.updated_at);
+  return !Number.isNaN(at) && now - at < CONFIRM_HOURS * 3600_000;
+}
 
 export function isOpen(s: RequestStatus) {
   return s !== 'done' && s !== 'cancelled';

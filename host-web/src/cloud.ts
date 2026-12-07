@@ -1,7 +1,7 @@
 // Everything that talks to Supabase (login, properties, photo/video uploads, guest requests).
 import { createClient, type Session } from '@supabase/supabase-js';
 import type { Booking, Img, Property } from '../../shared/types';
-import type { GuestRequest, RequestMessage, RequestStatus } from '../../shared/requests';
+import type { EtaKind, GuestRequest, RequestMessage, RequestStatus } from '../../shared/requests';
 import type { RequestsApi } from './viewer/requests';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -303,13 +303,28 @@ export async function hostStats(propertyId: string | null, since: string): Promi
   return data as StatsResult;
 }
 
-/** Hosts: request titles since a day (to count which requests are the most common). */
-export async function requestTitlesSince(propertyId: string | null, since: string): Promise<{ property_id: string; title: string; kind: string }[]> {
-  let q = sb().from('requests').select('property_id, title, kind').gte('created_at', since);
-  if (propertyId) q = q.eq('property_id', propertyId);
-  const { data, error } = await q.limit(5000);
+export interface RequestStat {
+  property_id: string;
+  title: string;
+  kind: string;
+  status?: string;
+  urgent?: boolean;
+  created_at?: string;
+  seen_at?: string | null;
+  done_at?: string | null;
+  guest_ok?: boolean | null;
+}
+/** Hosts: requests since a day (which are the most common, how fast they were handled). */
+export async function requestTitlesSince(propertyId: string | null, since: string): Promise<RequestStat[]> {
+  const run = async (cols: string) => {
+    let q = sb().from('requests').select(cols).gte('created_at', since);
+    if (propertyId) q = q.eq('property_id', propertyId);
+    return q.limit(5000);
+  };
+  let { data, error } = await run('property_id, title, kind, status, urgent, created_at, seen_at, done_at, guest_ok');
+  if (error) ({ data, error } = await run('property_id, title, kind')); // before 20261213000000_request_care.sql
   if (error) throw error;
-  return (data ?? []) as { property_id: string; title: string; kind: string }[];
+  return (data ?? []) as unknown as RequestStat[];
 }
 
 // ---------------- guest requests: guest side (no login) ----------------
@@ -348,8 +363,13 @@ export function cloudRequestsApi(code: string, lang?: string): RequestsApi {
       ),
     send: (requestId, body) => call<void>('guest_send_message', { p_request: requestId, p_body: body }),
     cancel: (requestId) => call<void>('guest_cancel_request', { p_request: requestId }),
+    confirm: (requestId, ok) => call<void>('guest_confirm', { p_request: requestId, p_ok: ok }),
+    subscribePush: (sub) => call<void>('guest_push_subscribe', { p_sub: sub, p_lang: lang ?? 'en' }),
   };
 }
+
+/** Public key for web push (VITE_VAPID_PUBLIC_KEY); '' = push is not set up. */
+export const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? '';
 
 // ---------------- guest requests: host side ----------------
 export interface HostRequest {
@@ -363,9 +383,14 @@ export interface HostRequest {
   created_at: string;
   updated_at: string;
   guest_lang?: string;
-  properties: { code: string; name: string | null; lang?: string | null } | null;
+  properties: { code: string; name: string | null; lang?: string | null; tz?: string | null } | null;
   bookings?: { code: string; guest_name: string; guest_phone: string } | null;
   request_messages: (RequestMessage & { via: string })[];
+  urgent?: boolean;
+  eta_at?: string | null;
+  eta_kind?: EtaKind | null;
+  guest_ok?: boolean | null;
+  done_at?: string | null;
 }
 
 export async function listRequests(): Promise<HostRequest[]> {
@@ -380,8 +405,14 @@ export async function listRequests(): Promise<HostRequest[]> {
       .limit(200);
   const msgCols = 'request_messages(id, sender, body, via, created_at, lang, translated, tr_lang)';
   let { data, error } = await query(
-    `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, properties(code, name:data->>name, lang:data->>lang), bookings(code, guest_name, guest_phone), ${msgCols}`,
+    `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, urgent, eta_at, eta_kind, guest_ok, done_at, properties(code, name:data->>name, lang:data->>lang, tz:data->>timeZone), bookings(code, guest_name, guest_phone), ${msgCols}`,
   );
+  if (error) {
+    // database not updated yet (20261213000000_request_care.sql): without urgent / expected time / guest's answer
+    ({ data, error } = await query(
+      `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, properties(code, name:data->>name, lang:data->>lang), bookings(code, guest_name, guest_phone), ${msgCols}`,
+    ));
+  }
   if (error) {
     // database not updated yet (20261211000000_bookings.sql): without the guest's booking
     ({ data, error } = await query(
@@ -401,6 +432,18 @@ export async function listRequests(): Promise<HostRequest[]> {
 export async function setRequestStatus(id: string, status: 'seen' | 'in_progress' | 'done') {
   const { error } = await sb().from('requests').update({ status, host_unread: 0 }).eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+/** Expected time: "within" (done by then) or "at" (the host / a repairer comes then). null clears it. Marks the request In progress. */
+export async function setRequestEta(id: string, at: Date | null, kind: EtaKind = 'within') {
+  const { error } = await sb()
+    .from('requests')
+    .update({ status: 'in_progress', host_unread: 0, eta_at: at ? at.toISOString() : null, eta_kind: at ? kind : null })
+    .eq('id', id);
+  if (error) {
+    if (/eta_at|eta_kind/.test(error.message)) throw new Error('The database is not updated yet: run supabase/migrations/20261213000000_request_care.sql (see README).');
+    throw new Error(error.message);
+  }
 }
 
 export async function markRequestRead(id: string) {

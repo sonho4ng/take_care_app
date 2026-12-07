@@ -3,7 +3,7 @@
 import type { Entity, NearbyKind } from '../../shared/types';
 import { LANGS } from '../../shared/i18n';
 import { walk } from '../../shared/tree';
-import { hostStats, requestTitlesSince, type PropertyRow, type StatsResult } from './cloud';
+import { hostStats, requestTitlesSince, type PropertyRow, type RequestStat, type StatsResult } from './cloud';
 import { $, esc } from './ui';
 import { hostLang, t } from './i18n';
 
@@ -26,7 +26,7 @@ interface Opts {
 let opts: Opts;
 let period = 30;
 let propertyId: string | null = null;
-let data: { stats: StatsResult; requests: { property_id: string; title: string; kind: string }[] } | null = null;
+let data: { stats: StatsResult; requests: RequestStat[] } | null = null;
 let error = '';
 let loadSeq = 0;
 
@@ -263,7 +263,28 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
         : `<p class="muted">${t('Nothing yet.')}</p>`
     }`;
 
-  // 6. requests
+  // 6. response: how fast requests were seen and done, and what guests said afterwards
+  const timed = d.requests.filter((r) => r.created_at);
+  if (timed.length) {
+    const avgMin = (list: RequestStat[], key: 'seen_at' | 'done_at') => {
+      const xs = list.filter((r) => r[key]).map((r) => (Date.parse(r[key]!) - Date.parse(r.created_at!)) / 60000);
+      return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+    };
+    const fmt = (m: number | null) => (m == null ? '—' : m < 60 ? t('{n} min', { n: Math.round(m) }) : `${(m / 60).toFixed(1)} h`);
+    const answered = timed.filter((r) => r.guest_ok != null);
+    const ok = answered.filter((r) => r.guest_ok).length;
+    const problems = timed.filter((r) => r.urgent);
+    html += `<h3>⏱ ${t('Response')}</h3>
+      <div class="st-tiles">
+        <div class="st-tile"><b>${fmt(avgMin(timed, 'seen_at'))}</b><span>${esc(t('Average time until you saw a request'))}</span></div>
+        <div class="st-tile"><b>${fmt(avgMin(timed, 'done_at'))}</b><span>${esc(t('Average time until done'))}</span></div>
+        ${problems.length ? `<div class="st-tile"><b>${fmt(avgMin(problems, 'seen_at'))} · ${fmt(avgMin(problems, 'done_at'))}</b><span>🚨 ${esc(t('Problems'))}</span></div>` : ''}
+        <div class="st-tile"><b>${answered.length ? pct(ok / answered.length) : '—'}</b><span>${esc(t('Guests who confirmed it was OK'))}</span></div>
+        <div class="st-tile"><b>${answered.length - ok}</b><span>${esc(t('Reopened (“still not working”)'))}</span></div>
+      </div>`;
+  }
+
+  // 7. requests
   const req = new Map<string, number>();
   for (const r of d.requests) req.set(r.title, (req.get(r.title) ?? 0) + 1);
   if (req.size)

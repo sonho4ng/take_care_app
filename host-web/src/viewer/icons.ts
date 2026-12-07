@@ -54,6 +54,8 @@ import {
   FerrisWheel,
   Navigation,
   Compass,
+  Bell,
+  TriangleExclamationPoint,
 } from 'lucide-static';
 import type { EntityType } from '../../../shared/types';
 import { DEFAULT_PRESETS, QUESTION_KIND } from '../../../shared/requests';
@@ -100,6 +102,8 @@ export const I = {
   call: svg(Phone),
   offline: svg(CloudOff),
   nearby: svg(Compass),
+  bell: svg(Bell),
+  alert: svg(TriangleExclamationPoint),
   directions: svg(Navigation),
   transport: svg(Bus),
   eat: svg(Utensils),

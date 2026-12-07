@@ -2,6 +2,7 @@
 //  - Telegram webhook:  /start <code> links a chat to a host, button taps change a request's status,
 //                       replying to a request message sends the answer to the guest.
 //  - Database trigger:  {type:'notify', message_id} → tell the host's linked chats about a new guest message.
+//  - Database (pg_cron): {type:'remind', request_id, reason: 'unseen' | 'eta'} → remind the host.
 // Secrets (supabase secrets set …): TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, INTERNAL_SECRET, HOST_WEB_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -44,6 +45,9 @@ function keyboard(requestId: string, status: string) {
     callback_data: `s:${s}:${requestId}`,
   });
   const rows: unknown[][] = [[btn('in_progress', 'In progress'), btn('done', 'Done')]];
+  // expected time: marks it In progress and tells the guest "by 14:35"
+  if (status !== 'done' && status !== 'cancelled')
+    rows.push([15, 30, 60].map((m) => ({ text: `⏱ ${m < 60 ? `${m} min` : '1 h'}`, callback_data: `e:${m}:${requestId}` })));
   if (/^https:\/\//.test(HOST_WEB_URL)) rows.push([{ text: 'Open in Take Care', url: `${HOST_WEB_URL}?requests=${requestId}` }]);
   return { inline_keyboard: rows };
 }
@@ -63,7 +67,7 @@ async function isLinked(chatId: number, owner: string) {
 async function notify(messageId: number) {
   const { data: m } = await db
     .from('request_messages')
-    .select('id, body, translated, sender, request_id, requests(id, owner, title, icon, status, properties(code, data->>name))')
+    .select('id, body, translated, sender, request_id, requests(id, owner, title, icon, status, urgent, properties(code, data->>name))')
     .eq('id', messageId)
     .maybeSingle();
   // deno-lint-ignore no-explicit-any
@@ -72,7 +76,11 @@ async function notify(messageId: number) {
   const { count } = await db.from('request_messages').select('id', { count: 'exact', head: true }).eq('request_id', r.id);
   const first = (count ?? 1) <= 1;
   const stay = r.properties?.name || r.properties?.code || 'your stay';
-  const head = first ? `🛎 <b>New request</b> · ${esc(stay)}` : `💬 <b>Guest message</b> · ${esc(stay)}`;
+  const head = first
+    ? r.urgent
+      ? `🚨 <b>Problem reported</b> · ${esc(stay)}`
+      : `🛎 <b>New request</b> · ${esc(stay)}`
+    : `💬 <b>Guest message</b> · ${esc(stay)}`;
   // a translated message: the translation, then the original in small print
   const quote =
     m.body === r.title
@@ -87,6 +95,39 @@ async function notify(messageId: number) {
     if (sent.ok) {
       await db.from('telegram_sent').upsert({ chat_id: chatId, message_id: sent.result.message_id, request_id: r.id });
     }
+  }
+}
+
+/** Reminder: not seen in time, or past the expected time the host gave. */
+async function remind(requestId: string, reason: string) {
+  const { data: r } = await db
+    .from('requests')
+    .select('id, owner, title, icon, status, urgent, created_at, eta_at, properties(code, data->>name, data->>timeZone)')
+    .eq('id', requestId)
+    .maybeSingle();
+  if (!r) return;
+  if (reason === 'unseen' && r.status !== 'new') return;
+  if (reason === 'eta' && r.status !== 'in_progress') return;
+  // deno-lint-ignore no-explicit-any
+  const p: any = r.properties;
+  const stay = p?.name || p?.code || 'your stay';
+  const mins = Math.round((Date.now() - Date.parse(r.created_at)) / 60000);
+  const at = r.eta_at
+    ? new Date(r.eta_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: p?.timeZone || 'Asia/Ho_Chi_Minh' })
+    : '';
+  const text =
+    reason === 'unseen'
+      ? `⏰ <b>Not seen yet</b> (${mins} min) · ${esc(stay)}
+${r.urgent ? '🚨 ' : ''}${esc(r.icon)} <b>${esc(r.title)}</b>
+
+<i>The guest is waiting. Tap a button or reply to this message.</i>`
+      : `⏰ <b>Past the time you gave the guest</b> (${at}) · ${esc(stay)}
+${esc(r.icon)} <b>${esc(r.title)}</b>
+
+<i>Tap Done when it is sorted, or give a new time.</i>`;
+  for (const chatId of await chatsOf(r.owner)) {
+    const sent = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboard(r.id, r.status) });
+    if (sent.ok) await db.from('telegram_sent').upsert({ chat_id: chatId, message_id: sent.result.message_id, request_id: r.id });
   }
 }
 
@@ -155,9 +196,12 @@ async function onUpdate(u: any) {
 
 // deno-lint-ignore no-explicit-any
 async function onButton(q: any) {
-  const [, status, requestId] = String(q.data ?? '').split(':');
+  const [action, value, requestId] = String(q.data ?? '').split(':');
   const chatId: number | undefined = q.message?.chat?.id;
-  if (!chatId || !requestId || !['in_progress', 'done'].includes(status)) return tg('answerCallbackQuery', { callback_query_id: q.id });
+  const minutes = action === 'e' ? Number(value) : 0;
+  const status = action === 'e' ? 'in_progress' : value;
+  if (!chatId || !requestId || !['in_progress', 'done'].includes(status) || (action === 'e' && !(minutes > 0 && minutes <= 240)))
+    return tg('answerCallbackQuery', { callback_query_id: q.id });
   const { data: r } = await db.from('requests').select('id, owner, status').eq('id', requestId).maybeSingle();
   if (!r || !(await isLinked(chatId, r.owner))) {
     return tg('answerCallbackQuery', { callback_query_id: q.id, text: 'This request is no longer available.' });
@@ -165,8 +209,14 @@ async function onButton(q: any) {
   if (r.status === 'cancelled') {
     return tg('answerCallbackQuery', { callback_query_id: q.id, text: 'The guest cancelled this request.', show_alert: true });
   }
-  await db.from('requests').update({ status, host_unread: 0 }).eq('id', requestId);
-  await tg('answerCallbackQuery', { callback_query_id: q.id, text: `Marked: ${STATUS_LABEL[status]}. The guest can see it.` });
+  if (action === 'e') {
+    const eta = new Date(Date.now() + minutes * 60000).toISOString();
+    await db.from('requests').update({ status, host_unread: 0, eta_at: eta, eta_kind: 'within' }).eq('id', requestId);
+    await tg('answerCallbackQuery', { callback_query_id: q.id, text: `In progress, about ${minutes} min. The guest can see it.` });
+  } else {
+    await db.from('requests').update({ status, host_unread: 0 }).eq('id', requestId);
+    await tg('answerCallbackQuery', { callback_query_id: q.id, text: `Marked: ${STATUS_LABEL[status]}. The guest can see it.` });
+  }
   await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: keyboard(requestId, status) });
 }
 
@@ -177,6 +227,7 @@ Deno.serve(async (req) => {
     if (req.headers.get('x-internal-secret')) {
       if (!INTERNAL_SECRET || req.headers.get('x-internal-secret') !== INTERNAL_SECRET) return new Response('forbidden', { status: 403 });
       if (body?.type === 'notify') await notify(Number(body.message_id));
+      if (body?.type === 'remind') await remind(String(body.request_id), String(body.reason));
       return new Response('ok');
     }
     if (!WEBHOOK_SECRET || req.headers.get('x-telegram-bot-api-secret-token') !== WEBHOOK_SECRET) {

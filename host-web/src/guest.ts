@@ -12,7 +12,8 @@ import { DEFAULT_PRESETS } from '../../shared/requests';
 import { HTML_LANG, LANGS, guessLang, isLang, makeT, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
-import { cloudConfigured, cloudRequestsApi, fetchStayLang, trackStats } from './cloud';
+import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, fetchStayLang, trackStats } from './cloud';
+import { makePush } from './viewer/push';
 import { startTracker, type Tracker } from './viewer/tracker';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
@@ -31,6 +32,13 @@ const isPreview = params.has('preview');
 const app = document.getElementById('app')!;
 
 let lang: Lang = 'en';
+/** ?tab=requests (&request=id): open the Requests tab (a tapped notification) */
+let openFromLink = params.get('tab') === 'requests' ? params.get('request') || '1' : '';
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type !== 'open-request') return;
+  app.querySelector<HTMLElement>('[data-tab="requests"]')?.click();
+  if (e.data.request) requests?.openRequest(e.data.request);
+});
 /** first visit: the language was taken from the phone, so tell the guest once and offer to change it */
 let langHint = false;
 let t: T = makeT(undefined);
@@ -190,8 +198,11 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
   if (wantTabs) {
     const reqPane = app.querySelector<HTMLElement>('[data-pane="requests"]')!;
     const badge = app.querySelector<HTMLElement>('.badge')!;
+    const api = requestsApi(p, mode);
     requests = mountRequests(reqPane, p, {
-      api: requestsApi(p, mode),
+      api,
+      // notifications when the host answers: real stays in a browser (the app's WebView cannot get web push)
+      push: mode === 'cloud' && !inApp && api?.subscribePush ? makePush(VAPID_PUBLIC_KEY, (sub) => api.subscribePush!(sub)) : null,
       t,
       lang,
       sourceLabel: (id) => orig.requests.presets.find((x) => x.id === id)?.label,
@@ -206,6 +217,12 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
         badge.textContent = String(n);
       },
     });
+  }
+  // opened from a notification: straight to that request
+  if (wantTabs && openFromLink) {
+    selectTab('requests');
+    if (openFromLink !== '1') requests?.openRequest(openFromLink);
+    openFromLink = '';
   }
   if (langHint && mode !== 'preview') showLangHint();
   if (mode !== 'preview') void saveForOffline(orig);
