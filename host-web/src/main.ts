@@ -21,7 +21,7 @@ import {
   type PropertyRow,
 } from './cloud';
 import { bindInbox, openInbox, startInbox, stopInbox } from './inbox';
-import { houseSummary, openBookings } from './bookings';
+import { bindRoomButtons, houseSummary, openBookings } from './bookings';
 import { addQuestion, bindEditorActions, closeEditor, editingStayId, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
 import { openStats } from './stats';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
@@ -198,6 +198,7 @@ async function renderStays() {
     el.querySelectorAll<HTMLElement>('.stay-card').forEach((card) => {
       const r = rows.find((x) => x.id === card.dataset.id)!;
       card.querySelector<HTMLButtonElement>('[data-open]')!.onclick = () => openStay(r);
+      if (bookings) bindRoomButtons(card, bookings, () => void renderStays());
       card.querySelector<HTMLButtonElement>('[data-new-guest]')!.onclick = () => void openBookings(r, { start: 'new', onChange: refreshSoon });
       card.querySelector<HTMLButtonElement>('[data-guests]')!.onclick = () => void openBookings(r, { onChange: refreshSoon });
       card.querySelector<HTMLButtonElement>('[data-stats]')!.onclick = () => openStats({ rows, propertyId: r.id, onAddFaq: addFaqTo(rows) });

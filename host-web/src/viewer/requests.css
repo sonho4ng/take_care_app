@@ -235,3 +235,5 @@
 .tcr-push .tcr-btn { flex: 0 0 auto; padding: 8px 14px !important; }
 .tcr-x { flex: 0 0 auto; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: var(--tc-ink-3); border-radius: 8px; }
 .tcr-scroll .tcr-push { margin-top: 14px; }
+/* stay changes: a quieter button under "Ask the host" */
+.tcr-ask.alt { background: var(--tc-card) !important; color: var(--tc-accent-ink) !important; border: 1px solid var(--tc-accent-line); box-shadow: none; margin-top: 10px; font-weight: 600; }

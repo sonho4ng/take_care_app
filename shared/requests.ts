@@ -47,9 +47,47 @@ export interface GuestRequest {
   /** after Done: true = the guest said all good, false = still not working (the request was reopened) */
   guest_ok?: boolean | null;
   done_at?: string | null;
+  /** a stay change (kind 'stay_change'): what the guest asked, and the host's answer */
+  change?: StayChange | null;
+  decision?: ChangeDecision | null;
 }
 
 export type EtaKind = 'within' | 'at';
+
+// ---------- stay changes (early check-in, late check-out, extra night, luggage) ----------
+export const CHANGE_KIND = 'stay_change';
+export type ChangeType = 'early_checkin' | 'late_checkout' | 'extra_night' | 'luggage';
+export const CHANGE_TYPES: ChangeType[] = ['early_checkin', 'late_checkout', 'extra_night', 'luggage'];
+
+export interface StayChange {
+  type: ChangeType;
+  /** wanted time 'HH:MM' (all but extra_night) */
+  time?: string;
+  /** extra nights */
+  nights?: number;
+  /** luggage: drop it before check-in, or leave it after check-out */
+  when?: 'before' | 'after';
+  /** the booking's times when the guest asked */
+  was?: { checkIn: string; checkOut: string; checkOutDate: string };
+}
+
+/** The host's answer: yes (the time / nights agreed, a fee if any) or no (the reason is a message). */
+export interface ChangeDecision {
+  ok: boolean;
+  time?: string;
+  nights?: number;
+  fee?: string;
+}
+
+export const CHANGE_ICON: Record<ChangeType, string> = { early_checkin: '🕘', late_checkout: '🕐', extra_night: '🌙', luggage: '🧳' };
+
+/** Times every 30 minutes from `from` to `to` ('HH:MM', both included). */
+export function halfHours(from: string, to: string): string[] {
+  const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+  const out: string[] = [];
+  for (let x = Math.ceil(m(from) / 30) * 30; x <= m(to); x += 30) out.push(`${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`);
+  return out;
+}
 
 /** Requests that are problems by default (the host can change it per button). */
 export const URGENT_KINDS = ['power', 'water_problem', 'wifi', 'ac'];
@@ -57,6 +95,8 @@ export const URGENT_KINDS = ['power', 'water_problem', 'wifi', 'ac'];
 export const CONFIRM_HOURS = 24;
 
 export const QUESTION_KIND = 'question';
+/** The old "Late check-out" button: replaced by stay changes (guests ask for a time; a yes moves the booking). */
+export const OLD_LATE_CHECKOUT = 'late_checkout';
 
 export const DEFAULT_PRESETS: RequestPreset[] = [
   { id: 'water', icon: '💧', label: 'Drinking water', enabled: true },
@@ -68,7 +108,6 @@ export const DEFAULT_PRESETS: RequestPreset[] = [
   { id: 'water_problem', icon: '🚿', label: 'No water / hot water', enabled: true, urgent: true },
   { id: 'wifi', icon: '📶', label: 'Wi-Fi problem', enabled: true, urgent: true },
   { id: 'ac', icon: '❄️', label: 'AC problem', enabled: true, urgent: true },
-  { id: 'late_checkout', icon: '🕐', label: 'Late check-out', enabled: true },
 ];
 
 export function defaultRequestSettings(): RequestSettings {
@@ -102,8 +141,8 @@ export const HOST_STATUS_LABEL: Record<RequestStatus, string> = {
 export const isUrgentPreset = (p: Pick<RequestPreset, 'id' | 'urgent'>) => p.urgent ?? URGENT_KINDS.includes(p.id);
 
 /** Still waiting for the guest's "Is everything OK now?" */
-export function awaitingConfirm(r: Pick<GuestRequest, 'status' | 'guest_ok' | 'done_at' | 'updated_at'>, now = Date.now()) {
-  if (r.status !== 'done' || r.guest_ok != null) return false;
+export function awaitingConfirm(r: Pick<GuestRequest, 'status' | 'guest_ok' | 'done_at' | 'updated_at' | 'kind'>, now = Date.now()) {
+  if (r.status !== 'done' || r.guest_ok != null || r.kind === CHANGE_KIND) return false;
   const at = Date.parse(r.done_at || r.updated_at);
   return !Number.isNaN(at) && now - at < CONFIRM_HOURS * 3600_000;
 }

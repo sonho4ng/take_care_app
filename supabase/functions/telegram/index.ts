@@ -3,6 +3,8 @@
 //                       replying to a request message sends the answer to the guest.
 //  - Database trigger:  {type:'notify', message_id} → tell the host's linked chats about a new guest message.
 //  - Database (pg_cron): {type:'remind', request_id, reason: 'unseen' | 'eta'} → remind the host.
+//  - Database (pg_cron): {type:'ready', booking_id} → arrival day, the room is not marked ready yet.
+//  - Stay changes (early check-in, late check-out…): ✅ Accept / ❌ Decline buttons (accept moves the booking).
 // Secrets (supabase secrets set …): TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, INTERNAL_SECRET, HOST_WEB_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -52,6 +54,19 @@ function keyboard(requestId: string, status: string) {
   return { inline_keyboard: rows };
 }
 
+/** A stay change: accept (the time the guest asked, no fee) or decline. Other times / a fee: in Take Care. */
+function changeKeyboard(requestId: string, clash = false) {
+  const rows: unknown[][] = [
+    clash
+      ? [{ text: '✅ Accept anyway', callback_data: `c:okf:${requestId}` }, { text: '❌ Decline', callback_data: `c:no:${requestId}` }]
+      : [{ text: '✅ Accept', callback_data: `c:ok:${requestId}` }, { text: '❌ Decline', callback_data: `c:no:${requestId}` }],
+  ];
+  if (/^https:\/\//.test(HOST_WEB_URL)) rows.push([{ text: 'Other time / fee: open Take Care', url: `${HOST_WEB_URL}?requests=${requestId}` }]);
+  return { inline_keyboard: rows };
+}
+const keyboardFor = (r: { id: string; status: string; kind?: string }) =>
+  r.kind === 'stay_change' ? (r.status === 'done' || r.status === 'cancelled' ? { inline_keyboard: [] } : changeKeyboard(r.id)) : keyboard(r.id, r.status);
+
 /** Chats linked to this host. */
 async function chatsOf(owner: string): Promise<number[]> {
   const { data } = await db.from('telegram_links').select('chat_id').eq('owner', owner);
@@ -67,7 +82,7 @@ async function isLinked(chatId: number, owner: string) {
 async function notify(messageId: number) {
   const { data: m } = await db
     .from('request_messages')
-    .select('id, body, translated, sender, request_id, requests(id, owner, title, icon, status, urgent, properties(code, data->>name))')
+    .select('id, body, translated, sender, request_id, requests(id, owner, kind, title, icon, status, urgent, properties(code, data->>name), bookings(guest_name, code))')
     .eq('id', messageId)
     .maybeSingle();
   // deno-lint-ignore no-explicit-any
@@ -76,10 +91,13 @@ async function notify(messageId: number) {
   const { count } = await db.from('request_messages').select('id', { count: 'exact', head: true }).eq('request_id', r.id);
   const first = (count ?? 1) <= 1;
   const stay = r.properties?.name || r.properties?.code || 'your stay';
+  const guest = r.bookings ? ` · ${esc(r.bookings.guest_name || r.bookings.code)}` : '';
   const head = first
-    ? r.urgent
-      ? `🚨 <b>Problem reported</b> · ${esc(stay)}`
-      : `🛎 <b>New request</b> · ${esc(stay)}`
+    ? r.kind === 'stay_change'
+      ? `🗓 <b>Stay change</b> · ${esc(stay)}${guest}`
+      : r.urgent
+        ? `🚨 <b>Problem reported</b> · ${esc(stay)}`
+        : `🛎 <b>New request</b> · ${esc(stay)}`
     : `💬 <b>Guest message</b> · ${esc(stay)}`;
   // a translated message: the translation, then the original in small print
   const quote =
@@ -91,7 +109,7 @@ async function notify(messageId: number) {
   const text = `${head}\n${esc(r.icon)} <b>${esc(r.title)}</b>${quote}\n\n<i>Reply to this message to answer the guest.</i>`;
 
   for (const chatId of await chatsOf(r.owner)) {
-    const sent = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboard(r.id, r.status) });
+    const sent = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboardFor(r) });
     if (sent.ok) {
       await db.from('telegram_sent').upsert({ chat_id: chatId, message_id: sent.result.message_id, request_id: r.id });
     }
@@ -102,7 +120,7 @@ async function notify(messageId: number) {
 async function remind(requestId: string, reason: string) {
   const { data: r } = await db
     .from('requests')
-    .select('id, owner, title, icon, status, urgent, created_at, eta_at, properties(code, data->>name, data->>timeZone)')
+    .select('id, owner, kind, title, icon, status, urgent, created_at, eta_at, properties(code, data->>name, data->>timeZone)')
     .eq('id', requestId)
     .maybeSingle();
   if (!r) return;
@@ -126,8 +144,29 @@ ${esc(r.icon)} <b>${esc(r.title)}</b>
 
 <i>Tap Done when it is sorted, or give a new time.</i>`;
   for (const chatId of await chatsOf(r.owner)) {
-    const sent = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboard(r.id, r.status) });
+    const sent = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboardFor(r) });
     if (sent.ok) await db.from('telegram_sent').upsert({ chat_id: chatId, message_id: sent.result.message_id, request_id: r.id });
+  }
+}
+
+/** Morning of the arrival day: the room is not marked ready yet. */
+async function readyReminder(bookingId: string) {
+  const { data: b } = await db
+    .from('bookings')
+    .select('id, owner, code, guest_name, check_in_at, room_ready_at, properties(code, data->>name, data->>timeZone)')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (!b || b.room_ready_at) return;
+  // deno-lint-ignore no-explicit-any
+  const p: any = b.properties;
+  const stay = p?.name || p?.code || 'your stay';
+  const at = new Date(b.check_in_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: p?.timeZone || 'Asia/Ho_Chi_Minh' });
+  const text = `🧹 <b>Guest arriving today</b> · ${esc(stay)}
+${esc(b.guest_name || b.code)} · check-in ${at}
+
+<i>The guest sees "Your room is being cleaned". Tap when it is ready: they get a notification.</i>`;
+  for (const chatId of await chatsOf(b.owner)) {
+    await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '✅ Room ready', callback_data: `r:1:${b.id}` }]] } });
   }
 }
 
@@ -198,6 +237,8 @@ async function onUpdate(u: any) {
 async function onButton(q: any) {
   const [action, value, requestId] = String(q.data ?? '').split(':');
   const chatId: number | undefined = q.message?.chat?.id;
+  if (action === 'r') return onRoomReady(q, requestId);
+  if (action === 'c') return onChange(q, value, requestId);
   const minutes = action === 'e' ? Number(value) : 0;
   const status = action === 'e' ? 'in_progress' : value;
   if (!chatId || !requestId || !['in_progress', 'done'].includes(status) || (action === 'e' && !(minutes > 0 && minutes <= 240)))
@@ -220,6 +261,66 @@ async function onButton(q: any) {
   await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: keyboard(requestId, status) });
 }
 
+// deno-lint-ignore no-explicit-any
+async function onRoomReady(q: any, bookingId: string) {
+  const chatId: number | undefined = q.message?.chat?.id;
+  const { data: b } = await db.from('bookings').select('id, owner, room_ready_at').eq('id', bookingId).maybeSingle();
+  if (!chatId || !b || !(await isLinked(chatId, b.owner))) {
+    return tg('answerCallbackQuery', { callback_query_id: q.id, text: 'This booking is no longer available.' });
+  }
+  if (!b.room_ready_at) await db.from('bookings').update({ room_ready_at: new Date().toISOString() }).eq('id', bookingId);
+  await tg('answerCallbackQuery', { callback_query_id: q.id, text: 'Room marked ready. The guest has been told.' });
+  await tg('editMessageReplyMarkup', {
+    chat_id: chatId,
+    message_id: q.message.message_id,
+    reply_markup: { inline_keyboard: [[{ text: '✅ Marked ready', callback_data: `r:1:${bookingId}` }]] },
+  });
+}
+
+/** ✅ Accept (the guest's time, no fee) / ❌ Decline a stay change. Overlap with another guest: ask again. */
+// deno-lint-ignore no-explicit-any
+async function onChange(q: any, value: string, requestId: string) {
+  const chatId: number | undefined = q.message?.chat?.id;
+  const { data: r } = await db.from('requests').select('id, owner, status').eq('id', requestId).maybeSingle();
+  if (!chatId || !r || !(await isLinked(chatId, r.owner))) {
+    return tg('answerCallbackQuery', { callback_query_id: q.id, text: 'This request is no longer available.' });
+  }
+  const done = { inline_keyboard: [] };
+  if (r.status === 'cancelled' || r.status === 'done') {
+    await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: done });
+    return tg('answerCallbackQuery', {
+      callback_query_id: q.id,
+      text: r.status === 'cancelled' ? 'The guest cancelled this request.' : 'Already answered.',
+      show_alert: true,
+    });
+  }
+  const ok = value !== 'no';
+  const { data, error } = await db.rpc('decide_change', { p_request: requestId, p_ok: ok, p_force: value === 'okf' });
+  if (error) return tg('answerCallbackQuery', { callback_query_id: q.id, text: error.message, show_alert: true });
+  if (data?.clash) {
+    const c = data.clash;
+    const { data: tzRow } = await db.from('requests').select('properties(data->>timeZone)').eq('id', requestId).maybeSingle();
+    // deno-lint-ignore no-explicit-any
+    const tz = (tzRow?.properties as any)?.timeZone || 'Asia/Ho_Chi_Minh';
+    const f = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz });
+    await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: changeKeyboard(requestId, true) });
+    return tg('answerCallbackQuery', {
+      callback_query_id: q.id,
+      text: `This overlaps with ${c.name || c.code} (${f(c.check_in_at)} → ${f(c.check_out_at)}). Tap "Accept anyway" to save it.`,
+      show_alert: true,
+    });
+  }
+  await tg('editMessageReplyMarkup', {
+    chat_id: chatId,
+    message_id: q.message.message_id,
+    reply_markup: { inline_keyboard: [[{ text: ok ? '✅ Accepted' : '❌ Declined', callback_data: 'x' }]] },
+  });
+  await tg('answerCallbackQuery', {
+    callback_query_id: q.id,
+    text: ok ? 'Accepted. The guest’s times are updated.' : 'Declined. Reply to this message to tell the guest why.',
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok');
   const body = await req.json().catch(() => null);
@@ -228,6 +329,7 @@ Deno.serve(async (req) => {
       if (!INTERNAL_SECRET || req.headers.get('x-internal-secret') !== INTERNAL_SECRET) return new Response('forbidden', { status: 403 });
       if (body?.type === 'notify') await notify(Number(body.message_id));
       if (body?.type === 'remind') await remind(String(body.request_id), String(body.reason));
+      if (body?.type === 'ready') await readyReminder(String(body.booking_id));
       return new Response('ok');
     }
     if (!WEBHOOK_SECRET || req.headers.get('x-telegram-bot-api-secret-token') !== WEBHOOK_SECRET) {

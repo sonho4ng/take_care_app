@@ -3,6 +3,11 @@
 // Emoji the host picked themselves (custom request buttons) are still shown as they are.
 import {
   AirVent,
+  CalendarDays,
+  LogIn,
+  Luggage,
+  Moon,
+  Sparkles,
   Bath,
   BedDouble,
   BroomSparkles,
@@ -109,6 +114,21 @@ export const I = {
   eat: svg(Utensils),
   drink: svg(Coffee),
   fun: svg(FerrisWheel),
+  calendar: svg(CalendarDays),
+  sparkles: svg(Sparkles),
+  broom: svg(BroomSparkles),
+  checkIn: svg(LogIn),
+  checkOut: svg(LogOut),
+  moon: svg(Moon),
+  luggage: svg(Luggage),
+};
+
+/** Icon of a stay change (early check-in, late check-out, extra night, luggage). */
+export const CHANGE_ICONS: Record<string, string> = {
+  early_checkin: I.checkIn,
+  late_checkout: I.checkOut,
+  extra_night: I.moon,
+  luggage: I.luggage,
 };
 
 const TYPE: Record<EntityType, string> = {

@@ -1,5 +1,6 @@
 // Push notifications to guests (web push), called by the database (see 20261213000000_request_care.sql):
-//   { request_id, event: 'seen' | 'in_progress' | 'eta' | 'done' | 'message' }
+//   { request_id, event: 'seen' | 'in_progress' | 'eta' | 'done' | 'message' | 'change_ok' | 'change_no' }
+//   { booking_id, event: 'ready' }   (20261214000000_stay_care.sql: the host marked the room ready)
 // The notification says only what changed, in the guest's language (no message text: it may not be translated yet).
 // Secrets (supabase secrets set …): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:you@example.com), INTERNAL_SECRET.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -18,6 +19,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     eta_at: 'Your host will come at {time}.',
     done: 'Done. Is everything OK now?',
     message: 'New message from your host.',
+    ready: 'Your room is ready. Welcome!',
+    ready_from: 'Your room is ready. You can go in from {time}.',
+    change_ok: 'Your host said yes to your request. Tap to see the details.',
+    change_no: 'Your host could not accept your request.',
   },
   vi: {
     seen: 'Chủ nhà đã xem yêu cầu của bạn.',
@@ -26,6 +31,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     eta_at: 'Chủ nhà sẽ đến lúc {time}.',
     done: 'Đã xong. Mọi thứ ổn chưa?',
     message: 'Chủ nhà vừa nhắn cho bạn.',
+    ready: 'Phòng của bạn đã sẵn sàng. Chào mừng bạn!',
+    ready_from: 'Phòng của bạn đã sẵn sàng. Bạn có thể vào từ {time}.',
+    change_ok: 'Chủ nhà đã đồng ý yêu cầu của bạn. Bấm để xem chi tiết.',
+    change_no: 'Chủ nhà chưa thể đáp ứng yêu cầu của bạn.',
   },
   zh: {
     seen: '房东已查看您的请求。',
@@ -34,6 +43,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     eta_at: '房东将于 {time} 到达。',
     done: '已完成。现在一切正常吗？',
     message: '房东给您发了新消息。',
+    ready: '您的房间已准备好。欢迎入住！',
+    ready_from: '您的房间已准备好，{time} 起可以入住。',
+    change_ok: '房东已同意您的请求。点击查看详情。',
+    change_no: '房东无法满足您的请求。',
   },
   ko: {
     seen: '호스트가 요청을 확인했습니다.',
@@ -42,6 +55,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     eta_at: '호스트가 {time}에 방문할 예정입니다.',
     done: '완료되었습니다. 이제 괜찮으신가요?',
     message: '호스트에게서 새 메시지가 왔습니다.',
+    ready: '객실이 준비되었습니다. 환영합니다!',
+    ready_from: '객실이 준비되었습니다. {time}부터 입실하실 수 있습니다.',
+    change_ok: '호스트가 요청을 수락했습니다. 눌러서 자세히 보세요.',
+    change_no: '호스트가 요청을 수락하지 못했습니다.',
   },
   ja: {
     seen: 'ホストがリクエストを確認しました。',
@@ -50,6 +67,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     eta_at: 'ホストが {time} に伺います。',
     done: '対応が完了しました。問題は解決しましたか？',
     message: 'ホストから新しいメッセージがあります。',
+    ready: 'お部屋の準備ができました。ようこそ！',
+    ready_from: 'お部屋の準備ができました。{time} から入室できます。',
+    change_ok: 'ホストがリクエストを承認しました。タップして詳細を確認してください。',
+    change_no: 'ホストはリクエストに応じられませんでした。',
   },
   fr: {
     seen: 'Votre hôte a vu votre demande.',
@@ -58,6 +79,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     eta_at: 'Votre hôte passera à {time}.',
     done: 'C’est fait. Tout va bien maintenant ?',
     message: 'Nouveau message de votre hôte.',
+    ready: 'Votre logement est prêt. Bienvenue !',
+    ready_from: 'Votre logement est prêt. Vous pouvez entrer à partir de {time}.',
+    change_ok: 'Votre hôte a accepté votre demande. Touchez pour voir les détails.',
+    change_no: 'Votre hôte ne peut pas accepter votre demande.',
   },
 };
 const LOCALE: Record<Lang, string> = { vi: 'vi-VN', en: 'en-GB', zh: 'zh-CN', ko: 'ko-KR', ja: 'ja-JP', fr: 'fr-FR' };
@@ -83,15 +108,41 @@ async function send(requestId: string, event: string) {
       time = new Date(q.eta_at).toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', timeZone: prop?.timeZone || 'Asia/Ho_Chi_Minh' });
     }
     const body = (TEXT[lang][key] ?? TEXT[lang].message).replace('{time}', time);
-    const payload = JSON.stringify({ title: prop?.name || 'Take Care', body, tag: `req-${q.id}`, code, request: q.id });
-    try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 6 * 3600, urgency: 'high' });
-    } catch (e) {
-      // deno-lint-ignore no-explicit-any
-      const status = (e as any)?.statusCode;
-      if (status === 404 || status === 410) await db.from('push_subs').delete().eq('endpoint', s.endpoint); // unsubscribed / expired
-      else console.error('push', status, String(e));
-    }
+    const isChange = event === 'change_ok' || event === 'change_no';
+    await deliver(s, { title: prop?.name || 'Take Care', body, tag: `req-${q.id}`, code, request: isChange ? '' : q.id });
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+async function deliver(s: { endpoint: string; p256dh: string; auth: string }, msg: Record<string, any>) {
+  try {
+    await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 6 * 3600, urgency: 'high' });
+  } catch (e) {
+    // deno-lint-ignore no-explicit-any
+    const status = (e as any)?.statusCode;
+    if (status === 404 || status === 410) await db.from('push_subs').delete().eq('endpoint', s.endpoint); // unsubscribed / expired
+    else console.error('push', status, String(e));
+  }
+}
+
+/** The room is ready: every phone of this booking. Before check-in time: "you can go in from 14:00". */
+async function sendBooking(bookingId: string, event: string) {
+  if (event !== 'ready') return;
+  const { data: b } = await db
+    .from('bookings')
+    .select('id, code, check_in_at, room_ready_at, properties(data->>name, data->>timeZone)')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (!b?.room_ready_at) return;
+  // deno-lint-ignore no-explicit-any
+  const prop: any = b.properties;
+  const { data: subs } = await db.from('push_subs').select('endpoint, p256dh, auth, lang').eq('booking_id', b.id);
+  const early = Date.now() < Date.parse(b.check_in_at);
+  for (const s of subs ?? []) {
+    const lang = (s.lang in TEXT ? s.lang : 'en') as Lang;
+    const time = new Date(b.check_in_at).toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', timeZone: prop?.timeZone || 'Asia/Ho_Chi_Minh' });
+    const body = TEXT[lang][early ? 'ready_from' : 'ready'].replace('{time}', time);
+    await deliver(s, { title: prop?.name || 'Take Care', body, tag: `ready-${b.id}`, code: b.code, request: '' });
   }
 }
 
@@ -101,6 +152,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => null);
   try {
     if (body?.request_id) await send(String(body.request_id), String(body.event ?? 'message'));
+    else if (body?.booking_id) await sendBooking(String(body.booking_id), String(body.event ?? ''));
   } catch (e) {
     console.error(e);
   }

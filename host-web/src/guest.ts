@@ -12,8 +12,9 @@ import { DEFAULT_PRESETS } from '../../shared/requests';
 import { HTML_LANG, LANGS, guessLang, isLang, makeT, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
-import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, fetchStayLang, trackStats } from './cloud';
+import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, trackStats } from './cloud';
 import { makePush } from './viewer/push';
+import { demoStayApi, mountStayCard } from './viewer/stayCard';
 import { startTracker, type Tracker } from './viewer/tracker';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
@@ -35,6 +36,12 @@ let lang: Lang = 'en';
 /** ?tab=requests (&request=id): open the Requests tab (a tapped notification) */
 let openFromLink = params.get('tab') === 'requests' ? params.get('request') || '1' : '';
 navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type === 'open-home') {
+    // room ready / a stay change answered: the card on Home
+    app.querySelector<HTMLElement>('[data-tab="home"]')?.click();
+    stayCard?.refresh();
+    return;
+  }
   if (e.data?.type !== 'open-request') return;
   app.querySelector<HTMLElement>('[data-tab="requests"]')?.click();
   if (e.data.request) requests?.openRequest(e.data.request);
@@ -54,6 +61,7 @@ let requests: ReturnType<typeof mountRequests> | null = null;
 let faq: ReturnType<typeof mountFaq> | null = null;
 let nearby: ReturnType<typeof mountNearby> | null = null;
 let contact: ReturnType<typeof mountContact> | null = null;
+let stayCard: ReturnType<typeof mountStayCard> | null = null;
 let shellFor = ''; // code the shell was built for
 /** statistics for the host (real stays only: not the demo, not the host preview) */
 let tracker: Tracker | null = null;
@@ -140,7 +148,9 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
   // the house code (QR at the door) opens the guide only: requests need the guest's personal link
   const wantTabs = p.requests.enabled && access === 'open' && orig.codeKind !== 'house';
   const wantNearby = hasNearby(p);
-  const key = `${p.code}|${wantTabs}|${wantNearby}|${mode}`;
+  // "Your stay" on Home (countdown, room ready, stay changes): a guest's personal link, or the demo
+  const wantCard = (mode === 'cloud' && cloudConfigured && orig.codeKind === 'booking') || mode === 'demo';
+  const key = `${p.code}|${wantTabs}|${wantNearby}|${wantCard}|${mode}`;
   if (viewer && shellFor === key) {
     viewer.update(p, orig);
     requests?.update(p);
@@ -178,6 +188,22 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     app.querySelector<HTMLElement>('.tcg-hint')?.remove(); // the hint is for the first screen only
   };
   app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => selectTab(b.dataset.tab!)));
+  // notifications (the host answered, the room is ready): real stays in a browser (the app's WebView cannot get web push)
+  const cloudApi = mode === 'cloud' && cloudConfigured ? cloudRequestsApi(p.code, lang) : null;
+  const push = cloudApi && !inApp ? makePush(VAPID_PUBLIC_KEY, (sub) => cloudApi.subscribePush!(sub)) : null;
+  if (wantCard) {
+    stayCard = mountStayCard({
+      api: mode === 'demo' ? demoStayApi(p.info.checkIn || '14:00', p.info.checkOut || '12:00') : cloudStayApi(p.code, lang),
+      t,
+      lang,
+      locale: HTML_LANG[lang],
+      canAsk: p.requests.enabled,
+      push,
+      cacheKey: `take-care-staystatus:${p.code}`,
+      // a stay change was accepted: the times (and when the door code shows) moved
+      onTimesChanged: mode === 'cloud' ? () => void openStay(p.code) : undefined,
+    });
+  }
   faq = mountFaq(app.querySelector<HTMLElement>('[data-pane="faq"]')!, p, {
     t,
     locale: HTML_LANG[lang],
@@ -202,7 +228,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     requests = mountRequests(reqPane, p, {
       api,
       // notifications when the host answers: real stays in a browser (the app's WebView cannot get web push)
-      push: mode === 'cloud' && !inApp && api?.subscribePush ? makePush(VAPID_PUBLIC_KEY, (sub) => api.subscribePush!(sub)) : null,
+      push,
       t,
       lang,
       sourceLabel: (id) => orig.requests.presets.find((x) => x.id === id)?.label,
@@ -212,6 +238,13 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
           : mode === 'preview'
             ? t('Preview: this is what guests see. Nothing is sent from here.')
             : undefined,
+      onStayChange: stayCard
+        ? () => {
+            selectTab('home');
+            viewer?.goTo(p.root.id);
+            stayCard?.focus();
+          }
+        : undefined,
       onUnread: (n) => {
         badge.hidden = n === 0;
         badge.textContent = String(n);
@@ -235,6 +268,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     onOpen: (id) => tracker?.track('entity', id, 'open'),
     onSearch,
     footNote: mode === 'cloud' ? t('Your host sees only overall view counts, never who you are.') : undefined,
+    topCard: stayCard?.el ?? null,
     onLanguage: mode === 'preview' ? undefined : () => void changeLanguage(),
     langName: LANGS.find((l) => l.code === lang)?.name,
     locale: HTML_LANG[lang],
@@ -321,6 +355,8 @@ function destroyAll() {
   nearby = null;
   contact?.destroy();
   contact = null;
+  stayCard?.destroy();
+  stayCard = null;
   viewer = null;
   requests = null;
   faq = null;

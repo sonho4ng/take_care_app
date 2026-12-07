@@ -138,14 +138,17 @@ self.addEventListener('notificationclick', (event) => {
   const { code, request } = event.notification.data || {};
   const url = new URL('guest.html', self.registration.scope);
   if (code) url.searchParams.set('code', code);
-  url.searchParams.set('tab', 'requests');
-  if (request) url.searchParams.set('request', request);
+  // a request → that request; room ready / a stay change answered → Home (the stay card)
+  if (request) {
+    url.searchParams.set('tab', 'requests');
+    url.searchParams.set('request', request);
+  }
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const open = wins.find((w) => new URL(w.url).pathname.endsWith('/guest.html'));
       if (open) {
-        open.postMessage({ type: 'open-request', request });
+        open.postMessage(request ? { type: 'open-request', request } : { type: 'open-home' });
         return open.focus();
       }
       return self.clients.openWindow(url.href);

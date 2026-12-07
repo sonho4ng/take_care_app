@@ -1,8 +1,9 @@
 // Host "Requests" inbox: guest requests and questions from all stays, live.
 // New guest messages: chime + browser notification + red badge. Telegram is set up from here too.
-import { HOST_STATUS_LABEL, QUICK_REPLIES, isOpen } from '../../shared/requests';
+import { CHANGE_KIND, HOST_STATUS_LABEL, QUICK_REPLIES, isOpen } from '../../shared/requests';
 import {
   TELEGRAM_BOT,
+  decideChange,
   deleteRequest,
   listRequests,
   listTelegramChats,
@@ -206,8 +207,56 @@ function render() {
 const hm = (iso: string, r: HostRequest) =>
   new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: r.properties?.tz || 'Asia/Ho_Chi_Minh' });
 
+/** A stay change: the host's answer in one line ("✅ Accepted · 11:00 · fee 200,000đ"). */
+function changeLine(r: HostRequest): string {
+  const d = r.decision;
+  if (!d) return '';
+  if (!d.ok) return `❌ ${esc(t('Declined'))}`;
+  const parts = [`✅ ${esc(t('Accepted'))}`];
+  if (d.time) parts.push(esc(d.time));
+  if (d.nights) parts.push(esc(t('+{n} night(s)', { n: d.nights })));
+  if (d.fee) parts.push(esc(t('Fee: {fee}', { fee: d.fee })));
+  return parts.join(' · ');
+}
+
+/** "Thu 24/12 14:00" from the booking's local date and time. */
+function bookingWhen(date?: string, time?: string) {
+  if (!date) return time?.slice(0, 5) ?? '';
+  const [y, m, d] = date.split('-').map(Number);
+  return `${new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'numeric' })} ${time?.slice(0, 5) ?? ''}`;
+}
+
+/** Yes / no for a stay change (early check-in, late check-out, extra night, luggage). */
+function changeBox(r: HostRequest): string {
+  const c = r.change;
+  if (!c) return '';
+  const b = r.bookings;
+  const now = b?.check_in_date
+    ? `<p class="muted small">${esc(t('This guest now: check-in {in} · check-out {out}', { in: bookingWhen(b.check_in_date, b.check_in_time), out: bookingWhen(b.check_out_date, b.check_out_time) }))}</p>`
+    : '';
+  if (!isOpen(r.status)) return `<div class="req-change">${now}<p class="req-change-done">${changeLine(r) || esc(t(HOST_STATUS_LABEL[r.status]))}</p></div>`;
+  const field =
+    c.type === 'extra_night'
+      ? `<label>${t('Nights')} <input type="number" id="ch-nights" min="1" max="14" value="${c.nights ?? 1}"></label>`
+      : `<label>${t('Time')} <input type="time" id="ch-time" value="${esc(c.time ?? '')}"></label>`;
+  return `<div class="req-change">
+    ${now}
+    <div class="req-change-row">
+      ${field}
+      <input id="ch-fee" maxlength="60" placeholder="${esc(t('Fee, if any (e.g. 200,000đ)'))}">
+      <button class="primary" id="ch-yes">✅ ${t('Accept')}</button>
+    </div>
+    <div class="req-change-row">
+      <input id="ch-reason" maxlength="500" placeholder="${esc(t('Reason (optional, the guest sees it translated)'))}">
+      <button id="ch-no">❌ ${t('Decline')}</button>
+    </div>
+    <p class="muted small">${t('Accept changes this guest’s times right away: the door code and Wi-Fi password follow the new times.')}</p>
+  </div>`;
+}
+
 /** Expected time / the guest's answer after Done, in one short line ('' when nothing to say). */
 function extraLine(r: HostRequest): string {
+  if (r.kind === CHANGE_KIND) return changeLine(r);
   const reopened = r.status === 'in_progress' && r.guest_ok === false ? `↩️ ${esc(t('Guest says it is still not working'))}` : '';
   if (r.status === 'in_progress' && r.eta_at) {
     const late = Date.parse(r.eta_at) < Date.now();
@@ -274,13 +323,19 @@ function renderThread() {
       ${r.bookings?.guest_phone ? `<a class="btn-link small" href="tel:${esc(r.bookings.guest_phone.replace(/[^\d+]/g, ''))}">📞 ${esc(r.bookings.guest_phone)}</a>` : ''}
       <span class="req-chip s-${r.status}">${esc(t(HOST_STATUS_LABEL[r.status]))}</span>
     </div>
-    <div class="req-status-row">
+    ${
+      r.kind === CHANGE_KIND
+        ? changeBox(r)
+        : `<div class="req-status-row">
       ${statusBtn('in_progress', '🔧 ' + esc(t('In progress')))}
       ${statusBtn('done', '✅ ' + esc(t('Done')))}
       <span class="muted">${t('The guest sees the status right away.')}</span>
-    </div>
+    </div>`
+    }
     ${
-      isOpen(r.status)
+      r.kind === CHANGE_KIND
+        ? ''
+        : isOpen(r.status)
         ? `<div class="req-eta">
       <span>⏱ ${t('Expected time')}:</span>
       ${[15, 30, 60].map((m) => `<button class="small" data-eta="${m}">${m < 60 ? t('{n} min', { n: m }) : t('1 hour')}</button>`).join('')}
@@ -319,6 +374,25 @@ function renderThread() {
     document.body.classList.remove('req-thread-open');
     render();
   };
+  const decide = async (ok: boolean) => {
+    const v = (id: string) => el.querySelector<HTMLInputElement>('#' + id)?.value.trim() ?? '';
+    const a = { time: v('ch-time') || undefined, nights: v('ch-nights') ? Number(v('ch-nights')) : undefined, fee: v('ch-fee'), reason: v('ch-reason') };
+    if (ok && r.change?.type !== 'extra_night' && !a.time) return alert(t('Choose a time.'));
+    try {
+      let res = await decideChange(r.id, ok, a);
+      if (res.clash) {
+        const c = res.clash;
+        const fmt = (iso: string) => new Date(iso).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+        if (!confirm(t('The new times overlap with {name} ({dates}). Accept anyway?', { name: c.name || c.code, dates: `${fmt(c.check_in_at)} → ${fmt(c.check_out_at)}` }))) return;
+        res = await decideChange(r.id, ok, { ...a, force: true });
+      }
+      await reload();
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
+  el.querySelector<HTMLButtonElement>('#ch-yes')?.addEventListener('click', () => void decide(true));
+  el.querySelector<HTMLButtonElement>('#ch-no')?.addEventListener('click', () => void decide(false));
   el.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((b) => {
     b.onclick = async () => {
       const s = b.dataset.status as 'in_progress' | 'done';

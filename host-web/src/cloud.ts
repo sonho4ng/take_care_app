@@ -1,8 +1,9 @@
 // Everything that talks to Supabase (login, properties, photo/video uploads, guest requests).
 import { createClient, type Session } from '@supabase/supabase-js';
 import type { Booking, Img, Property } from '../../shared/types';
-import type { EtaKind, GuestRequest, RequestMessage, RequestStatus } from '../../shared/requests';
+import type { ChangeDecision, EtaKind, GuestRequest, RequestMessage, RequestStatus, StayChange } from '../../shared/requests';
 import type { RequestsApi } from './viewer/requests';
+import type { StayApi, StayStatus } from './viewer/stayCard';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -110,8 +111,11 @@ export async function deleteProperty(id: string) {
 }
 
 // ---------------- bookings (each guest: own code and dates) ----------------
-const BOOKING_COLS =
+const BOOKING_BASE =
   'id, property_id, code, guest_name, guest_phone, check_in_date, check_in_time, check_out_date, check_out_time, check_in_at, check_out_at, active_from, active_until, created_at';
+/** with the room status (20261214000000_stay_care.sql); without it until that file was run */
+let BOOKING_COLS = `${BOOKING_BASE}, room_ready_at`;
+const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at/.test(e.message);
 
 export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
 
@@ -125,27 +129,45 @@ function bookingError(error: { code?: string; message: string }): Error {
 
 /** Bookings of all the host's stays that end after `since` (default: 30 days ago), soonest first. */
 export async function listBookings(propertyId?: string, since = new Date(Date.now() - 30 * 86400_000)): Promise<Booking[]> {
-  let q = sb().from('bookings').select(BOOKING_COLS).gte('check_out_at', since.toISOString()).order('check_in_at');
-  if (propertyId) q = q.eq('property_id', propertyId);
-  const { data, error } = await q;
+  const run = () => {
+    let q = sb().from('bookings').select(BOOKING_COLS).gte('check_out_at', since.toISOString()).order('check_in_at');
+    if (propertyId) q = q.eq('property_id', propertyId);
+    return q;
+  };
+  let { data, error } = await run();
+  if (error && BOOKING_COLS !== BOOKING_BASE && noReadyColumn(error)) {
+    BOOKING_COLS = BOOKING_BASE;
+    ({ data, error } = await run());
+  }
   if (error) {
     if (error.code === '42P01' || error.code === 'PGRST205') throw bookingError({ ...error, code: '42P01', message: 'bookings' });
     throw bookingError(error);
   }
-  return (data ?? []) as Booking[];
+  return (data ?? []) as unknown as Booking[];
 }
 
 /** New booking. A taken code (very rare with random codes) is reported as a 23505 error. */
 export async function createBooking(propertyId: string, b: BookingInput): Promise<Booking> {
   const { data, error } = await sb().from('bookings').insert({ property_id: propertyId, ...b }).select(BOOKING_COLS).single();
   if (error) throw Object.assign(bookingError(error), { code: error.code });
-  return data as Booking;
+  return data as unknown as Booking;
 }
 
 export async function updateBooking(id: string, b: Partial<BookingInput>): Promise<Booking> {
   const { data, error } = await sb().from('bookings').update(b).eq('id', id).select(BOOKING_COLS).single();
   if (error) throw bookingError(error);
-  return data as Booking;
+  return data as unknown as Booking;
+}
+
+/** "Room ready" (only the host marks it; the guest sees it on Home and gets a notification), or back to "being cleaned". */
+export async function setRoomReady(id: string, ready: boolean): Promise<string | null> {
+  const at = ready ? new Date().toISOString() : null;
+  const { error } = await sb().from('bookings').update({ room_ready_at: at }).eq('id', id);
+  if (error) {
+    if (noReadyColumn(error)) throw new Error('The database is not updated yet: run supabase/migrations/20261214000000_stay_care.sql (see README).');
+    throw new Error(error.message);
+  }
+  return at;
 }
 
 export async function deleteBooking(id: string) {
@@ -368,6 +390,28 @@ export function cloudRequestsApi(code: string, lang?: string): RequestsApi {
   };
 }
 
+/** The guest's booking: times, room status, stay changes (20261214000000_stay_care.sql). */
+export function cloudStayApi(code: string, lang?: string): StayApi {
+  const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await sb().rpc(fn, { p_code: code, p_token: guestToken(), ...args });
+    if (error) throw new Error(error.message);
+    return data as T;
+  };
+  return {
+    status: async () => {
+      try {
+        return await call<StayStatus | null>('guest_stay_status', {});
+      } catch (e) {
+        // database not updated yet: no card
+        if (/guest_stay_status|schema cache|does not exist/i.test((e as Error).message)) return null;
+        throw e;
+      }
+    },
+    createChange: (change, note) => call<string>('guest_create_change', { p_change: change, p_note: note, p_lang: lang ?? 'en' }),
+    cancel: (requestId) => call<void>('guest_cancel_request', { p_request: requestId }),
+  };
+}
+
 /** Public key for web push (VITE_VAPID_PUBLIC_KEY); '' = push is not set up. */
 export const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? '';
 
@@ -384,13 +428,15 @@ export interface HostRequest {
   updated_at: string;
   guest_lang?: string;
   properties: { code: string; name: string | null; lang?: string | null; tz?: string | null } | null;
-  bookings?: { code: string; guest_name: string; guest_phone: string } | null;
+  bookings?: { code: string; guest_name: string; guest_phone: string; check_in_date?: string; check_in_time?: string; check_out_date?: string; check_out_time?: string } | null;
   request_messages: (RequestMessage & { via: string })[];
   urgent?: boolean;
   eta_at?: string | null;
   eta_kind?: EtaKind | null;
   guest_ok?: boolean | null;
   done_at?: string | null;
+  change?: StayChange | null;
+  decision?: ChangeDecision | null;
 }
 
 export async function listRequests(): Promise<HostRequest[]> {
@@ -404,9 +450,16 @@ export async function listRequests(): Promise<HostRequest[]> {
       .order('id', { referencedTable: 'request_messages', ascending: true })
       .limit(200);
   const msgCols = 'request_messages(id, sender, body, via, created_at, lang, translated, tr_lang)';
+  const care = 'urgent, eta_at, eta_kind, guest_ok, done_at';
   let { data, error } = await query(
-    `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, urgent, eta_at, eta_kind, guest_ok, done_at, properties(code, name:data->>name, lang:data->>lang, tz:data->>timeZone), bookings(code, guest_name, guest_phone), ${msgCols}`,
+    `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, ${care}, change, decision, properties(code, name:data->>name, lang:data->>lang, tz:data->>timeZone), bookings(code, guest_name, guest_phone, check_in_date, check_in_time, check_out_date, check_out_time), ${msgCols}`,
   );
+  if (error) {
+    // database not updated yet (20261214000000_stay_care.sql): without stay changes
+    ({ data, error } = await query(
+      `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, ${care}, properties(code, name:data->>name, lang:data->>lang, tz:data->>timeZone), bookings(code, guest_name, guest_phone), ${msgCols}`,
+    ));
+  }
   if (error) {
     // database not updated yet (20261213000000_request_care.sql): without urgent / expected time / guest's answer
     ({ data, error } = await query(
@@ -427,6 +480,25 @@ export async function listRequests(): Promise<HostRequest[]> {
   }
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as HostRequest[];
+}
+
+/** Yes / no to a stay change. Yes moves the booking's times. { clash } = the new times overlap another guest (nothing saved). */
+export async function decideChange(
+  id: string,
+  ok: boolean,
+  a: { time?: string; nights?: number; fee?: string; reason?: string; force?: boolean } = {},
+): Promise<{ ok?: boolean; clash?: { name: string; code: string; check_in_at: string; check_out_at: string } }> {
+  const { data, error } = await sb().rpc('host_decide_change', {
+    p_request: id,
+    p_ok: ok,
+    p_time: a.time ?? null,
+    p_nights: a.nights ?? null,
+    p_fee: a.fee ?? '',
+    p_reason: a.reason ?? '',
+    p_force: a.force ?? false,
+  });
+  if (error) throw new Error(error.message);
+  return data ?? {};
 }
 
 export async function setRequestStatus(id: string, status: 'seen' | 'in_progress' | 'done') {

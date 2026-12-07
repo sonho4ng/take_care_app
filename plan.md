@@ -566,7 +566,7 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
    - Khi trang đang mở: như hiện nay (cập nhật ngay, có số trên tab).
 6. Host xem được trong Thống kê: thời gian trung bình từ lúc khách gửi đến lúc host xem / lúc xong.
 
-### Đợt B. Lúc khách đến
+### Đợt B. Lúc khách đến (đã làm, xem bên dưới)
 1. **Tình trạng phòng** (cho từng lượt khách): **Đang dọn → Phòng đã sẵn sàng**.
    - Host bấm "Phòng đã sẵn sàng" ở thẻ nhà, trong hộp 👥 Khách, hoặc trong Telegram (app nhắc host vào buổi sáng ngày khách đến).
    - Phía khách, đầu Trang chủ: "Nhận phòng hôm nay lúc 14:00 · Phòng đang được dọn" → "Phòng đã sẵn sàng, bạn có thể vào". Báo cho khách (push) khi sẵn sàng.
@@ -615,3 +615,11 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
 - Telegram: tiêu đề 🚨 cho sự cố, nút ⏱ 15 min / 30 min / 1 h, tin nhắc "Not seen yet" và "Past the time you gave the guest".
 - Thống kê: phần **Phản hồi** (thời gian trung bình đến khi xem / xong, riêng cho sự cố, tỉ lệ khách xác nhận ổn, số lần bị mở lại).
 - Chưa làm: thông báo trong **app Expo** (cần tài khoản Expo/EAS để có push token). Trong app, khách vẫn thấy trạng thái khi mở app.
+
+### Đợt B: đã làm
+- `20261214000000_stay_care.sql`: lượt khách có `room_ready_at` (đổi ngày nhận phòng thì quay về "đang dọn"); yêu cầu loại `stay_change` với `change` (khách xin gì) và `decision` (host trả lời); hàm `guest_stay_status`, `guest_create_change`, `host_decide_change`; nhắc host buổi sáng ngày khách đến (từ 08:00, hoặc 3 giờ trước nếu nhận phòng sớm) trong `remind_hosts`.
+- Khách, đầu Trang chủ (chỉ link riêng của khách): **"Còn 3 ngày · Nhận phòng thứ Năm từ 14:00"** → ngày đến: **"Phòng đang được dọn"** (kèm nút "Báo cho tôi khi phòng sẵn sàng") → **"Phòng đã sẵn sàng"** → trong lúc ở: "Trả phòng thứ Sáu lúc 12:00".
+- Khách xin đổi lịch ngay trên thẻ đó (cả trước ngày đến, khi tab Yêu cầu chưa mở): Nhận phòng sớm / Trả phòng muộn / Ở thêm đêm / Gửi hành lý, chọn giờ (mỗi 30 phút) hoặc số đêm + ghi chú. Trạng thái: **Đang chờ chủ nhà** → **Chủ nhà đã đồng ý · Giờ trả phòng mới 15:00 · Phí 200.000đ** / **Chủ nhà chưa thể đáp ứng** + lý do (đã dịch). Tab Yêu cầu có nút dẫn về thẻ này; nút cũ "Trả phòng muộn" (không có giờ) được bỏ.
+- Host: nút **✅ Báo phòng đã sẵn sàng** (↺ để trở lại "đang dọn") trên thẻ nhà và trong hộp 👥 Khách, hiện từ ngày trước khi khách đến đến 6 giờ sau giờ nhận phòng. Trong hộp yêu cầu: khung **Đồng ý** (sửa giờ / số đêm, phí) / **Không được** (lý do). Đồng ý thì giờ lượt khách đổi ngay, mã cửa hiện theo giờ mới; nếu trùng lượt khách khác thì hỏi lại trước khi lưu.
+- Telegram: tin "🗓 Stay change" với nút ✅ Accept / ❌ Decline (trùng lịch → "Accept anyway"); tin "🧹 Guest arriving today" với nút ✅ Room ready.
+- Thông báo đẩy cho khách: phòng sẵn sàng ("bạn có thể vào từ 14:00" nếu còn sớm), chủ nhà đồng ý / không đồng ý. Bấm vào mở Trang chủ.

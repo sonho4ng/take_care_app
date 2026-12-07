@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import type { Booking, Property } from '../../shared/types';
 import { LANGS, type Lang } from '../../shared/i18n';
 import { newBookingCode } from '../../shared/tree';
-import { createBooking, deleteBooking, listBookings, updateBooking, type BookingInput, type PropertyRow } from './cloud';
+import { createBooking, deleteBooking, listBookings, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc } from './ui';
 import { hostLang, t } from './i18n';
@@ -38,15 +38,57 @@ function when(date: string, time: string, locale = hostLocale()) {
 const range = (b: Booking) => `${when(b.check_in_date, b.check_in_time)} → ${when(b.check_out_date, b.check_out_time)}`;
 const guestLabel = (b: Booking) => b.guest_name || t('Guest without a name');
 
+// ---------- room status (only the host marks it ready) ----------
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Room status matters from the day before arrival until a few hours after check-in. */
+function roomMatters(b: Booking, now = Date.now()) {
+  if (b.room_ready_at === undefined) return false; // database not updated yet
+  const st = bookingState(b, now);
+  const tomorrow = ymd(new Date(now + 86400_000));
+  if (st === 'upcoming') return b.check_in_date <= tomorrow;
+  return st === 'staying' && now < Date.parse(b.check_in_at) + 6 * 3600_000;
+}
+
+/** "🧹 Being cleaned [✅ Room ready]" or "✅ Room ready 10:42 [↺]"; '' when it does not matter now. */
+export function roomControl(b: Booking): string {
+  if (!roomMatters(b)) return '';
+  if (b.room_ready_at) {
+    const at = new Date(b.room_ready_at).toLocaleTimeString(hostLocale(), { hour: '2-digit', minute: '2-digit' });
+    return `<span class="room-st ready">✅ ${esc(t('Room ready'))} · ${esc(at)}<button class="link small" data-unready="${b.id}" title="${esc(t('Back to “being cleaned”'))}">↺</button></span>`;
+  }
+  return `<span class="room-st cleaning">🧹 ${esc(t('Being cleaned'))}<button class="primary small" data-ready="${b.id}">✅ ${esc(t('Mark room ready'))}</button></span>`;
+}
+
+/** Clicks on the room buttons inside `el`. The guest sees it on Home and gets a notification. */
+export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () => void) {
+  el.querySelectorAll<HTMLButtonElement>('[data-ready], [data-unready]').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.ready ?? btn.dataset.unready!;
+      const b = bookings.find((x) => x.id === id);
+      if (!b) return;
+      if (btn.dataset.unready && !confirm(t('Show the room as “being cleaned” again?'))) return;
+      btn.disabled = true;
+      try {
+        b.room_ready_at = await setRoomReady(id, !!btn.dataset.ready);
+        after();
+      } catch (err) {
+        alert((err as Error).message);
+        btn.disabled = false;
+      }
+    };
+  });
+}
+
 /** One line for the house card in "My stays": who is there now, or who comes next. */
 export function houseSummary(bookings: Booking[]): string {
   const now = Date.now();
   const staying = bookings.find((b) => bookingState(b, now) === 'staying');
   if (staying)
-    return `<span class="bk-chip s-staying">${esc(t('Guest staying'))}</span> ${esc(guestLabel(staying))} · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))}`;
+    return `<span class="bk-chip s-staying">${esc(t('Guest staying'))}</span> ${esc(guestLabel(staying))} · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))} ${roomControl(staying)}`;
   const next = bookings.filter((b) => bookingState(b, now) === 'upcoming').sort((a, b) => a.check_in_at.localeCompare(b.check_in_at))[0];
   if (next)
-    return `<span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span> ${esc(guestLabel(next))} · ${esc(when(next.check_in_date, next.check_in_time))}`;
+    return `<span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span> ${esc(guestLabel(next))} · ${esc(when(next.check_in_date, next.check_in_time))} ${roomControl(next)}`;
   return `<span class="bk-chip s-past">${esc(t('No guest'))}</span>`;
 }
 
@@ -124,6 +166,7 @@ function renderList() {
         <div><b>${esc(guestLabel(b))}</b> <span class="bk-chip s-${st}">${esc(t(STATE_LABEL[st]))}</span></div>
         <div class="muted small">${esc(range(b))}</div>
         <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · 📞 ${esc(b.guest_phone)}` : ''}</div>
+        ${roomControl(b) ? `<div class="bk-room">${roomControl(b)}</div>` : ''}
       </div>
       <div class="bk-act">
         ${st === 'past' ? '' : `<button class="primary small" data-send>📤 ${t('Send')}</button>`}
@@ -139,6 +182,10 @@ function renderList() {
     <div class="bk-list">${current.length ? current.map(rowHtml).join('') : `<div class="empty-state">${t('No upcoming guests.')}</div>`}</div>
     ${past.length ? `<details class="bk-past"><summary>${t('Ended in the last 30 days ({n})', { n: past.length })}</summary><div class="bk-list">${past.map(rowHtml).join('')}</div></details>` : ''}`;
   bindClose();
+  bindRoomButtons(card(), list, () => {
+    onChange?.();
+    renderList();
+  });
   card().querySelector<HTMLElement>('[data-new]')!.onclick = () => renderForm(null);
   card().querySelectorAll<HTMLElement>('.bk-row').forEach((el) => {
     const b = list.find((x) => x.id === el.dataset.id)!;

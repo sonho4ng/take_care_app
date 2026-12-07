@@ -2,11 +2,12 @@
 // Each request is a small chat with a status: Sent → Seen → In progress → Done.
 import './requests.css';
 import type { GuestRequest, RequestPreset, RequestStatus } from '../../../shared/requests';
-import { QUESTION_KIND, STATUS_STEPS, STATUS_TEXT, awaitingConfirm, isOpen, isUrgentPreset } from '../../../shared/requests';
+import { CHANGE_KIND, QUESTION_KIND, STATUS_STEPS, STATUS_TEXT, awaitingConfirm, isOpen, isUrgentPreset } from '../../../shared/requests';
 import type { Push, PushState } from './push';
 import type { Property } from '../../../shared/types';
 import { unkeep, type Lang, type T } from '../../../shared/i18n';
 import { I, requestIcon } from './icons';
+import { changeLines } from './stayCard';
 
 export interface RequestsApi {
   /** All requests of this phone for this stay. readId: the thread being viewed (clears its unread badge). */
@@ -30,6 +31,8 @@ interface Options {
   sourceLabel?: (presetId: string) => string | undefined;
   /** push notifications (null: not offered, e.g. in the app or the preview) */
   push?: Push | null;
+  /** "Early check-in, late check-out…": go to the stay card on Home */
+  onStayChange?: () => void;
 }
 
 const PUSH_DISMISSED = 'take-care-push-dismissed';
@@ -70,6 +73,8 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   /** Request title in the guest's language: request buttons by their id, questions as "Question". */
   const titleOf = (r: GuestRequest) => {
     if (r.kind === QUESTION_KIND) return t('Question');
+    const ch = changeLines(r, t, locale);
+    if (ch) return ch.title;
     const p = property.requests.presets.find((x) => x.id === r.kind);
     return unkeep(p?.label || r.title);
   };
@@ -101,7 +106,10 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       ? t(r.eta_kind === 'at' ? 'Your host will come at {time}.' : 'Your host will take care of it by {time}.', { time: time(r.eta_at) })
       : '';
   /** What the guest needs to know now, in one line. */
+  const iconOf = (r: GuestRequest) => changeLines(r, t, locale)?.icon ?? requestIcon(r.kind, r.icon);
   const statusLine = (r: GuestRequest) => {
+    const ch = changeLines(r, t, locale);
+    if (ch?.status) return ch.status;
     if (awaitingConfirm(r)) return t('Is everything OK now?');
     const eta = etaText(r); // a new time from the host comes before "still not working"
     if (eta) return eta;
@@ -242,7 +250,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     const card = (r: GuestRequest) => {
       const last = r.messages[r.messages.length - 1];
       const fromHost = [...r.messages].reverse().find((m) => m.sender === 'host');
-      const special = awaitingConfirm(r) || etaText(r) || (r.status === 'in_progress' && r.guest_ok === false);
+      const special = awaitingConfirm(r) || etaText(r) || (r.status === 'in_progress' && r.guest_ok === false) || !!changeLines(r, t, locale)?.status;
       const line = special
         ? statusLine(r)
         : fromHost
@@ -251,7 +259,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
             ? last.body
             : t(STATUS_TEXT[r.status]);
       return `<button class="tcr-card ${r.guest_unread ? 'unread' : ''} ${r.urgent ? 'urgent' : ''} ${awaitingConfirm(r) ? 'ask' : ''}" data-open="${r.id}">
-        <span class="ic">${requestIcon(r.kind, r.icon)}</span>
+        <span class="ic">${iconOf(r)}</span>
         <span class="tx">
           <b>${esc(titleOf(r))}</b>
           <small>${esc(line)}</small>
@@ -284,6 +292,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         }
         <div class="tcr-grid">${others.map(presetBtn).join('')}</div>
         <button class="tcr-ask" data-ask>${I.chat}<span>${esc(t('Ask the host a question'))}</span></button>
+        ${opts.onStayChange ? `<button class="tcr-ask alt" data-stay>${I.clock}<span>${esc(t('Early check-in, late check-out, luggage…'))}</span></button>` : ''}
         ${error ? `<p class="tcr-error">${esc(error)}</p>` : ''}
         ${open.length || pending.creates.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${pending.creates.map(waitCard).join('')}${open.map(card).join('')}</div>` : ''}
         ${closed.length ? `<h2>${esc(t('Earlier'))}</h2><div class="tcr-list">${closed.map(card).join('')}</div>` : ''}
@@ -293,6 +302,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       b.onclick = () => compose(presets().find((p) => p.id === b.dataset.preset) ?? null);
     });
     page.querySelector<HTMLElement>('[data-ask]')!.onclick = () => compose(null);
+    page.querySelector<HTMLElement>('[data-stay]')?.addEventListener('click', () => opts.onStayChange?.());
     bindPush();
     page.querySelectorAll<HTMLElement>('[data-open]').forEach((b) => {
       b.onclick = () => openThread(b.dataset.open!);
@@ -305,18 +315,20 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       openId = null;
       return renderList();
     }
-    const stepIdx = STATUS_STEPS.findIndex((s) => s.status === r.status);
+    // a stay change: Sent → Seen → Answered
+    const stepList = r.kind === CHANGE_KIND ? STATUS_STEPS.filter((s) => s.status !== 'in_progress').map((s) => (s.status === 'done' ? { ...s, label: 'Answered' } : s)) : STATUS_STEPS;
+    const stepIdx = stepList.findIndex((s) => s.status === (r.kind === CHANGE_KIND && r.status === 'in_progress' ? 'seen' : r.status));
     const steps =
       r.status === 'cancelled'
         ? `<div class="tcr-cancelled">${esc(t('This request was cancelled.'))}</div>`
-        : `<ol class="tcr-steps">${STATUS_STEPS.map(
+        : `<ol class="tcr-steps">${stepList.map(
             (s, i) => `<li class="${i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}"><i></i><span>${esc(t(s.label))}</span></li>`,
           ).join('')}</ol>`;
     page.innerHTML = `
       <div class="tcr-thread">
         <div class="tcr-thead">
           <button class="tcr-back" data-back aria-label="${esc(t('Back'))}">${I.back}</button>
-          <span class="ic">${requestIcon(r.kind, r.icon)}</span>
+          <span class="ic">${iconOf(r)}</span>
           <b>${esc(titleOf(r))}</b>
         </div>
         <div class="tcr-scroll">

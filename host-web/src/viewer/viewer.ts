@@ -31,6 +31,8 @@ export interface ViewerOptions {
   onSearch?: (text: string, found: boolean) => void;
   /** line at the bottom of the side menu, e.g. what the host can see */
   footNote?: string;
+  /** a card kept by the page (e.g. "Your stay": countdown, room ready), shown on Home above the quick info */
+  topCard?: HTMLElement | null;
 }
 
 interface Route {
@@ -287,6 +289,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       if (p.address) html += `<p class="tcv-muted tcv-with-ic">${I.pin}<span>${esc(p.address)}</span></p>`;
       if (p.welcome) html += `<p class="tcv-desc">${rich(p.welcome, t)}</p>`;
       if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
+      if (opts.topCard) html += `<div class="tcv-topcard"></div>`;
       html += quickInfoHtml(p, t, opts.locale);
       if (p.wayInVideo?.url) {
         const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
@@ -320,6 +323,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     html += `</section>`;
 
     page.innerHTML = html;
+    if (opts.topCard) page.querySelector('.tcv-topcard')?.replaceWith(opts.topCard);
     page.scrollTop = 0;
     if (!isRoot) opts.onOpen?.(e.id);
 

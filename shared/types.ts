@@ -150,4 +150,6 @@ export interface Booking {
   active_from: string; // check-in − 24 h
   active_until: string; // check-out + 4 h
   created_at: string;
+  /** the host marked the room ready for this guest (null: being cleaned / not yet) */
+  room_ready_at?: string | null;
 }
