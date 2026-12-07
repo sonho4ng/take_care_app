@@ -10,6 +10,7 @@ import {
   deleteProperty,
   getProperty,
   getSession,
+  listBookings,
   listProperties,
   onAuthChange,
   sendPasswordReset,
@@ -20,6 +21,7 @@ import {
   type PropertyRow,
 } from './cloud';
 import { bindInbox, openInbox, startInbox, stopInbox } from './inbox';
+import { houseSummary, openBookings } from './bookings';
 import { bindEditorActions, closeEditor, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
 import { hostLang, hostLangChosen, initHostLang, onHostLang, setHostLang, t, tIn } from './i18n';
@@ -168,7 +170,7 @@ async function renderStays() {
   const el = $('stays');
   el.innerHTML = `<p class="muted">${t('Loading…')}</p>`;
   try {
-    const rows = await listProperties();
+    const [rows, bookings] = await Promise.all([listProperties(), listBookings().catch(() => null)]);
     if (!rows.length) {
       el.innerHTML = `<div class="empty-state">${t('No stays yet. Tap <b>+ New stay</b> to create your first one.')}</div>`;
       return;
@@ -179,11 +181,14 @@ async function renderStays() {
         (r) => `<div class="stay-card" data-id="${r.id}">
           <div class="stay-main">
             <div class="stay-name">${esc((r.data as any).name || t('(no name)'))}</div>
-            <div class="muted">${t('Code <b>{code}</b> · {n} items · updated {time}', { code: esc(r.code), n: countPlaces(r.data), time: new Date(r.updated_at).toLocaleString(locale) })} · ${(r.data as any).lang === 'vi' ? 'VI' : 'EN'}</div>
+            ${bookings ? `<div class="stay-guest">${houseSummary(bookings.filter((b) => b.property_id === r.id))}</div>` : ''}
+            <div class="muted small">${t('House code <b>{code}</b> · {n} items · updated {time}', { code: esc(r.code), n: countPlaces(r.data), time: new Date(r.updated_at).toLocaleString(locale) })} · ${(r.data as any).lang === 'vi' ? 'VI' : 'EN'}</div>
           </div>
           <div class="stay-actions">
-            <button class="primary" data-open>${t('Open')}</button>
-            <button class="danger" data-del>${t('Delete')}</button>
+            <button class="primary" data-new-guest>+ ${t('New guest')}</button>
+            <button data-guests>👥 ${t('Guests')}</button>
+            <button data-open>✏️ ${t('Edit guide')}</button>
+            <button class="danger" data-del title="${esc(t('Delete'))}">🗑</button>
           </div>
         </div>`,
       )
@@ -191,6 +196,8 @@ async function renderStays() {
     el.querySelectorAll<HTMLElement>('.stay-card').forEach((card) => {
       const r = rows.find((x) => x.id === card.dataset.id)!;
       card.querySelector<HTMLButtonElement>('[data-open]')!.onclick = () => openStay(r);
+      card.querySelector<HTMLButtonElement>('[data-new-guest]')!.onclick = () => void openBookings(r, { start: 'new', onChange: refreshSoon });
+      card.querySelector<HTMLButtonElement>('[data-guests]')!.onclick = () => void openBookings(r, { onChange: refreshSoon });
       card.querySelector<HTMLButtonElement>('[data-del]')!.onclick = async () => {
         if (!confirm(t('Delete "{name}"? Guests will no longer be able to open code {code}.', { name: (r.data as any).name, code: r.code }))) return;
         try {
@@ -205,6 +212,18 @@ async function renderStays() {
     el.innerHTML = `<p class="msg err">${esc(t('Could not load your stays: {error}', { error: (e as Error).message }))}</p>`;
   }
 }
+
+/** After a guest was added or changed: redraw the cards once the dialog is closed. */
+let refreshWanted = false;
+function refreshSoon() {
+  refreshWanted = true;
+}
+new MutationObserver(() => {
+  if (refreshWanted && $('bookings').hidden && !$('screen-home').hidden) {
+    refreshWanted = false;
+    void renderStays();
+  }
+}).observe(document.getElementById('bookings')!, { attributes: true, attributeFilter: ['hidden'] });
 
 function openStay(r: PropertyRow) {
   setUrlStay(r.id);

@@ -1,0 +1,323 @@
+// Guests of a stay (bookings): each gets a personal code and link that shows the door code and
+// Wi-Fi password from 24 h before check-in to 4 h after check-out. The house code only opens the guide.
+import QRCode from 'qrcode';
+import type { Booking, Property } from '../../shared/types';
+import { LANGS, type Lang } from '../../shared/i18n';
+import { newBookingCode } from '../../shared/tree';
+import { createBooking, deleteBooking, listBookings, updateBooking, type BookingInput, type PropertyRow } from './cloud';
+import { guestPageUrl } from './shareLink';
+import { $, busy, esc } from './ui';
+import { hostLang, t } from './i18n';
+
+// ---------- state of a booking ----------
+export type BookingState = 'upcoming' | 'staying' | 'leaving' | 'past';
+
+export function bookingState(b: Booking, now = Date.now()): BookingState {
+  if (now > Date.parse(b.active_until)) return 'past';
+  if (now < Date.parse(b.check_in_at)) return 'upcoming';
+  if (now <= Date.parse(b.check_out_at)) return 'staying';
+  return 'leaving'; // checked out, link still open for 4 h
+}
+
+const STATE_LABEL: Record<BookingState, string> = {
+  upcoming: 'Upcoming',
+  staying: 'Staying now',
+  leaving: 'Just checked out',
+  past: 'Ended',
+};
+
+const hostLocale = () => (hostLang() === 'vi' ? 'vi-VN' : 'en-GB');
+const hm = (time: string) => time.slice(0, 5);
+
+/** "Thu 24 Dec, 14:00" from the house's local date and time. */
+function when(date: string, time: string, locale = hostLocale()) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  return new Date(y, m - 1, d, h, mi).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+const range = (b: Booking) => `${when(b.check_in_date, b.check_in_time)} → ${when(b.check_out_date, b.check_out_time)}`;
+const guestLabel = (b: Booking) => b.guest_name || t('Guest without a name');
+
+/** One line for the house card in "My stays": who is there now, or who comes next. */
+export function houseSummary(bookings: Booking[]): string {
+  const now = Date.now();
+  const staying = bookings.find((b) => bookingState(b, now) === 'staying');
+  if (staying)
+    return `<span class="bk-chip s-staying">${esc(t('Guest staying'))}</span> ${esc(guestLabel(staying))} · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))}`;
+  const next = bookings.filter((b) => bookingState(b, now) === 'upcoming').sort((a, b) => a.check_in_at.localeCompare(b.check_in_at))[0];
+  if (next)
+    return `<span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span> ${esc(guestLabel(next))} · ${esc(when(next.check_in_date, next.check_in_time))}`;
+  return `<span class="bk-chip s-past">${esc(t('No guest'))}</span>`;
+}
+
+// ---------- the message sent to the guest ----------
+const MSG_LOCALE: Record<Lang, string> = { vi: 'vi-VN', en: 'en-GB', zh: 'zh-CN', ko: 'ko-KR', ja: 'ja-JP', fr: 'fr-FR' };
+
+type MsgVars = { name: string; house: string; link: string; code: string; in: string; out: string };
+const MESSAGES: Record<Lang, (v: MsgVars) => string> = {
+  vi: (v) =>
+    `${v.name ? `Chào ${v.name}!` : 'Chào bạn!'}\nĐây là hướng dẫn chỗ ở ${v.house}: ${v.link}\n(mã: ${v.code})\nNhận phòng: ${v.in}\nTrả phòng: ${v.out}\n\nMã cửa và mật khẩu Wi-Fi sẽ hiện trong link từ 24 giờ trước giờ nhận phòng. Bạn nhớ mở link một lần khi có mạng để xem được cả khi mất mạng.`,
+  en: (v) =>
+    `${v.name ? `Hi ${v.name}!` : 'Hi!'}\nHere is the guide to ${v.house}: ${v.link}\n(code: ${v.code})\nCheck-in: ${v.in}\nCheck-out: ${v.out}\n\nThe door code and Wi-Fi password appear in the link from 24 hours before check-in. Open it once while you have internet so it also works offline.`,
+  zh: (v) =>
+    `${v.name ? `${v.name}，您好！` : '您好！'}\n这是 ${v.house} 的入住指南：${v.link}\n（代码：${v.code}）\n入住：${v.in}\n退房：${v.out}\n\n门锁密码和 Wi-Fi 密码会在入住前 24 小时显示在链接中。请在有网络时打开一次链接，这样没有网络时也能查看。`,
+  ko: (v) =>
+    `${v.name ? `${v.name}님, 안녕하세요!` : '안녕하세요!'}\n${v.house} 숙소 안내입니다: ${v.link}\n(코드: ${v.code})\n체크인: ${v.in}\n체크아웃: ${v.out}\n\n도어 코드와 Wi-Fi 비밀번호는 체크인 24시간 전부터 링크에 표시됩니다. 인터넷이 될 때 링크를 한 번 열어 두시면 오프라인에서도 볼 수 있습니다.`,
+  ja: (v) =>
+    `${v.name ? `${v.name}様、こんにちは！` : 'こんにちは！'}\n${v.house} のご案内です：${v.link}\n（コード：${v.code}）\nチェックイン：${v.in}\nチェックアウト：${v.out}\n\nドアの暗証番号と Wi-Fi パスワードは、チェックインの24時間前からリンク内に表示されます。インターネットにつながっている時に一度リンクを開いておくと、オフラインでも見られます。`,
+  fr: (v) =>
+    `${v.name ? `Bonjour ${v.name} !` : 'Bonjour !'}\nVoici le guide de ${v.house} : ${v.link}\n(code : ${v.code})\nArrivée : ${v.in}\nDépart : ${v.out}\n\nLe code de la porte et le mot de passe Wi-Fi apparaissent dans le lien 24 heures avant l’arrivée. Ouvrez-le une fois avec Internet pour qu’il marche aussi hors ligne.`,
+};
+
+const guestUrl = (b: Booking) => `${guestPageUrl()}?code=${encodeURIComponent(b.code)}`;
+
+function message(b: Booking, p: Property, lang: Lang): string {
+  const loc = MSG_LOCALE[lang];
+  return MESSAGES[lang]({
+    name: b.guest_name,
+    house: p.name,
+    link: `${guestUrl(b)}&lang=${lang}`,
+    code: b.code,
+    in: when(b.check_in_date, b.check_in_time, loc),
+    out: when(b.check_out_date, b.check_out_time, loc),
+  });
+}
+
+// ---------- the dialog ----------
+let house: PropertyRow;
+let list: Booking[] = [];
+let onChange: (() => void) | undefined;
+let msgLang: Lang = 'en';
+const card = () => $('bookings-card');
+
+/** Opens the guests of a stay. `start: 'new'` goes straight to the new-guest form. */
+export async function openBookings(row: PropertyRow, opts: { start?: 'new'; onChange?: () => void } = {}) {
+  house = row;
+  onChange = opts.onChange;
+  msgLang = hostLang();
+  $('bookings').hidden = false;
+  card().innerHTML = `<p class="muted">${t('Loading…')}</p>`;
+  try {
+    list = await listBookings(row.id);
+  } catch (e) {
+    card().innerHTML = `${closeBtn()}<h2>👥 ${t('Guests')}</h2><p class="msg err">${esc((e as Error).message)}</p>`;
+    bindClose();
+    return;
+  }
+  if (opts.start === 'new') renderForm(null);
+  else renderList();
+}
+
+const closeBtn = () => `<button type="button" class="modal-x" data-bk-close>✕</button>`;
+function bindClose() {
+  card().querySelector<HTMLElement>('[data-bk-close]')!.onclick = () => ($('bookings').hidden = true);
+}
+
+function renderList() {
+  const now = Date.now();
+  const current = list.filter((b) => bookingState(b, now) !== 'past');
+  const past = list.filter((b) => bookingState(b, now) === 'past').reverse();
+  const rowHtml = (b: Booking) => {
+    const st = bookingState(b, now);
+    return `<div class="bk-row" data-id="${b.id}">
+      <div class="bk-main">
+        <div><b>${esc(guestLabel(b))}</b> <span class="bk-chip s-${st}">${esc(t(STATE_LABEL[st]))}</span></div>
+        <div class="muted small">${esc(range(b))}</div>
+        <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · 📞 ${esc(b.guest_phone)}` : ''}</div>
+      </div>
+      <div class="bk-act">
+        ${st === 'past' ? '' : `<button class="primary small" data-send>📤 ${t('Send')}</button>`}
+        <button class="small" data-edit title="${esc(t('Edit'))}">✏️</button>
+        <button class="small danger" data-del title="${esc(t('Delete'))}">🗑</button>
+      </div>
+    </div>`;
+  };
+  card().innerHTML = `${closeBtn()}
+    <h2>👥 ${t('Guests')} · ${esc(house.data.name || house.code)}</h2>
+    <p class="muted small">${t('Each guest gets a personal link. It shows the door code and Wi-Fi password from 24 h before check-in to 4 h after check-out; requests work in that time too. The house code {code} only opens the guide.', { code: `<b>${esc(house.code)}</b>` })}</p>
+    <button class="primary wide" data-new>+ ${t('New guest')}</button>
+    <div class="bk-list">${current.length ? current.map(rowHtml).join('') : `<div class="empty-state">${t('No upcoming guests.')}</div>`}</div>
+    ${past.length ? `<details class="bk-past"><summary>${t('Ended in the last 30 days ({n})', { n: past.length })}</summary><div class="bk-list">${past.map(rowHtml).join('')}</div></details>` : ''}`;
+  bindClose();
+  card().querySelector<HTMLElement>('[data-new]')!.onclick = () => renderForm(null);
+  card().querySelectorAll<HTMLElement>('.bk-row').forEach((el) => {
+    const b = list.find((x) => x.id === el.dataset.id)!;
+    el.querySelector<HTMLElement>('[data-send]')?.addEventListener('click', () => void renderSend(b));
+    el.querySelector<HTMLElement>('[data-edit]')!.onclick = () => renderForm(b);
+    el.querySelector<HTMLElement>('[data-del]')!.onclick = async () => {
+      const msg =
+        bookingState(b) === 'past'
+          ? t('Delete this booking of {name}?', { name: guestLabel(b) })
+          : t('Cancel the booking of {name}? Their link stops working right away.', { name: guestLabel(b) });
+      if (!confirm(msg)) return;
+      try {
+        busy(t('Saving…'));
+        await deleteBooking(b.id);
+        list = list.filter((x) => x.id !== b.id);
+        onChange?.();
+        renderList();
+      } catch (e) {
+        alert((e as Error).message);
+      } finally {
+        busy(null);
+      }
+    };
+  });
+}
+
+const addDays = (date: string, n: number) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const x = new Date(y, m - 1, d + n);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
+const today = () => {
+  const x = new Date();
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
+
+function renderForm(b: Booking | null) {
+  const info = house.data.info;
+  const inDate = b?.check_in_date ?? today();
+  const v = {
+    name: b?.guest_name ?? '',
+    phone: b?.guest_phone ?? '',
+    inDate,
+    inTime: hm(b?.check_in_time ?? (info?.checkIn || '14:00')),
+    outDate: b?.check_out_date ?? addDays(inDate, 1),
+    outTime: hm(b?.check_out_time ?? (info?.checkOut || '12:00')),
+  };
+  card().innerHTML = `${closeBtn()}
+    <h2>${b ? `✏️ ${esc(guestLabel(b))}` : `+ ${t('New guest')}`}</h2>
+    <form id="bk-form">
+      <div class="bk-two">
+        <div><label>${t('Guest name')}</label><input name="name" maxlength="80" value="${esc(v.name)}" placeholder="${esc(t('optional'))}"></div>
+        <div><label>${t('Guest phone')}</label><input name="phone" type="tel" maxlength="30" value="${esc(v.phone)}" placeholder="${esc(t('optional'))}"></div>
+      </div>
+      <div class="bk-two">
+        <div><label>${t('Check-in')}</label><input name="inDate" type="date" required value="${v.inDate}"><input name="inTime" type="time" required value="${v.inTime}"></div>
+        <div><label>${t('Check-out')}</label><input name="outDate" type="date" required value="${v.outDate}"><input name="outTime" type="time" required value="${v.outTime}"></div>
+      </div>
+      <p class="muted small" id="bk-window"></p>
+      <p class="msg err" id="bk-err" hidden></p>
+      <div class="row">
+        <button type="button" data-back>← ${t('All guests')}</button>
+        <button class="primary" type="submit">${b ? t('Save') : t('Create and send')}</button>
+      </div>
+    </form>`;
+  bindClose();
+  const form = $<HTMLFormElement>('bk-form');
+  const f = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+  const err = $('bk-err');
+  const showWindow = () => {
+    const a = `${f('inDate').value}T${f('inTime').value}`;
+    const z = `${f('outDate').value}T${f('outTime').value}`;
+    if (!f('inDate').value || !f('outDate').value) return ($('bk-window').textContent = '');
+    if (z <= a) {
+      $('bk-window').textContent = '⚠️ ' + t('Check-out must be after check-in.');
+      return;
+    }
+    const open = new Date(`${a}:00`).getTime() - 24 * 3600e3;
+    const close = new Date(`${z}:00`).getTime() + 4 * 3600e3;
+    const fmt = (ms: number) => new Date(ms).toLocaleString(hostLocale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    $('bk-window').innerHTML = esc(t('The guest sees the door code and Wi-Fi password from {from} to {until}.', { from: fmt(open), until: fmt(close) }));
+  };
+  f('inDate').oninput = () => {
+    if (f('inDate').value && f('outDate').value <= f('inDate').value) f('outDate').value = addDays(f('inDate').value, 1);
+    showWindow();
+  };
+  for (const n of ['inTime', 'outDate', 'outTime']) f(n).oninput = showWindow;
+  showWindow();
+  form.querySelector<HTMLElement>('[data-back]')!.onclick = () => renderList();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    err.hidden = true;
+    const input: Omit<BookingInput, 'code'> = {
+      guest_name: f('name').value.trim(),
+      guest_phone: f('phone').value.trim(),
+      check_in_date: f('inDate').value,
+      check_in_time: f('inTime').value,
+      check_out_date: f('outDate').value,
+      check_out_time: f('outTime').value,
+    };
+    const a = `${input.check_in_date}T${input.check_in_time}`;
+    const z = `${input.check_out_date}T${input.check_out_time}`;
+    if (z <= a) {
+      err.textContent = t('Check-out must be after check-in.');
+      err.hidden = false;
+      return;
+    }
+    // two guests at the same time in one house is usually a typo
+    const clash = list.find(
+      (x) => x.id !== b?.id && `${x.check_in_date}T${hm(x.check_in_time)}` < z && a < `${x.check_out_date}T${hm(x.check_out_time)}`,
+    );
+    if (clash && !confirm(t('These dates overlap with {name} ({dates}). Save anyway?', { name: guestLabel(clash), dates: range(clash) }))) return;
+    try {
+      busy(t('Saving…'));
+      let saved: Booking;
+      if (b) saved = await updateBooking(b.id, input);
+      else {
+        for (let i = 0; ; i++) {
+          try {
+            saved = await createBooking(house.id, { ...input, code: newBookingCode() });
+            break;
+          } catch (e) {
+            if ((e as { code?: string }).code !== '23505' || i >= 4) throw e;
+          }
+        }
+      }
+      list = [...list.filter((x) => x.id !== saved.id), saved].sort((x, y) => x.check_in_at.localeCompare(y.check_in_at));
+      onChange?.();
+      busy(null);
+      if (b) renderList();
+      else await renderSend(saved);
+    } catch (e2) {
+      err.textContent = (e2 as Error).message;
+      err.hidden = false;
+    } finally {
+      busy(null);
+    }
+  };
+}
+
+async function renderSend(b: Booking) {
+  const url = guestUrl(b);
+  const zalo = b.guest_phone.replace(/[^\d]/g, '').replace(/^84/, '0');
+  card().innerHTML = `${closeBtn()}
+    <h2>📤 ${t('Send to {name}', { name: esc(guestLabel(b)) })}</h2>
+    <p class="muted small">${esc(range(b))} · ${t('Code')} <b class="mono">${esc(b.code)}</b></p>
+    <label>${t('Message language')}</label>
+    <select id="bk-lang">${LANGS.map((l) => `<option value="${l.code}"${l.code === msgLang ? ' selected' : ''}>${l.name}</option>`).join('')}</select>
+    <textarea id="bk-msg" rows="9"></textarea>
+    <div class="row bk-send-btns">
+      <button class="primary" id="bk-copy">📋 ${t('Copy message')}</button>
+      ${zalo ? `<a class="btn-link" id="bk-zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener">${t('Copy and open Zalo')}</a>` : ''}
+      ${'share' in navigator ? `<button id="bk-share">${t('Share…')}</button>` : ''}
+      <a class="btn-link" href="${esc(url)}" target="_blank" rel="noopener">${t('Open link')}</a>
+    </div>
+    <div class="qr" id="bk-qr"></div>
+    <p class="muted small">${t('The guest can also scan this QR code or type the code in the Take Care app.')}</p>
+    <button data-back>← ${t('All guests')}</button>`;
+  bindClose();
+  const msg = $<HTMLTextAreaElement>('bk-msg');
+  const fill = () => (msg.value = message(b, house.data, msgLang));
+  fill();
+  $<HTMLSelectElement>('bk-lang').onchange = (e) => {
+    msgLang = (e.target as HTMLSelectElement).value as Lang;
+    fill();
+  };
+  const copy = async () => {
+    await navigator.clipboard.writeText(msg.value).catch(() => msg.select());
+    $('bk-copy').textContent = t('Copied ✓');
+    setTimeout(() => ($('bk-copy').textContent = '📋 ' + t('Copy message')), 1500);
+  };
+  $('bk-copy').onclick = () => void copy();
+  const z = document.getElementById('bk-zalo');
+  if (z) z.onclick = () => void copy(); // the link still opens Zalo; the guest's chat gets the message by paste
+  const s = document.getElementById('bk-share');
+  if (s) s.onclick = () => void navigator.share({ text: msg.value }).catch(() => {});
+  card().querySelector<HTMLElement>('[data-back]')!.onclick = () => renderList();
+  const img = document.createElement('img');
+  img.alt = t('QR code');
+  img.src = await QRCode.toDataURL(url, { margin: 1, width: 360 });
+  $('bk-qr').replaceChildren(img);
+}

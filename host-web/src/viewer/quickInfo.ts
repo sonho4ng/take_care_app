@@ -33,7 +33,9 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
   const items: string[] = [];
   // outside the stay's dates the door code and Wi-Fi password are not sent: say when they come
   const access = stayAccess(i);
-  if (access !== 'open') {
+  if (p.secretsHidden && p.codeKind === 'house') {
+    items.push(`<div class="tcq-item tcq-lock"><span class="tcq-ic">${I.key}</span><p>${esc(t('This is the house guide. Your door code and Wi-Fi password are in the personal link your host sends you.'))}</p></div>`);
+  } else if (p.secretsHidden && access !== 'open') {
     const when = (iso: string) =>
       new Date(iso).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     const msg =

@@ -303,3 +303,24 @@ body.in-app .desktop-only { display: none; }
 .qi-times > div { flex: 1; min-width: 0; }
 .qi-times input + input { margin-top: 4px; }
 .qi-window { margin-top: 6px; }
+
+/* guests (bookings) */
+.stay-guest { margin: 4px 0 2px; font-size: 14px; }
+.stay-actions { flex-wrap: wrap; }
+.bk-chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: #eef0f5; color: #4a5168; vertical-align: 1px; }
+.bk-chip.s-staying { background: #dcfce7; color: #166534; }
+.bk-chip.s-upcoming { background: #fef3c7; color: #92400e; }
+.bk-chip.s-leaving { background: #e0e7ff; color: #3730a3; }
+.bk-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.bk-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid #e2e6ef; border-radius: 10px; padding: 10px 12px; flex-wrap: wrap; }
+.bk-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bk-act { display: flex; gap: 6px; }
+.bk-past { margin-top: 14px; }
+.bk-past summary { cursor: pointer; color: #4a5168; }
+.bk-two { display: flex; gap: 12px; }
+.bk-two > div { flex: 1; min-width: 0; }
+.bk-two input + input { margin-top: 4px; }
+#bk-msg { width: 100%; margin-top: 8px; font: inherit; font-size: 14px; }
+.bk-send-btns { flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+#bk-qr img { width: 180px; height: 180px; }
+@media (max-width: 560px) { .bk-two { flex-direction: column; gap: 0; } }

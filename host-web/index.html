@@ -84,6 +84,7 @@
         <button id="btn-import" class="desktop-only">Import JSON</button>
         <button id="btn-export" class="desktop-only">Export JSON</button>
         <button data-open-requests class="req-btn">🛎 Requests<b class="req-badge" hidden></b></button>
+        <button id="btn-guests">👥 Guests</button>
         <button id="btn-preview">👁 Preview</button>
         <button id="btn-share" class="primary">📤 Share</button>
         <input id="file-import" type="file" accept="application/json,.json" hidden>
@@ -151,12 +152,18 @@
   <div id="share" class="modal" hidden>
     <div class="modal-card">
       <button class="modal-x" data-close="share">✕</button>
-      <h2>Share with guests</h2>
-      <p class="muted">Guests open this link or scan the QR code, or type the code <b id="share-code"></b> in the Take Care app. It always shows your latest version.</p>
+      <h2>House code</h2>
+      <p class="muted">This link, the QR code and the code <b id="share-code"></b> open the <b>house guide only</b>: no door code, no Wi-Fi password, no requests. Good for printing at the entrance.</p>
+      <p class="muted">Send each guest their <b>personal link</b> instead: it also shows the door code and Wi-Fi password during their stay.</p>
+      <button id="share-guests" class="primary wide">👥 Guests: personal links</button>
       <div class="row"><input id="share-url" readonly><button id="share-copy">Copy</button><a id="share-open" class="btn-link" target="_blank">Open</a></div>
       <div id="share-qr" class="qr"></div>
       <p class="muted">Tip: print the QR code and put it at the entrance.</p>
     </div>
+  </div>
+  <!-- guests (bookings) -->
+  <div id="bookings" class="modal" hidden>
+    <div class="modal-card" id="bookings-card"></div>
   </div>
 
   <!-- guest preview -->

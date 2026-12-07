@@ -28,28 +28,7 @@ export function defaultQuickInfo(): QuickInfo {
   };
 }
 
-/** The stay code opens 24 h before check-in and closes 4 h after check-out. */
-export const OPEN_BEFORE_CHECK_IN_H = 24;
-export const OPEN_AFTER_CHECK_OUT_H = 4;
-
-/** Local date + time ("2026-12-24", "14:00") in this device's time zone; no time = start (or end) of that day. */
-function localMoment(date: string, time: string, endOfDay: boolean): Date | null {
-  const d = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!d) return null;
-  const t = time.match(/^(\d{1,2}):(\d{2})$/);
-  const [h, m] = t ? [Number(t[1]), Number(t[2])] : endOfDay ? [24, 0] : [0, 0];
-  return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), h, m);
-}
-
-/** Works out info.activeFrom / activeUntil from the check-in and check-out dates (host editor, host's time zone). */
-export function updateActiveWindow(i: QuickInfo) {
-  const from = localMoment(i.checkInDate, i.checkIn, false);
-  const until = localMoment(i.checkOutDate, i.checkOut, true);
-  i.activeFrom = from ? new Date(from.getTime() - OPEN_BEFORE_CHECK_IN_H * 3600e3).toISOString() : '';
-  i.activeUntil = until ? new Date(until.getTime() + OPEN_AFTER_CHECK_OUT_H * 3600e3).toISOString() : '';
-}
-
-/** Can guests open the stay now? 'early' before activeFrom, 'expired' after activeUntil. */
+/** Does this guest see the secrets now? 'early' before activeFrom, 'expired' after activeUntil (a booking: check-in − 24 h … check-out + 4 h). */
 export function stayAccess(i: Partial<QuickInfo> | undefined, now = Date.now()): 'open' | 'early' | 'expired' {
   const from = i?.activeFrom ? Date.parse(i.activeFrom) : NaN;
   const until = i?.activeUntil ? Date.parse(i.activeUntil) : NaN;
@@ -66,7 +45,23 @@ export function lockedStay(p: Property, now = Date.now()): Property {
   if (stayAccess(p.info, now) === 'open' || !SECRET_INFO.some((k) => p.info[k])) return p;
   const c = structuredClone(p);
   for (const k of SECRET_INFO) c.info[k] = '';
+  c.secretsHidden = true;
   return c;
+}
+
+/** The house as the host saves it: without what the server adds for guests. */
+export function forHouse(p: Property): Property {
+  p.info.checkInDate = p.info.checkOutDate = p.info.activeFrom = p.info.activeUntil = '';
+  delete p.codeKind;
+  delete p.secretsHidden;
+  return p;
+}
+
+/** Booking codes: 6 characters, no look-alikes (0/O, 1/I/L). */
+export function newBookingCode(): string {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  return [...b].map((x) => A[x % A.length]).join('');
 }
 
 export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Property {
@@ -146,6 +141,8 @@ export function normalizeProperty(raw: any): Property {
     raw.info = i;
   }
   if (typeof raw.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(raw.accent)) delete raw.accent;
+  if (raw.codeKind !== 'house' && raw.codeKind !== 'booking') delete raw.codeKind;
+  if (raw.secretsHidden !== true) delete raw.secretsHidden;
   walk(raw.root, (e: any) => {
     e.description ??= '';
     e.faqs ??= [];

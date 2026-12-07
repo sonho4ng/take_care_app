@@ -198,8 +198,12 @@ function render() {
   renderThread();
 }
 
+/** "Seaside Villa · Anna" (the booking's guest), or the house code for older requests. */
 function stayName(r: HostRequest) {
-  return r.properties ? `${r.properties.name || t('Stay')} · ${r.properties.code}` : '';
+  if (!r.properties) return '';
+  const house = r.properties.name || t('Stay');
+  const b = r.bookings;
+  return b ? `${house} · ${b.guest_name || t('Guest')} (${b.code})` : `${house} · ${r.properties.code}`;
 }
 
 function ago(iso: string) {
@@ -245,6 +249,7 @@ function renderThread() {
       <button class="mobile-only" id="req-list-back">←</button>
       <span class="ic">${esc(r.icon || '💬')}</span>
       <div class="tt"><b>${esc(r.title)}</b><small>${esc(stayName(r))} · ${new Date(r.created_at).toLocaleString(locale())}${r.guest_lang && r.guest_lang !== (r.properties?.lang ?? 'en') ? ` · 🌐 ${esc(t('Guest reads {lang}', { lang: langName(r.guest_lang) }))}` : ''}</small></div>
+      ${r.bookings?.guest_phone ? `<a class="btn-link small" href="tel:${esc(r.bookings.guest_phone.replace(/[^\d+]/g, ''))}">📞 ${esc(r.bookings.guest_phone)}</a>` : ''}
       <span class="req-chip s-${r.status}">${esc(t(HOST_STATUS_LABEL[r.status]))}</span>
     </div>
     <div class="req-status-row">

@@ -77,12 +77,12 @@ export interface QuickInfo {
   wifiName: string;
   wifiPassword: string;
   doorCode: string;
-  checkInDate: string; // "2026-12-24" ('' = no dates: the stay code works any time)
-  checkIn: string; // "14:00"
-  checkOutDate: string; // "2026-12-26"
+  checkIn: string; // "14:00" (the house's usual time; a booking can change it)
   checkOut: string; // "11:00"
-  /** When guests can open the stay with its code (ISO, UTC): check-in − 24 h … check-out + 4 h.
-   *  Worked out by the editor from the dates above in the host's time zone; '' = no limit. Checked by the server. */
+  // Filled in by the server for a booking code (never saved by the editor):
+  checkInDate: string; // "2026-12-24"
+  checkOutDate: string; // "2026-12-26"
+  /** When this guest sees the door code / Wi-Fi password (ISO, UTC): check-in − 24 h … check-out + 4 h. '' = no limit. */
   activeFrom: string;
   activeUntil: string;
   phone: string; // the host's phone number (guests call it from the floating button)
@@ -105,4 +105,26 @@ export interface Property {
   info: QuickInfo;
   requests: RequestSettings; // the guest "Requests" tab
   root: Entity; // the house itself
+  /** Set by the server for guests: opened with the house code (guide only) or a booking code. */
+  codeKind?: 'house' | 'booking';
+  /** Set by the server for guests: the door code / Wi-Fi password were left out. */
+  secretsHidden?: boolean;
+}
+
+/** A guest's stay: own code and dates (the property's local date and time). */
+export interface Booking {
+  id: string;
+  property_id: string;
+  code: string;
+  guest_name: string;
+  guest_phone: string;
+  check_in_date: string; // "2026-12-24"
+  check_in_time: string; // "14:00:00"
+  check_out_date: string;
+  check_out_time: string;
+  check_in_at: string; // ISO
+  check_out_at: string;
+  active_from: string; // check-in − 24 h
+  active_until: string; // check-out + 4 h
+  created_at: string;
 }

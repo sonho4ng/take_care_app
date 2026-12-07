@@ -128,6 +128,7 @@ const KEYS = [
   'The door code and Wi-Fi password appear here from {date}. Open this page again then, with internet, to save them on your phone.',
   'Your stay has ended, so the door code and Wi-Fi password are no longer shown. You can still call your host.',
   'This stay code is not active now.',
+  'This is the house guide. Your door code and Wi-Fi password are in the personal link your host sends you.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -250,6 +251,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Mã cửa và mật khẩu Wi-Fi sẽ hiện ở đây từ {date}. Lúc đó hãy mở lại trang này khi có mạng để lưu vào điện thoại.',
     'Kỳ ở của bạn đã kết thúc nên mã cửa và mật khẩu Wi-Fi không còn hiện. Bạn vẫn gọi được cho chủ nhà.',
     'Mã chỗ ở này hiện không dùng được.',
+    'Đây là hướng dẫn chung của nhà. Mã cửa và mật khẩu Wi-Fi nằm trong link riêng chủ nhà gửi cho bạn.',
   ],
   zh: [
     '首页',
@@ -369,6 +371,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '门锁密码和 Wi-Fi 密码将从 {date} 起显示在这里。届时请在有网络时再次打开此页面，以保存到手机上。',
     '您的入住已结束，门锁密码和 Wi-Fi 密码不再显示。您仍可以致电房东。',
     '此住宿代码当前无法使用。',
+    '这是房屋的通用指南。门锁密码和 Wi-Fi 密码在房东发给您的专属链接中。',
   ],
   ko: [
     '홈',
@@ -488,6 +491,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '도어 코드와 Wi-Fi 비밀번호는 {date}부터 여기에 표시됩니다. 그때 인터넷이 연결된 상태로 이 페이지를 다시 열어 휴대폰에 저장하세요.',
     '숙박이 끝나 도어 코드와 Wi-Fi 비밀번호는 더 이상 표시되지 않습니다. 호스트에게 전화할 수는 있습니다.',
     '이 숙소 코드는 지금 사용할 수 없습니다.',
+    '이것은 숙소 공용 안내입니다. 도어 코드와 Wi-Fi 비밀번호는 호스트가 보내 드리는 개인 링크에 있습니다.',
   ],
   ja: [
     'ホーム',
@@ -607,6 +611,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'ドアの暗証番号と Wi-Fi パスワードは {date} からここに表示されます。その時にインターネットにつながった状態でこのページをもう一度開き、スマートフォンに保存してください。',
     'ご滞在が終了したため、ドアの暗証番号と Wi-Fi パスワードは表示されなくなりました。ホストへの電話は引き続きできます。',
     'この宿泊コードは現在使えません。',
+    'こちらは宿の共通ガイドです。ドアの暗証番号と Wi-Fi パスワードは、ホストから届く専用リンクに記載されています。',
   ],
   fr: [
     'Accueil',
@@ -726,6 +731,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Le code de la porte et le mot de passe Wi-Fi apparaîtront ici à partir du {date}. Rouvrez alors cette page avec Internet pour les enregistrer sur votre téléphone.',
     'Votre séjour est terminé : le code de la porte et le mot de passe Wi-Fi ne sont plus affichés. Vous pouvez toujours appeler votre hôte.',
     'Ce code de logement n’est pas actif en ce moment.',
+    'Ceci est le guide général du logement. Le code de la porte et le mot de passe Wi-Fi sont dans le lien personnel envoyé par votre hôte.',
   ],
 };
 

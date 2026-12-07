@@ -1,6 +1,6 @@
 // Everything that talks to Supabase (login, properties, photo/video uploads, guest requests).
 import { createClient, type Session } from '@supabase/supabase-js';
-import type { Img, Property } from '../../shared/types';
+import type { Booking, Img, Property } from '../../shared/types';
 import type { GuestRequest, RequestMessage, RequestStatus } from '../../shared/requests';
 import type { RequestsApi } from './viewer/requests';
 
@@ -107,6 +107,50 @@ export async function saveProperty(row: PropertyRow, p: Property): Promise<Prope
 export async function deleteProperty(id: string) {
   const { error } = await sb().from('properties').delete().eq('id', id);
   if (error) throw error;
+}
+
+// ---------------- bookings (each guest: own code and dates) ----------------
+const BOOKING_COLS =
+  'id, property_id, code, guest_name, guest_phone, check_in_date, check_in_time, check_out_date, check_out_time, check_in_at, check_out_at, active_from, active_until, created_at';
+
+export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
+
+function bookingError(error: { code?: string; message: string }): Error {
+  if (/relation .*bookings.* does not exist|bookings/.test(error.message) && error.code === '42P01')
+    return new Error('The database is not updated yet: run supabase/migrations/20261211000000_bookings.sql (see README).');
+  if (error.code === '23514' || /Check-out must be after check-in/.test(error.message)) return new Error('Check-out must be after check-in.');
+  if (error.code === '23505') return new Error('This guest code is already used. Choose another one.');
+  return new Error(error.message);
+}
+
+/** Bookings of all the host's stays that end after `since` (default: 30 days ago), soonest first. */
+export async function listBookings(propertyId?: string, since = new Date(Date.now() - 30 * 86400_000)): Promise<Booking[]> {
+  let q = sb().from('bookings').select(BOOKING_COLS).gte('check_out_at', since.toISOString()).order('check_in_at');
+  if (propertyId) q = q.eq('property_id', propertyId);
+  const { data, error } = await q;
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') throw bookingError({ ...error, code: '42P01', message: 'bookings' });
+    throw bookingError(error);
+  }
+  return (data ?? []) as Booking[];
+}
+
+/** New booking. A taken code (very rare with random codes) is reported as a 23505 error. */
+export async function createBooking(propertyId: string, b: BookingInput): Promise<Booking> {
+  const { data, error } = await sb().from('bookings').insert({ property_id: propertyId, ...b }).select(BOOKING_COLS).single();
+  if (error) throw Object.assign(bookingError(error), { code: error.code });
+  return data as Booking;
+}
+
+export async function updateBooking(id: string, b: Partial<BookingInput>): Promise<Booking> {
+  const { data, error } = await sb().from('bookings').update(b).eq('id', id).select(BOOKING_COLS).single();
+  if (error) throw bookingError(error);
+  return data as Booking;
+}
+
+export async function deleteBooking(id: string) {
+  const { error } = await sb().from('bookings').delete().eq('id', id);
+  if (error) throw bookingError(error);
 }
 
 /** Raw stay data for guests (normalize it before use), or null if the code does not exist. */
@@ -289,6 +333,7 @@ export interface HostRequest {
   updated_at: string;
   guest_lang?: string;
   properties: { code: string; name: string | null; lang?: string | null } | null;
+  bookings?: { code: string; guest_name: string; guest_phone: string } | null;
   request_messages: (RequestMessage & { via: string })[];
 }
 
@@ -302,9 +347,16 @@ export async function listRequests(): Promise<HostRequest[]> {
       .order('updated_at', { ascending: false })
       .order('id', { referencedTable: 'request_messages', ascending: true })
       .limit(200);
+  const msgCols = 'request_messages(id, sender, body, via, created_at, lang, translated, tr_lang)';
   let { data, error } = await query(
-    'id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, properties(code, name:data->>name, lang:data->>lang), request_messages(id, sender, body, via, created_at, lang, translated, tr_lang)',
+    `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, properties(code, name:data->>name, lang:data->>lang), bookings(code, guest_name, guest_phone), ${msgCols}`,
   );
+  if (error) {
+    // database not updated yet (20261211000000_bookings.sql): without the guest's booking
+    ({ data, error } = await query(
+      `id, property_id, kind, title, icon, status, host_unread, guest_lang, created_at, updated_at, properties(code, name:data->>name, lang:data->>lang), ${msgCols}`,
+    ));
+  }
   if (error && /does not exist/.test(error.message)) {
     // database not updated yet (20261209000000_i18n.sql): without translations
     ({ data, error } = await query(

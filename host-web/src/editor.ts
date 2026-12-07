@@ -6,11 +6,12 @@ import type { Entity, EntityType, Faq, Property, View } from '../../shared/types
 import { MAX_VIEWS } from '../../shared/types';
 import { DEFAULT_PRESETS } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
-import { countDescendants, emptyProperty, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, stayAccess, thumbUrl, updateActiveWindow, walk } from '../../shared/tree';
-import { ConflictError, MAX_VIDEO_MB, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
+import { countDescendants, emptyProperty, forHouse, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
+import { ConflictError, MAX_VIDEO_MB, codeAvailable, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
+import { openBookings } from './bookings';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc, setTab } from './ui';
-import { hostLang, t, tIn } from './i18n';
+import { t, tIn } from './i18n';
 import { editPhoto } from './photoEdit';
 import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
 
@@ -92,7 +93,7 @@ async function reload() {
 // ---------------- open / close ----------------
 export function openEditor(r: PropertyRow, keepSelId?: string) {
   row = r;
-  property = normalizeProperty(structuredClone(r.data));
+  property = forHouse(normalizeProperty(structuredClone(r.data)));
   property.code = r.code;
   reindex();
   selId = keepSelId && index.has(keepSelId) ? keepSelId : property.root.id;
@@ -207,7 +208,8 @@ function renderLeft() {
       <summary>⚙️ ${t('Stay settings')}</summary>
       <p class="muted">${t('Guests read this stay in their own language. You write in: {lang}', { lang: p.lang === 'vi' ? 'Tiếng Việt' : 'English' })}</p>
       <label>${t('Name')}</label><input data-f="name" value="${esc(p.name)}">
-      <label>${t('Guest code (what guests type or scan)')}</label><input data-f="code" value="${esc(p.code)}" style="text-transform:uppercase">
+      <label>${t('House code (opens the guide only)')}</label>
+      <div class="row"><input value="${esc(p.code)}" readonly class="mono"><button type="button" id="code-change" class="small">${t('Change')}</button></div>
       <label>${t('Address')}</label><input data-f="address" value="${esc(p.address)}">
       <label>${t('Welcome message')}</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
       <label>${t('Guest page colour')}</label>
@@ -237,8 +239,8 @@ function renderLeft() {
 
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((input) => {
     input.oninput = () => {
-      const f = input.dataset.f as 'name' | 'code' | 'address' | 'welcome';
-      property[f] = f === 'code' ? input.value.toUpperCase().replace(/[^A-Z0-9]/g, '') : input.value;
+      const f = input.dataset.f as 'name' | 'address' | 'welcome';
+      property[f] = input.value;
       save();
     };
   });
@@ -269,6 +271,7 @@ function renderLeft() {
     renderLeft();
     renderRight();
   };
+  $('code-change').onclick = () => void changeCode();
   const st = el.querySelector<HTMLDetailsElement>('#stay-settings')!;
   st.ontoggle = () => (settingsOpen = st.open);
   bindQuickInfo(el);
@@ -319,7 +322,7 @@ type QiText = keyof Property['info'];
 
 function quickInfoHtml(): string {
   const i = property.info;
-  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkInDate', 'checkIn', 'checkOutDate', 'checkOut', 'phone', 'zalo'] as QiText[]).some((k) => i[k]);
+  const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkIn', 'checkOut', 'phone', 'zalo'] as QiText[]).some((k) => i[k]);
   const field = (k: QiText, label: string, attrs = '') => `<label>${label}</label><input data-qi="${k}" value="${esc(i[k])}" ${attrs}>`;
   return `<details class="settings" id="qi-settings"${(qiOpen ?? !filled) ? ' open' : ''}>
       <summary>⚡ ${t('Quick info')}</summary>
@@ -328,34 +331,34 @@ function quickInfoHtml(): string {
       ${field('wifiPassword', t('Wi-Fi password'), 'autocomplete="off" spellcheck="false"')}
       ${field('doorCode', t('Door code / key box code'), 'autocomplete="off" spellcheck="false"')}
       <div class="qi-times">
-        <div><label>${t('Check-in')}</label>
-          <input type="date" data-qi="checkInDate" value="${esc(i.checkInDate)}" aria-label="${esc(t('Check-in date'))}">
-          <input type="time" data-qi="checkIn" value="${esc(i.checkIn)}" aria-label="${esc(t('Check-in time'))}"></div>
-        <div><label>${t('Check-out')}</label>
-          <input type="date" data-qi="checkOutDate" value="${esc(i.checkOutDate)}" aria-label="${esc(t('Check-out date'))}">
-          <input type="time" data-qi="checkOut" value="${esc(i.checkOut)}" aria-label="${esc(t('Check-out time'))}"></div>
+        <div><label>${t('Usual check-in time')}</label><input type="time" data-qi="checkIn" value="${esc(i.checkIn)}"></div>
+        <div><label>${t('Usual check-out time')}</label><input type="time" data-qi="checkOut" value="${esc(i.checkOut)}"></div>
       </div>
-      <p class="muted small qi-window" id="qi-window">${activeWindowText()}</p>
+      <p class="muted small">${t('Dates are set per guest in 👥 Guests.')}</p>
       ${field('phone', t('Your phone number'), 'type="tel" placeholder="0901 234 567"')}
       ${field('zalo', t('Zalo (phone number)'), 'type="tel" placeholder="0901 234 567"')}
       <p class="muted small">${t('Guests reach you from the phone button at the bottom right of their screen.')}</p>
       <label>${t('Short note')}</label><textarea data-qi="note" placeholder="${esc(t('e.g. Wi-Fi is weak upstairs, use the _5G network'))}">${esc(i.note)}</textarea>
-      <p class="muted small">${t('Anyone with the stay code can see the door code. Change it after each guest.')}</p>
+      <p class="muted small">${t('Guests see the door code and Wi-Fi password only with their personal link, from 24 h before check-in to 4 h after check-out. Never with the house code.')}</p>
     </details>`;
 }
 
-/** When guests see the secrets (door code, Wi-Fi password) and can send requests: 24 h before check-in → 4 h after check-out
- *  (worked out in this browser's time zone). The rest of the guide is always readable. */
-function activeWindowText(): string {
-  const i = property.info;
-  if (!i.activeFrom && !i.activeUntil) return t('No dates: guests see the door code and Wi-Fi password at any time.');
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(hostLang() === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  if (i.activeFrom && i.activeUntil && i.activeUntil <= i.activeFrom) return `⚠️ ${esc(t('Check-out must be after check-in.'))}`;
-  const range = `<b>${esc(i.activeFrom ? when(i.activeFrom) : '…')}</b> → <b>${esc(i.activeUntil ? when(i.activeUntil) : '…')}</b>`;
-  const state = stayAccess(i);
-  const note = state === 'expired' ? ` · ⚠️ ${esc(t('expired'))}` : state === 'early' ? ` · ${esc(t('not active yet'))}` : ` · ✅ ${esc(t('active now'))}`;
-  return `${esc(t('Guests see the door code and Wi-Fi password from 24 h before check-in to 4 h after check-out:'))} ${range}${note}`;
+/** The house code is changed on purpose only: printed QR codes and sent links stop working. */
+async function changeCode() {
+  const raw = prompt(t('New house code (3–20 letters or digits). The old house code and its QR code will stop working; personal links of guests keep working.'), property.code);
+  if (raw === null) return;
+  const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code === property.code) return;
+  if (!CODE_RE.test(code)) return alert(t('Guest code: 3–20 letters or digits.'));
+  try {
+    if (!(await codeAvailable(code, row?.id))) return alert(t('Code {code} is already used. Choose another one.', { code }));
+  } catch (e) {
+    return alert((e as Error).message);
+  }
+  if (!confirm(t('Change the house code from {old} to {code}?', { old: property.code, code }))) return;
+  property.code = code;
+  save();
+  renderLeft();
 }
 
 function bindQuickInfo(el: HTMLElement) {
@@ -364,12 +367,7 @@ function bindQuickInfo(el: HTMLElement) {
   box.ontoggle = () => (qiOpen = box.open);
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-qi]').forEach((input) => {
     input.oninput = () => {
-      const k = input.dataset.qi as QiText;
-      i[k] = input.value;
-      if (k === 'checkInDate' || k === 'checkIn' || k === 'checkOutDate' || k === 'checkOut') {
-        updateActiveWindow(i);
-        el.querySelector('#qi-window')!.innerHTML = activeWindowText();
-      }
+      i[input.dataset.qi as QiText] = input.value;
       save();
     };
   });
@@ -984,7 +982,7 @@ export function bindEditorActions() {
     input.value = '';
     if (!file || !row) return;
     try {
-      const p = normalizeProperty(JSON.parse(await file.text()));
+      const p = forHouse(normalizeProperty(JSON.parse(await file.text())));
       if (!confirm(t('Replace everything in this stay with the imported file?'))) return;
       p.code = property.code;
       p.lang = property.lang;
@@ -1000,6 +998,15 @@ export function bindEditorActions() {
     if (ev.origin === location.origin && ev.data?.type === 'preview-ready') pushPreview();
   });
   $('btn-preview').onclick = () => openPreview();
+  const guests = async () => {
+    await flush();
+    if (row) void openBookings({ ...row, data: property });
+  };
+  $('btn-guests').onclick = () => void guests();
+  $('share-guests').onclick = () => {
+    $('share').hidden = true;
+    void guests();
+  };
   $('preview-close').onclick = () => {
     $('preview').hidden = true;
     $<HTMLIFrameElement>('preview-frame').src = 'about:blank';

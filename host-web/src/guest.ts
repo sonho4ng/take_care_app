@@ -116,7 +116,8 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
   const p = localize(orig, tr);
   applyAccent(orig.accent);
   const translated = lang !== orig.lang && Object.keys(tr).length > 0;
-  const wantTabs = p.requests.enabled && access === 'open';
+  // the house code (QR at the door) opens the guide only: requests need the guest's personal link
+  const wantTabs = p.requests.enabled && access === 'open' && orig.codeKind !== 'house';
   const key = `${p.code}|${wantTabs}|${mode}`;
   if (viewer && shellFor === key) {
     viewer.update(p, orig);

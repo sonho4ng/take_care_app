@@ -384,7 +384,7 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 **Đổi sau đó (đã làm):** bỏ hẳn phần khẩn cấp (số khẩn cấp, bệnh viện) và SMS. Chỉ còn **số điện thoại + Zalo của host**, đặt trong nút điện thoại luôn nhấp nháy ở góc dưới bên phải; bấm vào hiện Gọi / Zalo. Dữ liệu cũ: số SMS được chuyển thành số điện thoại.
 3. Khi mất mạng: chỉ tải sẵn **ảnh các phòng** (ảnh nhà + ảnh từng phòng, cỡ 1280 và ảnh nhỏ).
 
-## 16. Ngày nhận/trả phòng và thời hạn của mã (đã làm)
+## 16. Ngày nhận/trả phòng và thời hạn của mã (đã làm; phần ngày trong Thông tin nhanh được thay bằng mục 17)
 - Thông tin nhanh: nhận phòng và trả phòng có **ngày + giờ** (trước chỉ có giờ).
 - Khoảng thời gian: từ **(nhận phòng − 24 giờ)** đến **(trả phòng + 4 giờ)**.
   - Thiếu giờ: nhận phòng tính từ 0:00, trả phòng tính đến hết ngày.
@@ -401,7 +401,7 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
   - Xem thử của host cũng hiện đúng như khách thấy lúc đó.
 - **Hạn chế còn lại:** một nhà vẫn chỉ có một mã, nên khách cũ vẫn mở được trong kỳ ở của khách sau (xem mục 17).
 
-## 17. Tách Nhà và Lượt khách: mỗi lượt một mã (chờ duyệt)
+## 17. Tách Nhà và Lượt khách: mỗi lượt một mã (đã duyệt, đã làm)
 
 ### Vấn đề
 - Một nhà = một mã cố định. Host đổi ngày cho khách B thì khách A (vừa trả phòng) vẫn dùng mã đó và thấy mã cửa mới của B. Hạn mã chỉ chặn người lâu không quay lại.
@@ -425,7 +425,18 @@ Tình huống: khách nước ngoài chưa có SIM, Wi-Fi chưa vào được (m
 ### Dữ liệu cũ
 - Ngày đang nhập trong Thông tin nhanh (mục 16) → chuyển thành một lượt khách, giữ nguyên mã hiện tại cho lượt đó để link đã gửi vẫn dùng được.
 
-### Cần chốt
-1. Mã nhà (QR dán cửa) có được thấy hướng dẫn không, hay chỉ mã lượt mới mở được?
-2. Có cần tên / số điện thoại khách trong lượt không (để host nhìn yêu cầu biết ai)?
-3. Mã cửa riêng cho từng lượt: cần, hay một mã cửa cho nhà là đủ?
+### Đã chốt
+1. Mã nhà (QR dán cửa) **chỉ mở phần hướng dẫn**: không bao giờ thấy mã cửa / mật khẩu Wi-Fi, không gửi yêu cầu. Khách mở bằng mã nhà thấy dòng "Mã cửa và mật khẩu Wi-Fi nằm trong link riêng chủ nhà gửi cho bạn".
+2. Lượt khách lưu **tên + số điện thoại** (đều không bắt buộc). Hộp yêu cầu của host hiện tên khách và nút gọi số đó.
+3. **Một mã cửa cho cả nhà** (không có mã cửa riêng theo lượt).
+
+### Đã làm
+- Bảng `bookings` (`20261211000000_bookings.sql`): ngày giờ theo giờ địa phương của nhà (múi giờ `data.timeZone`, mặc định Asia/Ho_Chi_Minh), máy chủ tự tính khoảng (nhận − 24 giờ … trả + 4 giờ). Mã nhà và mã lượt không được trùng nhau. Yêu cầu của khách gắn với lượt.
+- "Chỗ ở của tôi": mỗi thẻ nhà có dòng tình trạng (Đang có khách · đến … / Khách sắp tới · … / Chưa có khách) và các nút **+ Khách mới**, **👥 Khách**, **✏️ Sửa hướng dẫn**.
+- Hộp 👥 Khách (mở từ thẻ nhà, nút 👥 Khách trong editor, hoặc hộp Mã nhà): danh sách đang ở / sắp tới, đã kết thúc 30 ngày; tạo, sửa (cảnh báo khi trùng ngày với khách khác), hủy.
+  - Tạo xong chuyển ngay sang **Gửi**: tin nhắn mẫu chọn được 6 thứ tiếng (tên khách, link, mã, ngày giờ, lời nhắc mở link một lần khi có mạng), Chép tin nhắn, **Chép và mở Zalo** (khi có số điện thoại), Chia sẻ…, mã QR.
+  - Mã lượt: 6 ký tự ngẫu nhiên, không có ký tự dễ nhầm (0/O, 1/I/L).
+- Thông tin nhanh của nhà: chỉ còn **giờ** nhận/trả thường lệ (làm giờ mặc định khi tạo khách).
+- Mã nhà: không sửa theo từng phím gõ nữa; nút **Đổi** có xác nhận.
+- Hộp Chia sẻ đổi thành "Mã nhà": nói rõ chỉ mở hướng dẫn, có nút sang link riêng của khách.
+- Chưa làm: chọn múi giờ trong editor (đang luôn là giờ Việt Nam); tin Telegram chưa ghi tên khách.
