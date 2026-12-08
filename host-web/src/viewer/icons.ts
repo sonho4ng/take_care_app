@@ -83,7 +83,7 @@ import type { EntityType } from '../../../shared/types';
 import { DEFAULT_PRESETS, QUESTION_KIND } from '../../../shared/requests';
 
 /** A Lucide SVG string, cleaned up for inline use (inherits colour and size from CSS). */
-function svg(src: string): string {
+export function svg(src: string): string {
   return src
     .replace(/\s+/g, ' ')
     .replace(/<svg[^>]*?>/, '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">')

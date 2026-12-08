@@ -16,7 +16,7 @@
   <!-- not configured -->
   <div id="screen-config" class="screen center" hidden>
     <div class="card">
-      <h2>🏠 Take Care</h2>
+      <h2>Take Care</h2>
       <p>Supabase is not configured. Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (see README).</p>
     </div>
   </div>
@@ -24,7 +24,7 @@
   <!-- sign in / sign up / new password -->
   <div id="screen-auth" class="screen center" hidden>
     <form id="auth-form" class="card auth">
-      <div class="brand big">🏠 Take Care <span>for hosts</span></div>
+      <div class="brand big"><i class="logo" data-ic="home"></i>Take Care <span>for hosts</span></div>
       <div class="tabs" id="auth-tabs">
         <button type="button" data-mode="signin" class="active">Sign in</button>
         <button type="button" data-mode="signup">Create account</button>
@@ -42,7 +42,7 @@
   <!-- first sign-in: language of the host site and of the stays this host writes -->
   <div id="screen-lang" class="screen center" hidden>
     <div class="card lang-card">
-      <div class="brand big">🏠 Take Care</div>
+      <div class="brand big"><i class="logo" data-ic="home"></i>Take Care</div>
       <h2>Which language do you write in?</h2>
       <p class="muted">Ngôn ngữ bạn dùng để soạn nội dung?</p>
       <div class="lang-choice">
@@ -56,18 +56,18 @@
   <!-- my stays -->
   <div id="screen-home" class="screen" hidden>
     <header>
-      <div class="brand">🏠 Take Care <span>Host</span></div>
+      <div class="brand"><i class="logo" data-ic="home"></i>Take Care <span>Host</span></div>
       <div class="actions">
-        <button data-open-requests class="req-btn">🛎 Requests<b class="req-badge" hidden></b></button>
-        <button id="btn-lang" title="Language">🌐 EN</button>
-        <span id="home-email" class="muted"></span>
-        <button id="btn-signout">Sign out</button>
+        <button data-open-requests class="req-btn" data-ic="requests" title="Requests"><span class="lbl">Requests</span><b class="req-badge" hidden></b></button>
+        <button id="btn-lang" title="Language"></button>
+        <span id="home-email" class="muted desktop-only"></span>
+        <button id="btn-signout" data-ic="signOut" title="Sign out"><span class="lbl">Sign out</span></button>
       </div>
     </header>
     <div class="home">
       <div class="home-head">
         <h1>My stays</h1>
-        <div class="row"><button id="btn-stats-all">📊 Statistics</button><button id="btn-new-stay" class="primary">+ New stay</button></div>
+        <div class="row"><button id="btn-stats-all" data-ic="stats" title="Statistics"><span class="lbl">Statistics</span></button><button id="btn-new-stay" class="primary" data-ic="plus"><span>New stay</span></button></div>
       </div>
       <div id="stays"></div>
     </div>
@@ -77,17 +77,22 @@
   <div id="screen-editor" class="screen" hidden>
     <header>
       <div class="row-left">
-        <button id="btn-back">← My stays</button>
+        <button id="btn-back" data-ic="back" title="My stays"><span class="lbl">My stays</span></button>
         <span id="save-status" class="save-status"></span>
       </div>
       <div class="actions">
-        <button id="btn-import" class="desktop-only">Import JSON</button>
-        <button id="btn-export" class="desktop-only">Export JSON</button>
-        <button data-open-requests class="req-btn">🛎 Requests<b class="req-badge" hidden></b></button>
-        <button id="btn-guests">👥 Guests</button>
-        <button id="btn-stats">📊 Statistics</button>
-        <button id="btn-preview">👁 Preview</button>
-        <button id="btn-share" class="primary">📤 Share</button>
+        <button data-open-requests class="req-btn" data-ic="requests" title="Requests"><span class="lbl">Requests</span><b class="req-badge" hidden></b></button>
+        <button id="btn-guests" data-ic="users" title="Guests"><span class="lbl">Guests</span></button>
+        <button id="btn-stats" data-ic="stats" title="Statistics"><span class="lbl">Statistics</span></button>
+        <button id="btn-preview" data-ic="eye" title="Preview"><span class="lbl">Preview</span></button>
+        <button id="btn-share" class="primary" data-ic="share" title="Share"><span class="lbl">Share</span></button>
+        <div class="menu-wrap">
+          <button id="btn-more" class="icon-btn" data-ic="more" title="More" aria-haspopup="menu"></button>
+          <div id="more-menu" class="menu" role="menu" hidden>
+            <button id="btn-import" role="menuitem" data-ic="upload">Import JSON</button>
+            <button id="btn-export" role="menuitem" data-ic="download">Export JSON</button>
+          </div>
+        </div>
         <input id="file-import" type="file" accept="application/json,.json" hidden>
       </div>
     </header>
@@ -97,9 +102,9 @@
       <aside id="right"></aside>
     </div>
     <nav id="tabbar">
-      <button data-tab="left">🌳 Tree</button>
-      <button data-tab="view">🖼 Photos</button>
-      <button data-tab="right">✏️ Details</button>
+      <button data-tab="left" data-ic="tree">Contents</button>
+      <button data-tab="view" data-ic="photos">Photos</button>
+      <button data-tab="right" data-ic="details">Details</button>
     </nav>
   </div>
 
@@ -107,11 +112,11 @@
   <div id="screen-requests" class="screen" hidden>
     <header>
       <div class="row-left">
-        <button id="req-back">← Back</button>
-        <b class="req-title">🛎 Guest requests</b>
+        <button id="req-back" data-ic="back" title="Back"><span class="lbl">Back</span></button>
+        <b class="req-title">Guest requests</b>
       </div>
       <div class="actions">
-        <button id="btn-alerts">🔔 Notifications</button>
+        <button id="btn-alerts" data-ic="bell" title="Notifications"><span class="lbl">Notifications</span></button>
       </div>
     </header>
     <div id="req-layout">
@@ -129,7 +134,7 @@
   <!-- notifications -->
   <div id="alerts" class="modal" hidden>
     <div class="modal-card">
-      <button class="modal-x" data-close="alerts">✕</button>
+      <button class="modal-x" data-close="alerts" data-ic="close" title="Close"></button>
       <h2>Notifications</h2>
       <div id="alerts-body"></div>
     </div>
@@ -138,7 +143,7 @@
   <!-- new stay -->
   <div id="new-stay" class="modal" hidden>
     <form id="new-stay-form" class="modal-card">
-      <button type="button" class="modal-x" data-close="new-stay">✕</button>
+      <button type="button" class="modal-x" data-close="new-stay" data-ic="close" title="Close"></button>
       <h2>New stay</h2>
       <label>Name</label><input id="ns-name" required placeholder="e.g. Seaside Villa">
       <label>Guest code (3–20 letters or digits, guests type or scan it)</label>
@@ -152,11 +157,11 @@
   <!-- share -->
   <div id="share" class="modal" hidden>
     <div class="modal-card">
-      <button class="modal-x" data-close="share">✕</button>
+      <button class="modal-x" data-close="share" data-ic="close" title="Close"></button>
       <h2>House code</h2>
       <p class="muted">This link, the QR code and the code <b id="share-code"></b> open the <b>house guide only</b>: no door code, no Wi-Fi password, no requests. Good for printing at the entrance.</p>
       <p class="muted">Send each guest their <b>personal link</b> instead: it also shows the door code and Wi-Fi password during their stay.</p>
-      <button id="share-guests" class="primary wide">👥 Guests: personal links</button>
+      <button id="share-guests" class="primary wide" data-ic="users">Guests: personal links</button>
       <div class="row"><input id="share-url" readonly><button id="share-copy">Copy</button><a id="share-open" class="btn-link" target="_blank">Open</a></div>
       <div id="share-qr" class="qr"></div>
       <p class="muted">Tip: print the QR code and put it at the entrance.</p>
@@ -174,7 +179,7 @@
   <!-- guest preview -->
   <div id="preview" hidden>
     <div class="phone">
-      <button id="preview-close">✕ Close preview</button>
+      <button id="preview-close" data-ic="close">Close preview</button>
       <iframe id="preview-frame" title="Guest preview"></iframe>
     </div>
   </div>

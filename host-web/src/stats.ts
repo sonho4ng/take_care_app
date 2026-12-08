@@ -5,6 +5,7 @@ import { LANGS } from '../../shared/i18n';
 import { walk } from '../../shared/tree';
 import { hostStats, requestTitlesSince, type PropertyRow, type RequestStat, type StatsResult } from './cloud';
 import { $, esc } from './ui';
+import { H, NEARBY_ICON } from './hicons';
 import { hostLang, t } from './i18n';
 
 // "Stands out" / "ignored": provisional thresholds, easy to change.
@@ -12,7 +13,7 @@ const MIN_VIEWS = 20; // below this: not enough data yet
 const HIGH = 0.2; // ≥ 20 % of the guests who saw it tapped it
 const LOW = 0.05; // < 5 %
 
-const KIND_ICON: Record<NearbyKind, string> = { transport: '🚕', essentials: '🏪', eat: '🍜', drink: '☕', play: '🎡' };
+const KIND_ICON = NEARBY_ICON;
 const PERIODS = [7, 30, 90];
 
 interface Opts {
@@ -92,8 +93,8 @@ const pct = (r: number) => `${Math.round(r * 100)}%`;
 function label(views: number, clicks: number): string {
   if (views < MIN_VIEWS) return `<span class="st-tag none">${esc(t('Not enough data'))}</span>`;
   const r = clicks / views;
-  if (r >= HIGH) return `<span class="st-tag hot">⭐ ${esc(t('Stands out'))}</span>`;
-  if (r < LOW) return `<span class="st-tag cold">💤 ${esc(t('Ignored'))}</span>`;
+  if (r >= HIGH) return `<span class="st-tag hot">${H.star}${esc(t('Stands out'))}</span>`;
+  if (r < LOW) return `<span class="st-tag cold">${H.ignored}${esc(t('Ignored'))}</span>`;
   return '';
 }
 const rate = (views: number, clicks: number) => (views ? pct(Math.min(1, clicks / views)) : '—');
@@ -103,8 +104,8 @@ function render() {
   const rows = opts.rows;
   const shown = propertyId ? rows.filter((r) => r.id === propertyId) : rows;
   const head = `
-    <button type="button" class="modal-x" data-st-close>✕</button>
-    <h2>📊 ${t('Statistics')}</h2>
+    <button type="button" class="modal-x" data-st-close title="${esc(t('Close'))}">${H.close}</button>
+    <h2>${t('Statistics')}</h2>
     <p class="muted small">${esc(t('Each phone counts once per item per day, so the numbers are close to the number of guests. Your own preview and the demo are not counted.'))}</p>
     <div class="row wrap st-filters">
       <select id="st-stay"><option value="">${esc(t('All stays'))}</option>${rows
@@ -194,11 +195,11 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
         return { id, p, views, dir: c.directions ?? 0, call: c.call ?? 0, web: c.website ?? 0, book: c.book ?? 0, clicks };
       })
       .sort((a, b) => b.clicks - a.clicks || b.views - a.views);
-    html += `<h3>🗺 ${t('Nearby')}</h3>
+    html += `<h3>${t('Nearby')}</h3>
       <table class="st-table"><thead><tr><th>${t('Place')}</th><th>${t('Seen')}</th><th>${t('Directions')}</th><th>${t('Call')}</th><th>${t('Website')}</th><th>${t('Book')}</th><th>${t('Rate')}</th><th></th></tr></thead><tbody>
       ${list
         .map(
-          (x) => `<tr><td>${KIND_ICON[x.p.kind]} ${esc(x.p.name || t('New place'))}${many ? `<small>${esc(x.p.stays.join(', '))}</small>` : ''}</td>
+          (x) => `<tr><td><span class="inl">${KIND_ICON[x.p.kind]}</span>${esc(x.p.name || t('New place'))}${many ? `<small>${esc(x.p.stays.join(', '))}</small>` : ''}</td>
             <td>${x.views}</td><td>${x.dir}</td><td>${x.call}</td><td>${x.web}</td><td>${x.book}</td><td>${rate(x.views, x.clicks)}</td><td>${label(x.views, x.clicks)}</td></tr>`,
         )
         .join('')}</tbody></table>`;
@@ -219,7 +220,7 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
         return { ...x, views: c.view ?? 0, opens: c.open ?? 0 };
       })
       .sort((a, b) => b.opens - a.opens || b.views - a.views);
-    html += `<h3>🛋 ${t('Rooms, amenities and objects')}</h3>
+    html += `<h3>${t('Rooms, amenities and objects')}</h3>
       <p class="muted small">${esc(t('Often opened: guests need it (or find it hard to use). Seen but never opened: maybe not interesting, or the name is unclear.'))}</p>
       <table class="st-table"><thead><tr><th>${t('Item')}</th><th>${t('Seen')}</th><th>${t('Opened')}</th><th>${t('Rate')}</th><th></th></tr></thead><tbody>
       ${list
@@ -238,12 +239,12 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
       })
       .sort((a, b) => b.opens - a.opens || b.views - a.views);
     const tip = list.filter((x) => x.opens >= 3 && !x.pinned).slice(0, 3);
-    html += `<h3>❓ ${t('Questions')}</h3>
-      ${tip.length ? `<p class="muted small">💡 ${esc(t('Often opened but not pinned: pin them to the top of the FAQ, or put the answer in Quick info.'))} ${tip.map((x) => `“${esc(x.q)}”`).join(', ')}</p>` : ''}
+    html += `<h3>${t('Questions')}</h3>
+      ${tip.length ? `<p class="muted small"><span class="inl">${H.tip}</span>${esc(t('Often opened but not pinned: pin them to the top of the FAQ, or put the answer in Quick info.'))} ${tip.map((x) => `“${esc(x.q)}”`).join(', ')}</p>` : ''}
       <table class="st-table"><thead><tr><th>${t('Question')}</th><th>${t('Seen')}</th><th>${t('Opened')}</th><th>${t('Show on the photo')}</th><th></th></tr></thead><tbody>
       ${list
         .map(
-          (x) => `<tr><td>${x.pinned ? '⭐ ' : ''}${esc(x.q)}<small>${esc([many ? x.stay : '', x.where].filter(Boolean).join(' · '))}</small></td><td>${x.views}</td><td>${x.opens}</td><td>${x.show}</td><td>${label(x.views, x.opens)}</td></tr>`,
+          (x) => `<tr><td>${x.pinned ? `<span class="inl star">${H.star}</span>` : ''}${esc(x.q)}<small>${esc([many ? x.stay : '', x.where].filter(Boolean).join(' · '))}</small></td><td>${x.views}</td><td>${x.opens}</td><td>${x.show}</td><td>${label(x.views, x.opens)}</td></tr>`,
         )
         .join('')}</tbody></table>`;
   }
@@ -251,7 +252,7 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
   // 5. searched for, found nothing
   const miss = misses(d.stats);
   const nameOf = (id: string) => shown.find((r) => r.id === id)?.data.name ?? '';
-  html += `<h3>🔎 ${t('Searched for, found nothing')}</h3>
+  html += `<h3>${t('Searched for, found nothing')}</h3>
     ${
       miss.length
         ? `<p class="muted small">${esc(t('Guests looked for these words and found no answer. Add a question or a description that uses them.'))}</p>
@@ -277,11 +278,11 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
     const answered = timed.filter((r) => r.guest_ok != null);
     const ok = answered.filter((r) => r.guest_ok).length;
     const problems = timed.filter((r) => r.urgent);
-    html += `<h3>⏱ ${t('Response')}</h3>
+    html += `<h3>${t('Response')}</h3>
       <div class="st-tiles">
         <div class="st-tile"><b>${fmt(avgMin(timed, 'seen_at'))}</b><span>${esc(t('Average time until you saw a request'))}</span></div>
         <div class="st-tile"><b>${fmt(avgMin(timed, 'done_at'))}</b><span>${esc(t('Average time until done'))}</span></div>
-        ${problems.length ? `<div class="st-tile"><b>${fmt(avgMin(problems, 'seen_at'))} · ${fmt(avgMin(problems, 'done_at'))}</b><span>🚨 ${esc(t('Problems'))}</span></div>` : ''}
+        ${problems.length ? `<div class="st-tile"><b>${fmt(avgMin(problems, 'seen_at'))} · ${fmt(avgMin(problems, 'done_at'))}</b><span>${esc(t('Problems'))}</span></div>` : ''}
         <div class="st-tile"><b>${answered.length ? pct(ok / answered.length) : '—'}</b><span>${esc(t('Guests who confirmed it was OK'))}</span></div>
         <div class="st-tile"><b>${answered.length - ok}</b><span>${esc(t('Reopened (“still not working”)'))}</span></div>
       </div>`;
@@ -291,13 +292,13 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
   const req = new Map<string, number>();
   for (const r of d.requests) req.set(r.title, (req.get(r.title) ?? 0) + 1);
   if (req.size)
-    html += `<h3>🛎 ${t('Requests')}</h3>
+    html += `<h3>${t('Requests')}</h3>
       <table class="st-table"><tbody>${[...req.entries()]
         .sort((a, b) => b[1] - a[1])
         .map(([title, n]) => `<tr><td>${esc(title)}</td><td>${n}</td></tr>`)
         .join('')}</tbody></table>`;
 
-  html += `<p class="muted small">${esc(t('Labels: ⭐ at least {high} of the guests who saw it tapped it · 💤 less than {low} · needs at least {n} guests who saw it.', { high: pct(HIGH), low: pct(LOW), n: MIN_VIEWS }))}</p>`;
+  html += `<p class="muted small">${esc(t('Labels: “Stands out” = at least {high} of the guests who saw it tapped it · “Ignored” = less than {low} · needs at least {n} guests who saw it.', { high: pct(HIGH), low: pct(LOW), n: MIN_VIEWS }))}</p>`;
   return html;
 }
 

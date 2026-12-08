@@ -8,6 +8,8 @@ import { listTranslations, saveOverrides, translateStay, type TranslationRow } f
 import { esc } from './ui';
 import { t } from './i18n';
 import { openPreview } from './editor';
+import { H, sectionHead } from './hicons';
+import { alertBox } from './dialog';
 
 const IDLE_MS = 30_000;
 
@@ -113,15 +115,15 @@ export function translationsHtml(): string {
     .map((l) => {
       const r = rowOf(l.code);
       const missing = texts.filter((x) => !(r && x in r.strings)).length;
-      const mark = busy ? '⏳' : missing ? (limited || placeholder ? '⚠' : '…') : '✓';
+      const mark = busy ? H.waiting : missing ? (limited || placeholder ? H.alert : H.clock) : H.check;
       const note = missing ? (placeholder ? t('not connected yet') : limited ? t('monthly limit reached') : t('{n} new', { n: missing })) : t('up to date');
-      return `<li><span>${mark}</span> <b>${esc(l.name)}</b> <small class="muted">${esc(note)}</small>
-        <button class="small" data-tr-preview="${l.code}" title="${esc(t('Preview in this language'))}">👁</button>
-        <button class="small" data-tr-edit="${l.code}" title="${esc(t('Edit translations'))}">✏️</button></li>`;
+      return `<li><span class="tr-mark${missing ? '' : ' ok'}">${mark}</span> <b>${esc(l.name)}</b> <small class="muted">${esc(note)}</small>
+        <button class="small" data-tr-preview="${l.code}" title="${esc(t('Preview in this language'))}">${H.eye}</button>
+        <button class="small" data-tr-edit="${l.code}" title="${esc(t('Edit translations'))}">${H.edit}</button></li>`;
     })
     .join('');
   return `<details class="settings" id="tr-settings"${open ? ' open' : ''}>
-    <summary>🌐 ${t('Translations')}</summary>
+    <summary>${sectionHead(H.translate, t('Translations'))}</summary>
     <p class="muted">${t('Guests choose their language. New or changed text is translated automatically about 30 seconds after you stop typing.')}</p>
     ${placeholder ? `<p class="msg warn">${t('Machine translation is not connected yet: guests see your text as you wrote it.')}</p>` : ''}
     ${limited ? `<p class="msg warn">${t('This month’s free translation limit is reached. New text is shown as you wrote it until next month.')}</p>` : ''}
@@ -138,7 +140,7 @@ function overridesHtml(texts: string[]): string {
   const f = filter.trim().toLowerCase();
   const shown = texts.filter((x) => !f || x.toLowerCase().includes(f)).slice(0, 80);
   return `<div class="tr-edit">
-    <div class="row"><b>✏️ ${esc(name)}</b><button class="small" data-tr-close>✕</button></div>
+    <div class="row"><b>${esc(name)}</b><button class="small icon-btn" data-tr-close>${H.close}</button></div>
     <p class="muted small">${t('Change a translation if it is not right. Yours is kept until you change the original text.')}</p>
     <input id="tr-filter" placeholder="${esc(t('Find…'))}" value="${esc(filter)}">
     ${shown
@@ -222,7 +224,7 @@ export function bindTranslations(root: HTMLElement, flush?: () => Promise<void>)
         else rows.push({ lang, strings: {}, overrides, missing: 0, updated_at: '' });
         ta.parentElement!.classList.toggle('own', !!v);
       } catch (e) {
-        alert((e as Error).message);
+        void alertBox((e as Error).message);
       }
     };
   });

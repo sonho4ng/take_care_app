@@ -1,4 +1,5 @@
 // Host site: sign in → my stays → editor. Same page runs in the browser and inside the mobile app.
+import '@fontsource-variable/inter';
 import './style.css';
 
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
@@ -26,12 +27,14 @@ import { bindRoomButtons, houseSummary, openBookings } from './bookings';
 import { addQuestion, bindEditorActions, closeEditor, editingStayId, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
 import { openStats } from './stats';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
-import { hostLang, hostLangChosen, initHostLang, onHostLang, setHostLang, t, tIn } from './i18n';
+import { fmtWhen, hostLang, hostLangChosen, initHostLang, onHostLang, setHostLang, t, tIn } from './i18n';
 import { saveAccountLang } from './cloud';
 import { rerenderEditor } from './editor';
 import { rerenderInbox } from './inbox';
 import type { HostLang } from '../../shared/i18n';
 import type { Session } from '@supabase/supabase-js';
+import { alertBox, confirmBox } from './dialog';
+import { H, iconizeStatic } from './hicons';
 
 const OPEN_REQUEST = 'take-care-open-request';
 const CODE_RE = /^[A-Z0-9]{3,20}$/;
@@ -132,7 +135,7 @@ async function ensureHostLang(session: Session | null) {
 }
 
 function langButton() {
-  $('btn-lang').textContent = hostLang() === 'vi' ? '🌐 VI' : '🌐 EN';
+  $('btn-lang').innerHTML = `${H.globe}<span>${hostLang() === 'vi' ? 'VI' : 'EN'}</span>`;
   $('btn-lang').title = t('Language');
 }
 
@@ -182,21 +185,22 @@ async function renderStays() {
       el.innerHTML = `<div class="empty-state">${t('No stays yet. Tap <b>+ New stay</b> to create your first one.')}</div>`;
       return;
     }
-    const locale = hostLang() === 'vi' ? 'vi-VN' : undefined;
     el.innerHTML = rows
       .map(
         (r) => `<div class="stay-card" data-id="${r.id}">
-          <div class="stay-main">
-            <div class="stay-name">${esc((r.data as any).name || t('(no name)'))}</div>
-            ${bookings ? `<div class="stay-guest">${houseSummary(bookings.filter((b) => b.property_id === r.id))}</div>` : ''}
-            <div class="muted small">${t('House code <b>{code}</b> · {n} items · updated {time}', { code: esc(r.code), n: countPlaces(r.data), time: new Date(r.updated_at).toLocaleString(locale) })} · ${(r.data as any).lang === 'vi' ? 'VI' : 'EN'}</div>
+          <div class="stay-top">
+            <div class="stay-head">
+              <div class="stay-name">${esc((r.data as any).name || t('(no name)'))}</div>
+              <div class="stay-meta">${t('House code <b>{code}</b> · {n} items · updated {time}', { code: esc(r.code), n: countPlaces(r.data), time: fmtWhen(r.updated_at) })}</div>
+            </div>
+            <button class="icon-btn ghost stay-del" data-del title="${esc(t('Delete this stay'))}">${H.trash}</button>
           </div>
+          ${bookings ? `<div class="stay-guest">${houseSummary(bookings.filter((b) => b.property_id === r.id))}</div>` : ''}
           <div class="stay-actions">
-            <button class="primary" data-new-guest>+ ${t('New guest')}</button>
-            <button data-guests>👥 ${t('Guests')}</button>
-            <button data-stats title="${esc(t('Statistics'))}">📊</button>
-            <button data-open>✏️ ${t('Edit guide')}</button>
-            <button class="danger" data-del title="${esc(t('Delete'))}">🗑</button>
+            <button class="primary" data-new-guest>${H.plus}<span>${t('New guest')}</span></button>
+            <button data-guests>${H.users}<span>${t('Guests')}</span></button>
+            <button data-open>${H.edit}<span>${t('Edit guide')}</span></button>
+            <button class="icon-btn" data-stats title="${esc(t('Statistics'))}">${H.stats}</button>
           </div>
         </div>`,
       )
@@ -209,11 +213,11 @@ async function renderStays() {
       card.querySelector<HTMLButtonElement>('[data-guests]')!.onclick = () => void openBookings(r, { onChange: refreshSoon });
       card.querySelector<HTMLButtonElement>('[data-stats]')!.onclick = () => openStats({ rows, propertyId: r.id, onAddFaq: addFaqTo(rows) });
       card.querySelector<HTMLButtonElement>('[data-del]')!.onclick = async () => {
-        if (!confirm(t('Delete "{name}"? Guests will no longer be able to open code {code}.', { name: (r.data as any).name, code: r.code }))) return;
+        if (!await confirmBox(t('Delete "{name}"? Guests will no longer be able to open code {code}.', { name: (r.data as any).name, code: r.code }), { danger: true })) return;
         try {
           await deleteProperty(r.id);
         } catch (e) {
-          alert((e as Error).message);
+          void alertBox((e as Error).message);
         }
         await renderStays();
       };
@@ -251,7 +255,7 @@ async function showStats(propertyId: string | null) {
     const rows = await listProperties();
     openStats({ rows, propertyId, onAddFaq: addFaqTo(rows) });
   } catch (e) {
-    alert((e as Error).message);
+    void alertBox((e as Error).message);
   }
 }
 
@@ -335,6 +339,7 @@ function bindHome() {
 // ---------------- start ----------------
 async function init() {
   if (inApp) document.body.classList.add('in-app');
+  iconizeStatic();
   initHostLang();
   if (!cloudConfigured) return showScreen('screen-config');
 

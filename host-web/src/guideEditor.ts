@@ -7,6 +7,8 @@ import { listProperties, uploadPhoto } from './cloud';
 import { hostProfileEdited, tipEdited } from './nearbyEditor';
 import { busy, esc } from './ui';
 import { t } from './i18n';
+import { alertBox } from './dialog';
+import { H, sectionHead } from './hicons';
 
 export interface GuideCtx {
   property: () => Property;
@@ -42,10 +44,11 @@ function loadOtherTips(ctx: GuideCtx, rerender: () => void) {
     .finally(rerender);
 }
 
-const details = (key: keyof typeof open, icon: string, title: string, badge: string | number, body: string) =>
-  `<details class="settings" data-gx="${key}"${open[key] ? ' open' : ''}><summary>${icon} ${title}<span class="badge">${badge || ''}</span></summary>${body}</details>`;
+const details = (key: keyof typeof open, icon: string, title: string, badge: string | number | boolean, body: string) =>
+  `<details class="settings" data-gx="${key}"${open[key] ? ' open' : ''}><summary>${sectionHead(icon, title, badge)}</summary>${body}</details>`;
 
-export function guideHtml(p: Property): string {
+/** The five sections, each placed in its own group of the left column. */
+export function guideSections(p: Property): Record<keyof typeof open, string> {
   const h = p.host;
   const hostBody = `
     <p class="muted">${t('Shown with your welcome message. The same in all your stays: a change here is copied to the others.')}</p>
@@ -114,7 +117,7 @@ export function guideHtml(p: Property): string {
         (x, i) => `<div class="row co-row" data-rv="${i}">
           <input data-rf="name" value="${esc(x.name)}" placeholder="Airbnb" style="max-width:120px">
           <input data-rf="url" value="${esc(x.url)}" placeholder="https://…">
-          <button class="small danger" data-rv-del title="${esc(t('Delete'))}">✕</button>
+          <button class="small danger icon-btn" data-rv-del title="${esc(t('Delete'))}">${H.close}</button>
         </div>`,
       )
       .join('')}
@@ -126,15 +129,15 @@ export function guideHtml(p: Property): string {
     <label class="check"><input type="checkbox" data-id-on ${p.idDocs.enabled ? 'checked' : ''}> ${t('Ask guests with a personal link for a photo of their passport / ID')}</label>
     <label>${t('Note for guests (optional)')}</label>
     <textarea data-id-note placeholder="${esc(t('e.g. Needed for the residence registration with the local police.'))}">${esc(p.idDocs.note)}</textarea>
-    <p class="muted small">${t('Only you can open the photos (👥 Guests). They are deleted automatically 7 days after check-out.')}</p>`;
+    <p class="muted small">${t('Only you can open the photos (Guests). They are deleted automatically 7 days after check-out.')}</p>`;
 
-  return [
-    details('host', '👤', t('Host profile'), h.name ? '✓' : '', hostBody),
-    details('perks', '🎁', t('Gifts for guests'), p.perks.length, perkBody),
-    details('tips', '💡', t('Good to know'), p.tips.length, tipBody),
-    details('reviews', '⭐', t('Reviews'), p.reviewLinks.length, reviewBody),
-    details('ids', '🪪', t('Passport / ID photos'), p.idDocs.enabled ? '✓' : '', idBody),
-  ].join('');
+  return {
+    host: details('host', H.user, t('Host profile'), !!h.name, hostBody),
+    perks: details('perks', H.gift, t('Gifts for guests'), p.perks.length, perkBody),
+    tips: details('tips', H.tip, t('Good to know'), p.tips.length, tipBody),
+    reviews: details('reviews', H.star, t('Reviews'), p.reviewLinks.length, reviewBody),
+    ids: details('ids', H.idCard, t('Passport / ID photos'), p.idDocs.enabled, idBody),
+  };
 }
 
 export function bindGuide(el: HTMLElement, ctx: GuideCtx, rerender: () => void) {
@@ -167,7 +170,7 @@ export function bindGuide(el: HTMLElement, ctx: GuideCtx, rerender: () => void) 
         hostProfileEdited();
         ctx.changed();
       } catch (err) {
-        alert(t('Upload failed: {error}', { error: (err as Error).message }));
+        void alertBox(t('Upload failed: {error}', { error: (err as Error).message }));
       } finally {
         busy(null);
       }

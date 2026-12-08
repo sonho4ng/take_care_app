@@ -2,6 +2,7 @@
 //  Layer 1 "Look more spacious": lens fix (straight lines), straighten walls (vertical perspective), open up dark corners.
 //  Layer 2 "Light": brightness, contrast, warmth, with an Auto button.
 import { t } from './i18n';
+import { H } from './hicons';
 import { esc } from './ui';
 
 export interface PhotoSettings {
@@ -179,10 +180,10 @@ export async function editPhoto(file: File): Promise<Blob | File | null> {
       <div class="pe-stage">
         <canvas></canvas>
         <div class="pe-grid" hidden></div>
-        <button class="pe-compare" type="button">👁 ${esc(t('Hold to see the original'))}</button>
+        <button class="pe-compare" type="button">${H.eye} ${esc(t('Hold to see the original'))}</button>
       </div>
       <div class="pe-panel">
-        <h3>✨ ${esc(t('Edit photo'))}</h3>
+        <h3>${esc(t('Edit photo'))}</h3>
         <section>
           <label class="check pe-layer"><input type="checkbox" data-k="wide" ${s.wide ? 'checked' : ''}> <b>1 · ${esc(t('Look more spacious'))}</b></label>
           <div class="pe-group" data-g="wide">
@@ -198,7 +199,7 @@ export async function editPhoto(file: File): Promise<Blob | File | null> {
             ${slider('brightness', t('Brightness'), -100, 100)}
             ${slider('contrast', t('Contrast'), -100, 100)}
             ${slider('warmth', t('Warmth'), -100, 100)}
-            <button class="small" type="button" data-auto>🪄 ${esc(t('Auto'))}</button>
+            <button class="small" type="button" data-auto>${H.magic} ${esc(t('Auto'))}</button>
           </div>
         </section>
         <div class="pe-actions">

@@ -72,3 +72,20 @@ export function initHostLang() {
   collect();
   applyStatic();
 }
+
+/** Dates and times on the host screens: 24-hour clock and day before month (also in English). */
+export const hostLocale = () => (lang === 'vi' ? 'vi-VN' : 'en-GB');
+
+/** "today 10:50", "yesterday 18:05", "8 Dec, 10:50" (no seconds, no US month/day order). */
+export function fmtWhen(d: Date | string | number): string {
+  const x = new Date(d);
+  const now = new Date();
+  const loc = hostLocale();
+  const hm = x.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (x.toDateString() === now.toDateString()) return t('today {time}', { time: hm });
+  if (x.toDateString() === yesterday.toDateString()) return t('yesterday {time}', { time: hm });
+  const day = x.toLocaleDateString(loc, { day: 'numeric', month: 'short', ...(x.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+  return `${day}, ${hm}`;
+}

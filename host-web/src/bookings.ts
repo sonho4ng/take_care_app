@@ -7,7 +7,9 @@ import { newBookingCode } from '../../shared/tree';
 import { createBooking, deleteBooking, deleteGuestDocs, hostDocCounts, listBookings, listGuestDocs, setRoomChecked, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc } from './ui';
-import { hostLang, t } from './i18n';
+import { fmtWhen, hostLang, hostLocale as hostLocaleOf, t } from './i18n';
+import { H } from './hicons';
+import { alertBox, confirmBox, promptBox } from './dialog';
 
 // ---------- state of a booking ----------
 export type BookingState = 'upcoming' | 'staying' | 'leaving' | 'past';
@@ -26,7 +28,7 @@ const STATE_LABEL: Record<BookingState, string> = {
   past: 'Ended',
 };
 
-const hostLocale = () => (hostLang() === 'vi' ? 'vi-VN' : 'en-GB');
+const hostLocale = hostLocaleOf;
 const hm = (time: string) => time.slice(0, 5);
 
 /** "Thu 24 Dec, 14:00" from the house's local date and time. */
@@ -49,31 +51,34 @@ function roomMatters(b: Booking, now = Date.now()) {
   return st === 'staying' && now < Date.parse(b.check_in_at) + 6 * 3600_000;
 }
 
-/** "🧹 Being cleaned [✅ Room ready]" or "✅ Room ready 10:42 [↺]"; '' when it does not matter now. */
+/** "Being cleaned [Mark room ready]" or "Room ready 10:42 [undo]"; '' when it does not matter now. */
 export function roomControl(b: Booking): string {
   if (!roomMatters(b)) return '';
   if (b.room_ready_at) {
     const at = new Date(b.room_ready_at).toLocaleTimeString(hostLocale(), { hour: '2-digit', minute: '2-digit' });
-    return `<span class="room-st ready">✅ ${esc(t('Room ready'))} · ${esc(at)}<button class="link small" data-unready="${b.id}" title="${esc(t('Back to “being cleaned”'))}">↺</button></span>`;
+    return `<div class="room-st ready"><span class="rs-t">${H.done}<span>${esc(t('Room ready'))} · ${esc(at)}</span></span><button class="small icon-btn ghost" data-unready="${b.id}" title="${esc(t('Back to “being cleaned”'))}">${H.undo}</button></div>`;
   }
-  return `<span class="room-st cleaning">🧹 ${esc(t('Being cleaned'))}<button class="primary small" data-ready="${b.id}">✅ ${esc(t('Mark room ready'))}</button></span>`;
+  return `<div class="room-st cleaning"><span class="rs-t">${H.broom}<span>${esc(t('Being cleaned'))}</span></span><button class="primary small" data-ready="${b.id}">${H.check} ${esc(t('Mark room ready'))}</button></div>`;
 }
 
 /** After check-out (the guest tapped it, or the time has passed), for 2 days: check the room. */
-export function checkoutControl(b: Booking, now = Date.now()): string {
+export function checkoutControl(b: Booking, now = Date.now(), who = ''): string {
   if (b.checked_out_at === undefined) return ''; // database not updated yet
   const out = Date.parse(b.check_out_at);
   if (!b.checked_out_at && now < out) return '';
   if (now > out + 2 * 86400_000) return '';
   const hmOf = (iso: string) => new Date(iso).toLocaleTimeString(hostLocale(), { hour: '2-digit', minute: '2-digit' });
+  const name = who ? `<b>${esc(who)}</b> · ` : '';
   if (b.room_checked_at)
     return b.room_check_ok
-      ? `<span class="room-st ready">✅ ${esc(t('Room checked, all good'))} · ${esc(hmOf(b.room_checked_at))}</span>`
-      : `<span class="room-st problem">⚠️ ${esc(t('Room checked'))}${b.room_check_note ? `: ${esc(b.room_check_note)}` : ''}</span>`;
-  const who = b.checked_out_at ? `🧳 ${esc(t('Checked out at {time}', { time: hmOf(b.checked_out_at) }))}` : `⌛ ${esc(t('Check-out time passed (the guest did not tap it)'))}`;
-  return `<span class="room-st out">${who}
-    <button class="primary small" data-checked-ok="${b.id}">✅ ${esc(t('Room checked, all good'))}</button>
-    <button class="small" data-checked-bad="${b.id}">⚠️ ${esc(t('Problem'))}</button></span>`;
+      ? `<div class="room-st ready"><span class="rs-t">${H.done}<span>${name}${esc(t('Room checked, all good'))} · ${esc(hmOf(b.room_checked_at))}</span></span></div>`
+      : `<div class="room-st problem"><span class="rs-t">${H.alert}<span>${name}${esc(t('Room checked'))}${b.room_check_note ? `: ${esc(b.room_check_note)}` : ''}</span></span></div>`;
+  const what = b.checked_out_at
+    ? `${H.luggage}<span>${name}${esc(t('Checked out at {time}', { time: hmOf(b.checked_out_at) }))}</span>`
+    : `${H.waiting}<span>${name}${esc(t('Check-out time passed (the guest did not tap it)'))}</span>`;
+  return `<div class="room-st out"><span class="rs-t">${what}</span>
+    <span class="rs-b"><button class="primary small" data-checked-ok="${b.id}">${H.check} ${esc(t('Room checked, all good'))}</button>
+    <button class="small" data-checked-bad="${b.id}">${H.alert} ${esc(t('Problem'))}</button></span></div>`;
 }
 
 /** Clicks on the room buttons inside `el`. The guest sees it on Home and gets a notification. */
@@ -87,7 +92,7 @@ export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () 
       if (!b) return;
       let note = '';
       if (!ok) {
-        const n = prompt(t('What is the problem? (a note for you only, the guest does not see it)'));
+        const n = await promptBox(t('What is the problem? (a note for you only, the guest does not see it)'), { multiline: true });
         if (n === null) return;
         note = n.trim();
       }
@@ -98,7 +103,7 @@ export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () 
         b.room_check_note = note;
         after();
       } catch (err) {
-        alert((err as Error).message);
+        void alertBox((err as Error).message);
         btn.disabled = false;
       }
     };
@@ -109,13 +114,13 @@ export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () 
       const id = btn.dataset.ready ?? btn.dataset.unready!;
       const b = bookings.find((x) => x.id === id);
       if (!b) return;
-      if (btn.dataset.unready && !confirm(t('Show the room as “being cleaned” again?'))) return;
+      if (btn.dataset.unready && !await confirmBox(t('Show the room as “being cleaned” again?'))) return;
       btn.disabled = true;
       try {
         b.room_ready_at = await setRoomReady(id, !!btn.dataset.ready);
         after();
       } catch (err) {
-        alert((err as Error).message);
+        void alertBox((err as Error).message);
         btn.disabled = false;
       }
     };
@@ -127,18 +132,18 @@ export function houseSummary(bookings: Booking[]): string {
   const now = Date.now();
   // a guest has left and the room is not checked yet: first
   const left = bookings.find((b) => !b.room_checked_at && checkoutControl(b, now));
-  const leftLine = left ? `<div class="stay-left">${esc(guestLabel(left))} · ${checkoutControl(left, now)}</div>` : '';
+  const leftLine = left ? checkoutControl(left, now, guestLabel(left)) : '';
   return leftLine + nowLine(bookings, now);
 }
 
 function nowLine(bookings: Booking[], now: number): string {
   const staying = bookings.find((b) => bookingState(b, now) === 'staying');
   if (staying)
-    return `<span class="bk-chip s-staying">${esc(t('Guest staying'))}</span> ${esc(guestLabel(staying))} · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))} ${roomControl(staying)}`;
+    return `<div class="stay-now"><span class="bk-chip s-staying">${esc(t('Guest staying'))}</span><span><b>${esc(guestLabel(staying))}</b> · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))}</span></div>${roomControl(staying)}`;
   const next = bookings.filter((b) => bookingState(b, now) === 'upcoming').sort((a, b) => a.check_in_at.localeCompare(b.check_in_at))[0];
   if (next)
-    return `<span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span> ${esc(guestLabel(next))} · ${esc(when(next.check_in_date, next.check_in_time))} ${roomControl(next)}`;
-  return `<span class="bk-chip s-past">${esc(t('No guest'))}</span>`;
+    return `<div class="stay-now"><span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span><span><b>${esc(guestLabel(next))}</b> · ${esc(when(next.check_in_date, next.check_in_time))}</span></div>${roomControl(next)}`;
+  return `<div class="stay-now"><span class="bk-chip s-past">${esc(t('No guest'))}</span></div>`;
 }
 
 // ---------- the message sent to the guest ----------
@@ -192,7 +197,7 @@ export async function openBookings(row: PropertyRow, opts: { start?: 'new'; onCh
   try {
     [list, docCounts] = await Promise.all([listBookings(row.id), hostDocCounts(row.id)]);
   } catch (e) {
-    card().innerHTML = `${closeBtn()}<h2>👥 ${t('Guests')}</h2><p class="msg err">${esc((e as Error).message)}</p>`;
+    card().innerHTML = `${closeBtn()}<h2>${t('Guests')}</h2><p class="msg err">${esc((e as Error).message)}</p>`;
     bindClose();
     return;
   }
@@ -200,7 +205,7 @@ export async function openBookings(row: PropertyRow, opts: { start?: 'new'; onCh
   else renderList();
 }
 
-const closeBtn = () => `<button type="button" class="modal-x" data-bk-close>✕</button>`;
+const closeBtn = () => `<button type="button" class="modal-x" data-bk-close title="${esc(t('Close'))}">${H.close}</button>`;
 function bindClose() {
   card().querySelector<HTMLElement>('[data-bk-close]')!.onclick = () => ($('bookings').hidden = true);
 }
@@ -215,7 +220,7 @@ function renderList() {
       <div class="bk-main">
         <div><b>${esc(guestLabel(b))}</b> <span class="bk-chip s-${st}">${esc(t(STATE_LABEL[st]))}</span></div>
         <div class="muted small">${esc(range(b))}</div>
-        <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · 📞 ${esc(b.guest_phone)}` : ''}</div>
+        <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · ${esc(b.guest_phone)}` : ''}</div>
         ${roomControl(b) ? `<div class="bk-room">${roomControl(b)}</div>` : ''}
         ${checkoutControl(b) ? `<div class="bk-room">${checkoutControl(b)}</div>` : ''}
         ${
@@ -223,17 +228,17 @@ function renderList() {
             ? `<div class="bk-review"><span class="stars">${'★'.repeat(b.review_rating)}${'☆'.repeat(5 - b.review_rating)}</span>${b.review_note ? ` <span class="muted small">“${esc(b.review_note)}”</span>` : ''}${b.review_rating < 5 ? ` <span class="muted small">(${t('private feedback')})</span>` : ''}</div>`
             : ''
         }
-        ${docCounts[b.id] ? `<button class="small bk-docs" data-docs>🪪 ${t('{n} ID photos', { n: docCounts[b.id] })}</button>` : ''}
+        ${docCounts[b.id] ? `<button class="small bk-docs" data-docs>${H.idCard} ${t('{n} ID photos', { n: docCounts[b.id] })}</button>` : ''}
       </div>
       <div class="bk-act">
-        ${st === 'past' ? '' : `<button class="primary small" data-send>📤 ${t('Send')}</button>`}
-        <button class="small" data-edit title="${esc(t('Edit'))}">✏️</button>
-        <button class="small danger" data-del title="${esc(t('Delete'))}">🗑</button>
+        ${st === 'past' ? '' : `<button class="primary small" data-send>${H.send} ${t('Send')}</button>`}
+        <button class="small icon-btn" data-edit title="${esc(t('Edit'))}">${H.edit}</button>
+        <button class="small danger icon-btn" data-del title="${esc(t('Delete'))}">${H.trash}</button>
       </div>
     </div>`;
   };
   card().innerHTML = `${closeBtn()}
-    <h2>👥 ${t('Guests')} · ${esc(house.data.name || house.code)}</h2>
+    <h2>${t('Guests')} · ${esc(house.data.name || house.code)}</h2>
     <p class="muted small">${t('Each guest gets a personal link. It shows the door code and Wi-Fi password from 24 h before check-in to 4 h after check-out; requests work in that time too. The house code {code} only opens the guide.', { code: `<b>${esc(house.code)}</b>` })}</p>
     <button class="primary wide" data-new>+ ${t('New guest')}</button>
     <div class="bk-list">${current.length ? current.map(rowHtml).join('') : `<div class="empty-state">${t('No upcoming guests.')}</div>`}</div>
@@ -254,7 +259,7 @@ function renderList() {
         bookingState(b) === 'past'
           ? t('Delete this booking of {name}?', { name: guestLabel(b) })
           : t('Cancel the booking of {name}? Their link stops working right away.', { name: guestLabel(b) });
-      if (!confirm(msg)) return;
+      if (!await confirmBox(msg, { danger: true, ok: bookingState(b) === 'past' ? t('Delete') : t('Cancel booking') })) return;
       try {
         busy(t('Saving…'));
         await deleteBooking(b.id);
@@ -262,7 +267,7 @@ function renderList() {
         onChange?.();
         renderList();
       } catch (e) {
-        alert((e as Error).message);
+        void alertBox((e as Error).message);
       } finally {
         busy(null);
       }
@@ -278,12 +283,12 @@ async function renderDocs(b: Booking) {
   try {
     docs = await listGuestDocs(b.id);
   } catch (e) {
-    alert((e as Error).message);
+    void alertBox((e as Error).message);
   }
   docCounts[b.id] = docs.length;
   card().innerHTML = `${closeBtn()}
     <button class="small" data-back>← ${t('Back')}</button>
-    <h2>🪪 ${esc(guestLabel(b))}</h2>
+    <h2>${esc(guestLabel(b))}</h2>
     <p class="muted small">${t('Only you can see these photos. They are deleted automatically 7 days after check-out.')}</p>
     <div class="bk-docgrid">${
       docs.length
@@ -300,13 +305,13 @@ async function renderDocs(b: Booking) {
   card().querySelector<HTMLElement>('[data-back]')!.onclick = () => renderList();
   card().querySelectorAll<HTMLElement>('[data-doc-del]').forEach((x) => {
     x.onclick = async () => {
-      if (!confirm(t('Delete this photo?'))) return;
+      if (!await confirmBox(t('Delete this photo?'), { danger: true })) return;
       await deleteGuestDocs({ id: x.dataset.docDel });
       void renderDocs(b);
     };
   });
   card().querySelector<HTMLElement>('[data-doc-all]')?.addEventListener('click', async () => {
-    if (!confirm(t('Delete all photos of {name}?', { name: guestLabel(b) }))) return;
+    if (!await confirmBox(t('Delete all photos of {name}?', { name: guestLabel(b) }), { danger: true })) return;
     await deleteGuestDocs({ bookingId: b.id });
     void renderDocs(b);
   });
@@ -334,7 +339,7 @@ function renderForm(b: Booking | null) {
     outTime: hm(b?.check_out_time ?? (info?.checkOut || '12:00')),
   };
   card().innerHTML = `${closeBtn()}
-    <h2>${b ? `✏️ ${esc(guestLabel(b))}` : `+ ${t('New guest')}`}</h2>
+    <h2>${b ? esc(guestLabel(b)) : t('New guest')}</h2>
     <form id="bk-form">
       <div class="bk-two">
         <div><label>${t('Guest name')}</label><input name="name" maxlength="80" value="${esc(v.name)}" placeholder="${esc(t('optional'))}"></div>
@@ -360,7 +365,7 @@ function renderForm(b: Booking | null) {
     const z = `${f('outDate').value}T${f('outTime').value}`;
     if (!f('inDate').value || !f('outDate').value) return ($('bk-window').textContent = '');
     if (z <= a) {
-      $('bk-window').textContent = '⚠️ ' + t('Check-out must be after check-in.');
+      $('bk-window').textContent = t('Check-out must be after check-in.');
       return;
     }
     const open = new Date(`${a}:00`).getTime() - 24 * 3600e3;
@@ -397,7 +402,7 @@ function renderForm(b: Booking | null) {
     const clash = list.find(
       (x) => x.id !== b?.id && `${x.check_in_date}T${hm(x.check_in_time)}` < z && a < `${x.check_out_date}T${hm(x.check_out_time)}`,
     );
-    if (clash && !confirm(t('These dates overlap with {name} ({dates}). Save anyway?', { name: guestLabel(clash), dates: range(clash) }))) return;
+    if (clash && !await confirmBox(t('These dates overlap with {name} ({dates}). Save anyway?', { name: guestLabel(clash), dates: range(clash) }))) return;
     try {
       busy(t('Saving…'));
       let saved: Booking;
@@ -430,13 +435,13 @@ async function renderSend(b: Booking) {
   const url = guestUrl(b);
   const zalo = b.guest_phone.replace(/[^\d]/g, '').replace(/^84/, '0');
   card().innerHTML = `${closeBtn()}
-    <h2>📤 ${t('Send to {name}', { name: esc(guestLabel(b)) })}</h2>
+    <h2>${t('Send to {name}', { name: esc(guestLabel(b)) })}</h2>
     <p class="muted small">${esc(range(b))} · ${t('Code')} <b class="mono">${esc(b.code)}</b></p>
     <label>${t('Message language')}</label>
     <select id="bk-lang">${LANGS.map((l) => `<option value="${l.code}"${l.code === msgLang ? ' selected' : ''}>${l.name}</option>`).join('')}</select>
     <textarea id="bk-msg" rows="9"></textarea>
     <div class="row bk-send-btns">
-      <button class="primary" id="bk-copy">📋 ${t('Copy message')}</button>
+      <button class="primary" id="bk-copy">${t('Copy message')}</button>
       ${zalo ? `<a class="btn-link" id="bk-zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener">${t('Copy and open Zalo')}</a>` : ''}
       ${'share' in navigator ? `<button id="bk-share">${t('Share…')}</button>` : ''}
       <a class="btn-link" href="${esc(url)}" target="_blank" rel="noopener">${t('Open link')}</a>
@@ -455,7 +460,7 @@ async function renderSend(b: Booking) {
   const copy = async () => {
     await navigator.clipboard.writeText(msg.value).catch(() => msg.select());
     $('bk-copy').textContent = t('Copied ✓');
-    setTimeout(() => ($('bk-copy').textContent = '📋 ' + t('Copy message')), 1500);
+    setTimeout(() => ($('bk-copy').textContent = t('Copy message')), 1500);
   };
   $('bk-copy').onclick = () => void copy();
   const z = document.getElementById('bk-zalo');

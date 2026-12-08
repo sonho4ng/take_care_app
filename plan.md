@@ -668,3 +668,14 @@ Mục 1–8 trong danh sách so sánh. Không thêm số khẩn cấp (đã quy�
 11. Thẻ "Kỳ nghỉ của bạn": các nút đổi giờ gập lại thành một dòng "Cần đổi giờ?".
 12. Nút "No water / hot water" đổi thành "Water problem" / "Sự cố nước" (6 ngôn ngữ); chỗ ở cũ được đổi khi host mở editor (lưu và dịch lại), trừ khi host đã tự đặt tên khác. Ô nút rộng hơn để nhãn hai chữ nằm trên một dòng.
 13. Nội quy mẫu viết giờ theo kiểu tiếng Anh ("from 10 PM to 7 AM"). Giờ trong chữ host tự viết vẫn giữ nguyên.
+
+## 23. Trang host: sắp xếp lại, icon thống nhất, hộp thoại riêng
+
+### Đã làm
+1. **Lỗi nhỏ trông ẩu**: số đếm không còn dính chữ ("House rules5" → nhãn tròn bên phải); thanh trên editor ở điện thoại chỉ còn icon (không đè nút quay lại); giờ dạng 24 h, ngày trước tháng, không có giây ("hôm nay 10:50", "8 Dec, 10:50") ở trang chủ, hộp yêu cầu; nút xoá chỗ ở chuyển lên góc thẻ, màu xám, hỏi lại bằng hộp thoại đỏ "Xoá".
+2. **Editor, cột trái chia 4 nhóm** theo thứ tự một kỳ ở: **Nhà** (cây phòng / đồ vật lên đầu, Cài đặt chỗ ở, Bản dịch) · **Đón khách** (Thông tin nhanh, Lời chào & đường đến, Hồ sơ chủ nhà, Nội quy, Ảnh giấy tờ) · **Khi ở** (Hỏi đáp, Gần đây, Yêu cầu, Quà, Good to know) · **Rời đi** (Trả phòng, Đánh giá). Thanh nhóm dính trên đầu khi cuộn. Mọi mục cùng một kiểu: icon, tên, số đếm / dấu ✓, mũi tên. "Cài đặt chỗ ở" tách phần lời chào, bản đồ, cách đến, video sang nhóm Đón khách.
+3. **Nhập / Xuất JSON** chuyển vào menu "⋯" trên thanh editor.
+4. **Icon**: bỏ emoji trên toàn trang host, dùng cùng bộ icon nét (Lucide) với trang khách: nút, cây, chấm trên ảnh, hộp yêu cầu, khách, thống kê, bản dịch, chỉnh ảnh. Emoji host tự chọn cho nút yêu cầu vẫn giữ (cũng là emoji gửi Telegram); ô emoji đổi thành nút xem trước, bấm để đổi.
+5. **Hộp thoại riêng** thay cho `alert` / `confirm` / `prompt` của trình duyệt (khoảng 35 chỗ): cùng kiểu chữ, nút rõ ("Xoá", "Huỷ đặt phòng", "Bỏ"), xoá thì màu đỏ; trên điện thoại hiện từ dưới lên. Esc / bấm ra ngoài = Huỷ.
+6. Thẻ chỗ ở ở trang chủ: tên + mã + cập nhật; trạng thái khách mỗi thứ một dòng (khách đã trả phòng → nút kiểm phòng; khách đang ở; dọn phòng → nút "Phòng đã sẵn sàng"); hàng nút: Khách mới (cả hàng trên điện thoại), Khách, Sửa hướng dẫn, Thống kê.
+7. Chữ Inter như trang khách.

@@ -18,11 +18,14 @@ import {
   type HostRequest,
 } from './cloud';
 import { $, esc, inApp, showScreen, type ScreenId } from './ui';
-import { hostLang, t } from './i18n';
+import { fmtWhen, hostLang, hostLocale, t } from './i18n';
 import { LANGS } from '../../shared/i18n';
 import type { RequestMessage } from '../../shared/requests';
+import { H, requestIcon } from './hicons';
+import { CHANGE_ICONS } from './viewer/icons';
+import { alertBox, confirmBox } from './dialog';
 
-const locale = () => (hostLang() === 'vi' ? 'vi-VN' : undefined);
+const locale = hostLocale;
 /** A message as the host reads it: guest messages translated into the stay's language, with the original. */
 function shownMsg(r: HostRequest, m: RequestMessage) {
   const reader = r.properties?.lang ?? 'en';
@@ -111,7 +114,7 @@ function onGuestMessage(m: { request_id: string; body: string }) {
   const reading = visible() && selected === m.request_id && document.visibilityState === 'visible';
   if (!reading && 'Notification' in window && Notification.permission === 'granted') {
     try {
-      const n = new Notification('🛎 ' + t('Guest request'), { body: m.body, tag: m.request_id });
+      const n = new Notification(t('Guest request'), { body: m.body, tag: m.request_id });
       n.onclick = () => {
         window.focus();
         openInbox(m.request_id);
@@ -187,9 +190,9 @@ function render() {
           const last = r.request_messages[r.request_messages.length - 1];
           const unread = r.host_unread > 0 || r.status === 'new';
           return `<button class="req-item ${r.id === selected ? 'sel' : ''} ${unread ? 'unread' : ''} ${r.urgent && isOpen(r.status) ? 'urgent' : ''}" data-id="${r.id}">
-            <span class="ic">${esc(r.icon || '💬')}</span>
+            <span class="ic">${reqIcon(r)}</span>
             <span class="tx">
-              <b>${r.urgent ? '🚨 ' : ''}${esc(r.title)}</b>
+              <b>${r.urgent ? `<span class="inl urgent">${H.urgent}</span>` : ''}${esc(r.title)}</b>
               ${extraLine(r) ? `<small class="extra">${extraLine(r)}</small>` : ''}
               <small>${esc(stayName(r))}</small>
               <small class="last">${last ? (last.sender === 'host' ? esc(t('You')) + ': ' : '') + esc(shownMsg(r, last).text) : ''}</small>
@@ -212,8 +215,8 @@ const hm = (iso: string, r: HostRequest) =>
 function changeLine(r: HostRequest): string {
   const d = r.decision;
   if (!d) return '';
-  if (!d.ok) return `❌ ${esc(t('Declined'))}`;
-  const parts = [`✅ ${esc(t('Accepted'))}`];
+  if (!d.ok) return `<span class="inl no">${H.no}</span>${esc(t('Declined'))}`;
+  const parts = [`<span class="inl ok">${H.done}</span>${esc(t('Accepted'))}`];
   if (d.time) parts.push(esc(d.time));
   if (d.nights) parts.push(esc(t('+{n} night(s)', { n: d.nights })));
   if (d.fee) parts.push(esc(t('Fee: {fee}', { fee: d.fee })));
@@ -245,21 +248,21 @@ function changeBox(r: HostRequest): string {
     <div class="req-change-row">
       ${field}
       <input id="ch-fee" maxlength="60" placeholder="${esc(t('Fee, if any (e.g. 200,000đ)'))}">
-      <button class="primary" id="ch-yes">✅ ${t('Accept')}</button>
+      <button class="primary" id="ch-yes">${H.check} ${t('Accept')}</button>
     </div>
     <div class="req-change-row">
       <input id="ch-reason" maxlength="500" placeholder="${esc(t('Reason (optional, the guest sees it translated)'))}">
-      <button id="ch-no">❌ ${t('Decline')}</button>
+      <button id="ch-no">${H.close} ${t('Decline')}</button>
     </div>
     <p class="muted small">${t('Accept changes this guest’s times right away: the door code and Wi-Fi password follow the new times.')}</p>
   </div>`;
 }
 
-const LOST_STEPS: { v: 'searching' | 'found' | 'sent' | 'not_found'; label: string }[] = [
-  { v: 'searching', label: '🔍 Looking for it' },
-  { v: 'found', label: '✅ Found' },
-  { v: 'sent', label: '📦 Sent back' },
-  { v: 'not_found', label: '❌ Not found' },
+const LOST_STEPS: { v: 'searching' | 'found' | 'sent' | 'not_found'; label: string; icon: string }[] = [
+  { v: 'searching', label: 'Looking for it', icon: H.find },
+  { v: 'found', label: 'Found', icon: H.done },
+  { v: 'sent', label: 'Sent back', icon: H.parcel },
+  { v: 'not_found', label: 'Not found', icon: H.no },
 ];
 const lostNow = (r: HostRequest) => r.decision?.result ?? (r.status === 'in_progress' ? 'searching' : '');
 
@@ -267,7 +270,7 @@ const lostNow = (r: HostRequest) => r.decision?.result ?? (r.status === 'in_prog
 function lostBox(r: HostRequest): string {
   const now = lostNow(r);
   return `<div class="req-change">
-    <div class="req-change-row">${LOST_STEPS.map((x) => `<button class="st ${now === x.v ? 'on' : ''}" data-lost="${x.v}" ${r.status === 'cancelled' ? 'disabled' : ''}>${esc(t(x.label))}</button>`).join('')}</div>
+    <div class="req-change-row">${LOST_STEPS.map((x) => `<button class="st ${now === x.v ? 'on' : ''}" data-lost="${x.v}" ${r.status === 'cancelled' ? 'disabled' : ''}>${x.icon} ${esc(t(x.label))}</button>`).join('')}</div>
     <div class="req-change-row"><input id="lost-note" maxlength="500" placeholder="${esc(t('Note for the guest (optional), e.g. how you will send it'))}"></div>
     <p class="muted small">${t('The guest sees each step on their page and gets a notification.')}</p>
   </div>`;
@@ -278,17 +281,17 @@ function extraLine(r: HostRequest): string {
   if (r.kind === CHANGE_KIND) return changeLine(r);
   if (r.kind === LOST_KIND) {
     const x = LOST_STEPS.find((s) => s.v === lostNow(r));
-    return x ? esc(t(x.label)) : '';
+    return x ? `<span class="inl">${x.icon}</span>${esc(t(x.label))}` : '';
   }
-  const reopened = r.status === 'in_progress' && r.guest_ok === false ? `↩️ ${esc(t('Guest says it is still not working'))}` : '';
+  const reopened = r.status === 'in_progress' && r.guest_ok === false ? `<span class="inl urgent">${H.undo}</span>${esc(t('Guest says it is still not working'))}` : '';
   if (r.status === 'in_progress' && r.eta_at) {
     const late = Date.parse(r.eta_at) < Date.now();
-    const eta = `${late ? '⏰' : '⏱'} ${esc(t(r.eta_kind === 'at' ? 'At {time}' : 'By {time}', { time: hm(r.eta_at, r) }))}${late ? ` · <b class="late">${esc(t('past the time'))}</b>` : ''}`;
+    const eta = `<span class="inl${late ? ' urgent' : ''}">${H.clock}</span>${esc(t(r.eta_kind === 'at' ? 'At {time}' : 'By {time}', { time: hm(r.eta_at, r) }))}${late ? ` · <b class="late">${esc(t('past the time'))}</b>` : ''}`;
     return reopened ? `${reopened} · ${eta}` : eta;
   }
   if (reopened) return reopened;
-  if (r.status === 'done' && r.guest_ok === true) return `👍 ${esc(t('Guest confirmed it is OK'))}`;
-  if (r.status === 'done' && r.guest_ok == null) return `… ${esc(t('Waiting for the guest to confirm'))}`;
+  if (r.status === 'done' && r.guest_ok === true) return `<span class="inl ok">${H.thumbsUp}</span>${esc(t('Guest confirmed it is OK'))}`;
+  if (r.status === 'done' && r.guest_ok == null) return `<span class="inl">${H.waiting}</span>${esc(t('Waiting for the guest to confirm'))}`;
   return '';
 }
 
@@ -300,12 +303,15 @@ function stayName(r: HostRequest) {
   return b ? `${house} · ${b.guest_name || t('Guest')} (${b.code})` : `${house} · ${r.properties.code}`;
 }
 
+/** Line icon of a request (the host's own emoji for their own buttons). */
+const reqIcon = (r: HostRequest) => (r.kind === CHANGE_KIND && r.change ? (CHANGE_ICONS[r.change.type] ?? H.calendar) : requestIcon(r.kind, r.icon));
+
 function ago(iso: string) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return t('now');
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return new Date(iso).toLocaleDateString(locale());
+  return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 function openThread(id: string) {
@@ -340,10 +346,10 @@ function renderThread() {
     `<button class="st ${r.status === s ? 'on' : ''}" data-status="${s}" ${r.status === 'cancelled' ? 'disabled' : ''}>${label}</button>`;
   el.innerHTML = `
     <div class="req-thead">
-      <button class="mobile-only" id="req-list-back">←</button>
-      <span class="ic">${esc(r.icon || '💬')}</span>
-      <div class="tt"><b>${esc(r.title)}</b><small>${esc(stayName(r))} · ${new Date(r.created_at).toLocaleString(locale())}${r.guest_lang && r.guest_lang !== (r.properties?.lang ?? 'en') ? ` · 🌐 ${esc(t('Guest reads {lang}', { lang: langName(r.guest_lang) }))}` : ''}</small></div>
-      ${r.bookings?.guest_phone ? `<a class="btn-link small" href="tel:${esc(r.bookings.guest_phone.replace(/[^\d+]/g, ''))}">📞 ${esc(r.bookings.guest_phone)}</a>` : ''}
+      <button class="mobile-only icon-btn" id="req-list-back" title="${esc(t('Back'))}">${H.back}</button>
+      <span class="ic">${reqIcon(r)}</span>
+      <div class="tt"><b>${esc(r.title)}</b><small>${esc(stayName(r))} · ${fmtWhen(r.created_at)}${r.guest_lang && r.guest_lang !== (r.properties?.lang ?? 'en') ? ` · ${esc(t('Guest reads {lang}', { lang: langName(r.guest_lang) }))}` : ''}</small></div>
+      ${r.bookings?.guest_phone ? `<a class="btn-link small" href="tel:${esc(r.bookings.guest_phone.replace(/[^\d+]/g, ''))}">${H.call} ${esc(r.bookings.guest_phone)}</a>` : ''}
       <span class="req-chip s-${r.status}">${esc(t(HOST_STATUS_LABEL[r.status]))}</span>
     </div>
     ${
@@ -352,8 +358,8 @@ function renderThread() {
         : r.kind === LOST_KIND
           ? lostBox(r)
           : `<div class="req-status-row">
-      ${statusBtn('in_progress', '🔧 ' + esc(t('In progress')))}
-      ${statusBtn('done', '✅ ' + esc(t('Done')))}
+      ${statusBtn('in_progress', H.wrench + ' ' + esc(t('In progress')))}
+      ${statusBtn('done', H.check + ' ' + esc(t('Done')))}
       <span class="muted">${t('The guest sees the status right away.')}</span>
     </div>`
     }
@@ -362,7 +368,7 @@ function renderThread() {
         ? ''
         : isOpen(r.status)
         ? `<div class="req-eta">
-      <span>⏱ ${t('Expected time')}:</span>
+      <span class="req-eta-l"><span class="inl">${H.clock}</span>${t('Expected time')}:</span>
       ${[15, 30, 60].map((m) => `<button class="small" data-eta="${m}">${m < 60 ? t('{n} min', { n: m }) : t('1 hour')}</button>`).join('')}
       <label class="small">${t('or at')} <input type="time" id="req-eta-at"></label>
       ${r.eta_at ? `<button class="small" data-eta="0">${t('Clear')}</button>` : ''}
@@ -402,18 +408,18 @@ function renderThread() {
   const decide = async (ok: boolean) => {
     const v = (id: string) => el.querySelector<HTMLInputElement>('#' + id)?.value.trim() ?? '';
     const a = { time: v('ch-time') || undefined, nights: v('ch-nights') ? Number(v('ch-nights')) : undefined, fee: v('ch-fee'), reason: v('ch-reason') };
-    if (ok && r.change?.type !== 'extra_night' && !a.time) return alert(t('Choose a time.'));
+    if (ok && r.change?.type !== 'extra_night' && !a.time) return void alertBox(t('Choose a time.'));
     try {
       let res = await decideChange(r.id, ok, a);
       if (res.clash) {
         const c = res.clash;
         const fmt = (iso: string) => new Date(iso).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-        if (!confirm(t('The new times overlap with {name} ({dates}). Accept anyway?', { name: c.name || c.code, dates: `${fmt(c.check_in_at)} → ${fmt(c.check_out_at)}` }))) return;
+        if (!await confirmBox(t('The new times overlap with {name} ({dates}). Accept anyway?', { name: c.name || c.code, dates: `${fmt(c.check_in_at)} → ${fmt(c.check_out_at)}` }))) return;
         res = await decideChange(r.id, ok, { ...a, force: true });
       }
       await reload();
     } catch (e) {
-      alert((e as Error).message);
+      void alertBox((e as Error).message);
     }
   };
   el.querySelectorAll<HTMLButtonElement>('[data-lost]').forEach((b) => {
@@ -422,7 +428,7 @@ function renderThread() {
         await lostUpdate(r.id, b.dataset.lost as 'searching' | 'found' | 'sent' | 'not_found', el.querySelector<HTMLInputElement>('#lost-note')?.value.trim() ?? '');
         await reload();
       } catch (e) {
-        alert((e as Error).message);
+        void alertBox((e as Error).message);
       }
     };
   });
@@ -436,7 +442,7 @@ function renderThread() {
         r.status = s;
         render();
       } catch (e) {
-        alert((e as Error).message);
+        void alertBox((e as Error).message);
       }
     };
   });
@@ -449,7 +455,7 @@ function renderThread() {
       r.guest_ok = null;
       render();
     } catch (e) {
-      alert((e as Error).message);
+      void alertBox((e as Error).message);
     }
   };
   el.querySelectorAll<HTMLButtonElement>('[data-eta]').forEach((b) => {
@@ -489,20 +495,20 @@ function renderThread() {
       ta.value = '';
       await reload();
     } catch (err) {
-      alert((err as Error).message);
+      void alertBox((err as Error).message);
     } finally {
       btn.disabled = false;
     }
   };
   $('req-delete').onclick = async () => {
-    if (!confirm(t('Delete this request and its messages?'))) return;
+    if (!await confirmBox(t('Delete this request and its messages?'), { danger: true })) return;
     try {
       await deleteRequest(r.id);
       selected = null;
       document.body.classList.remove('req-thread-open');
       await reload();
     } catch (err) {
-      alert((err as Error).message);
+      void alertBox((err as Error).message);
     }
   };
 }
@@ -513,16 +519,16 @@ async function openAlerts() {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   const sound = localStorage.getItem(SOUND_KEY) !== 'off';
   $('alerts-body').innerHTML = `
-    <h3>📱 Telegram</h3>
+    <h3>Telegram</h3>
     <p class="muted">${t('Get every guest request on your phone, even when this page is closed. Tap <b>In progress</b> / <b>Done</b> or reply right in Telegram.')}</p>
     <div id="tg-chats"><p class="muted">${t('Loading…')}</p></div>
     ${TELEGRAM_BOT ? `<button class="primary" id="tg-connect">${t('Connect Telegram')}</button>` : `<p class="msg err">${t('Telegram bot is not set up on this site.')}</p>`}
     <p class="muted small" id="tg-hint" hidden>${t('Telegram opened in a new tab: tap <b>Start</b> there. This list updates by itself.')}</p>
-    <h3>💻 ${t('On this computer')}</h3>
+    <h3>${t('On this computer')}</h3>
     <label class="check"><input type="checkbox" id="al-sound" ${sound ? 'checked' : ''}> ${t('Play a sound for new requests')}</label>
     ${
       perm === 'granted'
-        ? `<p class="muted">✅ ${t('Browser notifications are on (while this page is open).')}</p>`
+        ? `<p class="muted"><span class="inl ok">${H.done}</span>${t('Browser notifications are on (while this page is open).')}</p>`
         : perm === 'denied'
           ? `<p class="muted">${t('Browser notifications are blocked. Allow them in the browser’s site settings.')}</p>`
           : perm === 'unsupported'
@@ -553,7 +559,7 @@ async function openAlerts() {
         watchChats();
       } catch (e) {
         win?.close();
-        alert((e as Error).message);
+        void alertBox((e as Error).message);
       }
     };
   await renderChats();
@@ -576,7 +582,7 @@ async function renderChats() {
     const chats = await listTelegramChats();
     el.innerHTML = chats.length
       ? `<ul class="tg-list">${chats
-          .map((c) => `<li>✅ ${esc(c.name || 'Telegram chat')} <button class="link-danger" data-rm="${c.chat_id}">${t('Disconnect')}</button></li>`)
+          .map((c) => `<li><span><span class="inl ok">${H.done}</span>${esc(c.name || 'Telegram chat')}</span> <button class="link-danger" data-rm="${c.chat_id}">${t('Disconnect')}</button></li>`)
           .join('')}</ul>`
       : `<p class="muted">${t('Not connected yet.')}</p>`;
     el.querySelectorAll<HTMLElement>('[data-rm]').forEach((b) => {

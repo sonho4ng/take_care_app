@@ -8,6 +8,8 @@ import { newNearby, sharedNearby, thumbUrl } from '../../shared/tree';
 import { ConflictError, getProperty, listProperties, saveProperty, translateStay, uploadPhoto, type PropertyRow } from './cloud';
 import { $, busy, esc } from './ui';
 import { t } from './i18n';
+import { H, NEARBY_ICON } from './hicons';
+import { alertBox, confirmBox } from './dialog';
 
 export interface NearbyCtx {
   property: () => Property;
@@ -17,7 +19,7 @@ export interface NearbyCtx {
   back: () => void;
 }
 
-const KIND_ICON: Record<NearbyKind, string> = { transport: '🚕', essentials: '🏪', eat: '🍜', drink: '☕', play: '🎡' };
+const KIND_ICON = NEARBY_ICON;
 const KIND_TITLE: Record<NearbyKind, string> = {
   transport: 'Getting around',
   essentials: 'Essentials',
@@ -183,7 +185,7 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
   const placeBox = (n: NearbyPlace, i: number, list: NearbyPlace[]) => {
     const linked = alsoIn(n.id);
     return `<details class="faq nb" data-nb="${n.id}"${openIds.has(n.id) ? ' open' : ''}>
-      <summary><span class="nb-title">${esc(n.name || t('New place'))}</span>${n.distance ? `<small class="muted"> · ${esc(n.distance)}</small>` : ''}${linked.length ? ` <span class="badge" title="${esc(t('Also in: {stays}', { stays: linked.join(', ') }))}">🔗 ${linked.length}</span>` : ''}</summary>
+      <summary><span class="nb-title">${esc(n.name || t('New place'))}</span>${n.distance ? `<small class="muted"> · ${esc(n.distance)}</small>` : ''}${linked.length ? ` <span class="badge" title="${esc(t('Also in: {stays}', { stays: linked.join(', ') }))}">${H.linked}${linked.length}</span>` : ''}</summary>
       <label>${t('Name')}</label><input data-nf="name" value="${esc(n.name)}" placeholder="${esc(t(KIND_HINT[n.kind]))}">
       <label>${t('Distance from this stay')}</label><input data-nf="distance" value="${esc(n.distance)}" placeholder="${esc(t('e.g. 5 min walk'))}">
       <label>${t('Description')}</label><textarea data-nf="description" placeholder="${esc(t('What to order, price, opening hours, how to book…'))}">${esc(n.description)}</textarea>
@@ -201,7 +203,7 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
         <label class="button small">${t(n.image ? 'Replace photo' : 'Choose photo')}<input data-nphoto type="file" accept="image/*" hidden></label>
         ${n.image ? `<button class="small danger" data-nphoto-del>${t('Remove')}</button>` : ''}
       </div>
-      ${linked.length ? `<p class="muted small">🔗 ${esc(t('Also in: {stays}. Changes are copied there too (except the distance).', { stays: linked.join(', ') }))}</p>` : ''}
+      ${linked.length ? `<p class="muted small"><span class="inl">${H.linked}</span>${esc(t('Also in: {stays}. Changes are copied there too (except the distance).', { stays: linked.join(', ') }))}</p>` : ''}
       <div class="row wrap" style="margin-top:8px">
         <button class="small" data-nmove="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="small" data-nmove="1" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
@@ -230,7 +232,7 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
             }
           </div>`
         : '';
-    return `<h4 class="faq-group">${KIND_ICON[k]} ${esc(t(KIND_TITLE[k]))} <span class="muted">(${list.length})</span></h4>
+    return `<h4 class="faq-group"><span class="inl">${KIND_ICON[k]}</span>${esc(t(KIND_TITLE[k]))} <span class="muted">(${list.length})</span></h4>
       ${list.map((n, i) => placeBox(n, i, list)).join('')}
       <div class="row wrap">
         <button class="small" data-nadd="${k}">${t('+ New')}</button>
@@ -240,8 +242,8 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
   };
 
   el.innerHTML = `
-    <button class="small" id="nb-back">← ${t('Back')}</button>
-    <h3 style="margin-top:12px">🗺 ${t('Nearby')}</h3>
+    <button class="small" id="nb-back">${H.back} ${t('Back')}</button>
+    <h3 style="margin-top:12px">${t('Nearby')}</h3>
     <p class="muted">${t('Guests see these in the "Nearby" tab. Places you add here can be picked again for your other stays, so you type them only once.')}</p>
     ${NEARBY_KINDS.map(section).join('')}
   `;
@@ -282,7 +284,7 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
         edited.add(n.id);
         ctx.changed();
       } catch (err) {
-        alert(t('Upload failed: {error}', { error: (err as Error).message }));
+        void alertBox(t('Upload failed: {error}', { error: (err as Error).message }));
       } finally {
         busy(null);
       }
@@ -305,12 +307,12 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
         ctx.changed();
       };
     });
-    box.querySelector<HTMLElement>('[data-ndel]')!.onclick = () => {
+    box.querySelector<HTMLElement>('[data-ndel]')!.onclick = async () => {
       const linked = alsoIn(n.id);
       const msg = linked.length
         ? t('Remove "{name}" from this stay? It stays in: {stays}.', { name: n.name || t('New place'), stays: linked.join(', ') })
         : t('Remove "{name}"?', { name: n.name || t('New place') });
-      if (!confirm(msg)) return;
+      if (!await confirmBox(msg, { danger: true, ok: t('Remove') })) return;
       p.nearby = p.nearby.filter((x) => x !== n);
       edited.delete(n.id);
       ctx.changed();
@@ -344,7 +346,7 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
     if (add)
       add.onclick = () => {
         const ids = boxes().filter((x) => x.checked).map((x) => x.dataset.pick!);
-        if (!ids.length) return alert(t('Tick the places to add.'));
+        if (!ids.length) return void alertBox(t('Tick the places to add.'));
         for (const id of ids) {
           const src = pickable(p, picking!).find((x) => x.place.id === id)?.place;
           if (src) p.nearby.push(structuredClone(src)); // same id: later changes are shared

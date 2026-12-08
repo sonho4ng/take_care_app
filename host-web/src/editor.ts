@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import type { Entity, EntityType, Faq, Property, View } from '../../shared/types';
 import { MAX_VIEWS } from '../../shared/types';
 import { CHECKOUT_SUGGESTIONS, DEFAULT_PRESETS, HOUSE_RULES_DEFAULT, isUrgentPreset } from '../../shared/requests';
-import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
+import { ENTITY_TEMPLATES, ENTITY_TYPES } from '../../shared/templates';
 import { countDescendants, emptyProperty, forHouse, upgradeLabels, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, codeAvailable, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
 import { openBookings } from './bookings';
@@ -14,8 +14,10 @@ import { $, busy, esc, setTab } from './ui';
 import { t, tIn } from './i18n';
 import { editPhoto } from './photoEdit';
 import { flushNearbySync, nearbyCount, nearbySaved, renderNearbyPanel, type NearbyCtx } from './nearbyEditor';
-import { bindGuide, guideHtml } from './guideEditor';
+import { bindGuide, guideSections } from './guideEditor';
+import { H, entityIcon, requestIcon, sectionHead, typeIcon } from './hicons';
 import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
+import { alertBox, confirmBox, promptBox } from './dialog';
 
 export { emptyProperty };
 
@@ -74,7 +76,7 @@ export async function flush(): Promise<void> {
       nearbySaved(row!.id, property); // copy changed places to the other stays that have them
     } catch (e) {
       if (e instanceof ConflictError) {
-        alert(t('This stay was changed on another device. The latest version will be loaded.'));
+        void alertBox(t('This stay was changed on another device. The latest version will be loaded.'));
         await reload();
         return;
       }
@@ -220,49 +222,93 @@ const DEFAULT_ACCENT = '#2f5bff';
 let settingsOpen: boolean | null = null; // Stay settings kept open / closed while the panel is redrawn
 const ACCENTS = ['', '#0f766e', '#15803d', '#b45309', '#c2410c', '#be123c', '#7c3aed', '#1f2937'];
 
+// The left column in four groups, in the order of a stay (the tree of the house first).
+type Group = 'house' | 'arrive' | 'stay' | 'leave';
+const GROUPS: { id: Group; label: string; icon: string }[] = [
+  { id: 'house', label: 'House', icon: H.home },
+  { id: 'arrive', label: 'Arrival', icon: H.key },
+  { id: 'stay', label: 'During the stay', icon: H.requests },
+  { id: 'leave', label: 'Leaving', icon: H.luggage },
+];
+let group: Group = 'house';
+let wlOpen = false; // "Welcome & getting here" kept open while the panel is redrawn
+
 function renderLeft() {
   const p = property;
   const v = p.wayInVideo;
   const el = $('left');
+  const gx = guideSections(p);
+  const body = (g: Group, html: string) => `<div class="grp-body" data-g="${g}"${g === group ? '' : ' hidden'}>${html}</div>`;
   el.innerHTML = `
-    <details class="settings" id="stay-settings"${(settingsOpen ?? !p.root.children.length) ? ' open' : ''}>
-      <summary>⚙️ ${t('Stay settings')}</summary>
+    <nav class="groups" role="tablist">${GROUPS.map(
+      (g) => `<button type="button" role="tab" class="grp${g.id === group ? ' on' : ''}" data-grp="${g.id}" aria-selected="${g.id === group}">${g.icon}<span>${t(g.label)}</span></button>`,
+    ).join('')}</nav>
+    ${body(
+      'house',
+      `<h3>${t('Everything in this stay')}</h3>
+      <div class="tree">${treeRows(p.root, 0)}</div>
+      <button id="tree-add" class="primary wide tree-add">${esc(t('+ Add inside "{name}"', { name: sel().id === p.root.id ? t('the house') : sel().name }))}</button>
+      <details class="settings" id="stay-settings"${(settingsOpen ?? !p.root.children.length) ? ' open' : ''}>
+      <summary>${sectionHead(H.settings, t('Stay settings'))}</summary>
       <p class="muted">${t('Guests read this stay in their own language. You write in: {lang}', { lang: p.lang === 'vi' ? 'Tiếng Việt' : 'English' })}</p>
       <label>${t('Name')}</label><input data-f="name" value="${esc(p.name)}">
       <label>${t('House code (opens the guide only)')}</label>
       <div class="row"><input value="${esc(p.code)}" readonly class="mono"><button type="button" id="code-change" class="small">${t('Change')}</button></div>
       <label>${t('Address')}</label><input data-f="address" value="${esc(p.address)}">
-      <label>${t('Welcome message')}</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
-      <label>${t('Google Maps link of the house (optional)')}</label><input data-f="mapUrl" value="${esc(p.mapUrl)}" placeholder="https://maps.app.goo.gl/…">
-      <label>${t('How to get here (optional)')}</label><textarea data-f="arrival" placeholder="${esc(t('e.g. From the airport: 30 min by Grab, about 250,000 VND. By bus: number 86 to…'))}">${esc(p.arrival)}</textarea>
       <label>${t('Guest page colour')}</label>
       <div class="accents">${ACCENTS.map(
         (c) => `<button type="button" class="sw${(p.accent ?? '') === c ? ' on' : ''}" data-accent="${c}" style="background:${c || DEFAULT_ACCENT}" title="${c || t('Default')}"></button>`,
       ).join('')}<label class="sw custom${p.accent && !ACCENTS.includes(p.accent) ? ' on' : ''}" title="${t('Other colour')}" style="${p.accent && !ACCENTS.includes(p.accent) ? `background:${p.accent}` : ''}"><input type="color" id="accent-custom" value="${p.accent ?? DEFAULT_ACCENT}"></label></div>
+      </details>
+      ${translationsHtml()}`,
+    )}
+    ${body(
+      'arrive',
+      `${quickInfoHtml()}
+      <details class="settings" id="wl-settings"${wlOpen ? ' open' : ''}>
+      <summary>${sectionHead(H.route, t('Welcome & getting here'), v ? 1 : '')}</summary>
+      <label>${t('Welcome message')}</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
+      <label>${t('Google Maps link of the house (optional)')}</label><input data-f="mapUrl" value="${esc(p.mapUrl)}" placeholder="https://maps.app.goo.gl/…">
+      <label>${t('How to get here (optional)')}</label><textarea data-f="arrival" placeholder="${esc(t('e.g. From the airport: 30 min by Grab, about 250,000 VND. By bus: number 86 to…'))}">${esc(p.arrival)}</textarea>
       <label>${t('Way-in video (optional)')}</label>
       ${
         v
-          ? `<div class="box">${v.kind === 'youtube' ? '▶ YouTube' : '🎬 ' + t('Uploaded video')}: <a href="${esc(v.url)}" target="_blank">${t('open')}</a>
+          ? `<div class="box">${v.kind === 'youtube' ? H.play + ' YouTube' : H.video + ' ' + t('Uploaded video')}: <a href="${esc(v.url)}" target="_blank">${t('open')}</a>
              <input id="video-caption" placeholder="${esc(t('Caption, e.g. From the main road to the gate'))}" value="${esc(v.caption)}" style="margin-top:6px">
              <button id="video-remove" class="small danger" style="margin-top:6px">${t('Remove video')}</button></div>`
           : `<div class="box">
-             <label class="button">🎬 ${t('Upload video (max {n} MB)', { n: MAX_VIDEO_MB })}<input id="video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden></label>
+             <label class="button">${H.video} ${t('Upload video (max {n} MB)', { n: MAX_VIDEO_MB })}<input id="video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden></label>
              <div class="row" style="margin-top:8px"><input id="video-yt" placeholder="${esc(t('or paste a YouTube link'))}"><button id="video-yt-add" class="small">${t('Add')}</button></div>
              </div>`
       }
-    </details>
-    <button type="button" class="settings faq-open${faqMode ? ' cur' : ''}" id="faq-open">❓ ${t('FAQ')}<span class="badge">${faqCount()}</span></button>
-    <button type="button" class="settings faq-open${nearbyMode ? ' cur' : ''}" id="nearby-open">🗺 ${t('Nearby')}<span class="badge">${nearbyCount(p)}</span></button>
-    ${quickInfoHtml()}
-    ${requestSettingsHtml()}
-    ${houseRulesHtml()}
-    ${checkoutSettingsHtml()}
-    ${guideHtml(p)}
-    ${translationsHtml()}
-    <h3>${t('Everything in this stay')}</h3>
-    <div class="tree">${treeRows(p.root, 0)}</div>
-    <button id="tree-add" class="primary wide">${esc(t('+ Add inside "{name}"', { name: sel().id === p.root.id ? t('the house') : sel().name }))}</button>
+      </details>
+      ${gx.host}
+      ${houseRulesHtml()}
+      ${gx.ids}`,
+    )}
+    ${body(
+      'stay',
+      `<button type="button" class="settings faq-open${faqMode ? ' cur' : ''}" id="faq-open">${sectionHead(H.faq, t('FAQ'), faqCount())}</button>
+      <button type="button" class="settings faq-open${nearbyMode ? ' cur' : ''}" id="nearby-open">${sectionHead(H.nearby, t('Nearby'), nearbyCount(p))}</button>
+      ${requestSettingsHtml()}
+      ${gx.perks}
+      ${gx.tips}`,
+    )}
+    ${body('leave', `${checkoutSettingsHtml()}${gx.reviews}`)}
   `;
+  el.querySelectorAll<HTMLButtonElement>('[data-grp]').forEach((b) => {
+    b.onclick = () => {
+      group = b.dataset.grp as Group;
+      el.querySelectorAll<HTMLElement>('[data-grp]').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-selected', String(x === b));
+      });
+      el.querySelectorAll<HTMLElement>('.grp-body').forEach((x) => (x.hidden = x.dataset.g !== group));
+      el.scrollTop = 0;
+    };
+  });
+  const wl = el.querySelector<HTMLDetailsElement>('#wl-settings')!;
+  wl.ontoggle = () => (wlOpen = wl.open);
 
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((input) => {
     input.oninput = () => {
@@ -325,8 +371,8 @@ function renderLeft() {
       v.caption = (e.target as HTMLInputElement).value;
       save();
     };
-    $('video-remove').onclick = () => {
-      if (!confirm(t('Remove the way-in video?'))) return;
+    $('video-remove').onclick = async () => {
+      if (!await confirmBox(t('Remove the way-in video?'), { danger: true, ok: t('Remove') })) return;
       property.wayInVideo = null;
       changed();
     };
@@ -340,14 +386,14 @@ function renderLeft() {
         property.wayInVideo = { kind: 'file', url, poster, caption: '' };
         changed();
       } catch (err) {
-        alert(t('Upload failed: {error}', { error: (err as Error).message }));
+        void alertBox(t('Upload failed: {error}', { error: (err as Error).message }));
       } finally {
         busy(null);
       }
     };
     $('video-yt-add').onclick = () => {
       const url = $<HTMLInputElement>('video-yt').value.trim();
-      if (!/(youtube\.com|youtu\.be)\//i.test(url)) return alert(t('Paste a YouTube link, e.g. https://youtu.be/…'));
+      if (!/(youtube\.com|youtu\.be)\//i.test(url)) return void alertBox(t('Paste a YouTube link, e.g. https://youtu.be/…'));
       property.wayInVideo = { kind: 'youtube', url, caption: '' };
       changed();
     };
@@ -363,7 +409,7 @@ function quickInfoHtml(): string {
   const filled = (['wifiName', 'wifiPassword', 'doorCode', 'checkIn', 'checkOut', 'phone', 'zalo'] as QiText[]).some((k) => i[k]);
   const field = (k: QiText, label: string, attrs = '') => `<label>${label}</label><input data-qi="${k}" value="${esc(i[k])}" ${attrs}>`;
   return `<details class="settings" id="qi-settings"${(qiOpen ?? !filled) ? ' open' : ''}>
-      <summary>⚡ ${t('Quick info')}</summary>
+      <summary>${sectionHead(H.zap, t('Quick info'))}</summary>
       <p class="muted">${t('Shown at the top of the guest page. Empty boxes are hidden.')}</p>
       ${field('wifiName', t('Wi-Fi name'))}
       ${field('wifiPassword', t('Wi-Fi password'), 'autocomplete="off" spellcheck="false"')}
@@ -372,7 +418,7 @@ function quickInfoHtml(): string {
         <div><label>${t('Usual check-in time')}</label><input type="time" data-qi="checkIn" value="${esc(i.checkIn)}"></div>
         <div><label>${t('Usual check-out time')}</label><input type="time" data-qi="checkOut" value="${esc(i.checkOut)}"></div>
       </div>
-      <p class="muted small">${t('Dates are set per guest in 👥 Guests.')}</p>
+      <p class="muted small">${t('Dates are set per guest in Guests.')}</p>
       ${field('phone', t('Your phone number'), 'type="tel" placeholder="0901 234 567"')}
       ${field('zalo', t('Zalo (phone number)'), 'type="tel" placeholder="0901 234 567"')}
       <p class="muted small">${t('Guests reach you from the phone button at the bottom right of their screen.')}</p>
@@ -383,17 +429,17 @@ function quickInfoHtml(): string {
 
 /** The house code is changed on purpose only: printed QR codes and sent links stop working. */
 async function changeCode() {
-  const raw = prompt(t('New house code (3–20 letters or digits). The old house code and its QR code will stop working; personal links of guests keep working.'), property.code);
+  const raw = await promptBox(t('New house code (3–20 letters or digits). The old house code and its QR code will stop working; personal links of guests keep working.'), { value: property.code });
   if (raw === null) return;
   const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code === property.code) return;
-  if (!CODE_RE.test(code)) return alert(t('Guest code: 3–20 letters or digits.'));
+  if (!CODE_RE.test(code)) return void alertBox(t('Guest code: 3–20 letters or digits.'));
   try {
-    if (!(await codeAvailable(code, row?.id))) return alert(t('Code {code} is already used. Choose another one.', { code }));
+    if (!(await codeAvailable(code, row?.id))) return void alertBox(t('Code {code} is already used. Choose another one.', { code }));
   } catch (e) {
-    return alert((e as Error).message);
+    return void alertBox((e as Error).message);
   }
-  if (!confirm(t('Change the house code from {old} to {code}?', { old: property.code, code }))) return;
+  if (!await confirmBox(t('Change the house code from {old} to {code}?', { old: property.code, code }))) return;
   property.code = code;
   save();
   renderLeft();
@@ -417,14 +463,14 @@ let hrOpen = false;
 function houseRulesHtml(): string {
   const items = property.houseRules;
   return `<details class="settings" id="hr-settings"${hrOpen ? ' open' : ''}>
-      <summary>📜 ${t('House rules')}<span class="badge">${items.length || ''}</span></summary>
+      <summary>${sectionHead(H.rules, t('House rules'), items.length)}</summary>
       <p class="muted">${t('Guests see these rules at the top of the FAQ tab, in their own language.')}</p>
       <div id="hr-list">
         ${items
           .map(
             (x, i) => `<div class="row co-row hr-row" data-i="${i}">
               <input data-hr value="${esc(x)}" maxlength="160">
-              <button class="small danger" data-hr-del title="${esc(t('Delete'))}">✕</button>
+              <button class="small danger icon-btn" data-hr-del title="${esc(t('Delete'))}">${H.close}</button>
             </div>`,
           )
           .join('')}
@@ -472,14 +518,14 @@ let coOpen = false;
 function checkoutSettingsHtml(): string {
   const items = property.checkoutItems;
   return `<details class="settings" id="co-settings"${coOpen ? ' open' : ''}>
-      <summary>🧳 ${t('Check-out')}<span class="badge">${items.length || ''}</span></summary>
+      <summary>${sectionHead(H.luggage, t('Check-out'), items.length)}</summary>
       <p class="muted">${t('On check-out day guests see this list and tap “I have checked out”. You are told on Telegram and on the house card.')}</p>
       <div id="co-list">
         ${items
           .map(
             (x, i) => `<div class="row co-row" data-i="${i}">
               <input data-co value="${esc(x)}" maxlength="120">
-              <button class="small danger" data-co-del title="${esc(t('Delete'))}">✕</button>
+              <button class="small danger icon-btn" data-co-del title="${esc(t('Delete'))}">${H.close}</button>
             </div>`,
           )
           .join('')}
@@ -528,19 +574,19 @@ let rqOpen = false;
 function requestSettingsHtml(): string {
   const r = property.requests;
   return `<details class="settings" id="rq-settings"${rqOpen ? ' open' : ''}>
-      <summary>🛎 ${t('Guest requests')}</summary>
+      <summary>${sectionHead(H.requests, t('Guest requests'), r.enabled ? r.presets.filter((x) => x.enabled).length : '')}</summary>
       <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> ${t('Show the Requests tab to guests')}</label>
       <p class="muted">${t('Buttons guests can tap. Untick to hide one; edit the icon or text as you like.')}</p>
-      <p class="muted small">${t('🚨 = a problem (power, water…): shown in red at the top, and you are reminded sooner.')}</p>
+      <p class="muted small"><span class="inl urgent">${H.urgent}</span> ${t('= a problem (power, water…): shown in red at the top, and you are reminded sooner.')}</p>
       <div id="rq-list" ${r.enabled ? '' : 'style="opacity:.5"'}>
         ${r.presets
           .map(
             (p, i) => `<div class="rq-row ${p.enabled ? '' : 'off'}" data-i="${i}">
               <input type="checkbox" data-rq="enabled" ${p.enabled ? 'checked' : ''} title="${esc(t('Show this button'))}">
-              <input class="rq-icon" data-rq="icon" value="${esc(p.icon)}" maxlength="8">
+              <button type="button" class="rq-prev" data-rq-icon title="${esc(t('Change the icon'))}">${requestIcon(p.id, p.icon)}</button>
               <input class="rq-label" data-rq="label" value="${esc(p.label)}" maxlength="60">
-              <label class="rq-urgent" title="${esc(t('Problem: shown in red at the top for guests; you are reminded after 10 minutes instead of 30'))}"><input type="checkbox" data-rq="urgent" ${isUrgentPreset(p) ? 'checked' : ''}>🚨</label>
-              ${DEFAULT_PRESETS.some((d) => d.id === p.id) ? '' : `<button class="small danger" data-rq-del title="${esc(t('Delete'))}">✕</button>`}
+              <label class="rq-urgent" title="${esc(t('Problem: shown in red at the top for guests; you are reminded after 10 minutes instead of 30'))}"><input type="checkbox" data-rq="urgent" ${isUrgentPreset(p) ? 'checked' : ''}>${H.urgent}</label>
+              ${DEFAULT_PRESETS.some((d) => d.id === p.id) ? '' : `<button class="small danger icon-btn" data-rq-del title="${esc(t('Delete'))}">${H.close}</button>`}
             </div>`,
           )
           .join('')}
@@ -581,6 +627,13 @@ function bindRequestSettings(el: HTMLElement) {
           save();
         };
     });
+    rowEl.querySelector<HTMLElement>('[data-rq-icon]')!.onclick = async () => {
+      const v = await promptBox(t('Emoji for this button (also shown in Telegram). Leave empty for the standard icon.'), { value: p.icon });
+      if (v === null) return;
+      p.icon = [...v.trim()].slice(0, 4).join('');
+      rowEl.querySelector('.rq-prev')!.innerHTML = requestIcon(p.id, p.icon);
+      save();
+    };
     const del = rowEl.querySelector<HTMLElement>('[data-rq-del]');
     if (del)
       del.onclick = () => {
@@ -595,8 +648,8 @@ function bindRequestSettings(el: HTMLElement) {
     const inputs = document.querySelectorAll<HTMLInputElement>('#rq-list .rq-label');
     inputs[inputs.length - 1]?.select();
   };
-  el.querySelector<HTMLElement>('#rq-reset')!.onclick = () => {
-    if (!confirm(t('Reset the request buttons to the defaults? Your own buttons will be removed.'))) return;
+  el.querySelector<HTMLElement>('#rq-reset')!.onclick = async () => {
+    if (!await confirmBox(t('Reset the request buttons to the defaults? Your own buttons will be removed.'))) return;
     property.requests = { enabled: true, presets: DEFAULT_PRESETS.map((p) => ({ ...p, label: tl(p.label) })) };
     changed();
   };
@@ -606,10 +659,10 @@ function treeRows(e: Entity, depth: number): string {
   const isRoot = depth === 0;
   const open = !collapsed.has(e.id);
   const photos = e.views.filter((v) => v.image).length;
-  const badges = [photos ? `📷${photos}` : '', e.faqs.length ? `❓${e.faqs.length}` : ''].filter(Boolean).join(' ');
+  const badges = [photos ? `<i>${H.camera}${photos}</i>` : '', e.faqs.length ? `<i>${H.faq}${e.faqs.length}</i>` : ''].join('');
   const row = `<div class="tree-row ${e.id === selId ? 'cur' : ''}" data-sel="${e.id}" style="padding-left:${6 + depth * 16}px">
       ${e.children.length ? `<button class="tw" data-toggle="${e.id}">${open ? '▾' : '▸'}</button>` : '<span class="tw"></span>'}
-      <span class="ic">${iconOf(e.type)}</span>
+      <span class="ic">${entityIcon(e.type)}</span>
       <span class="nm">${esc(isRoot ? t('House overview') : e.name)}</span>
       <span class="badge">${badges}</span>
     </div>`;
@@ -623,14 +676,14 @@ function renderCenter() {
   viewIdx = Math.min(viewIdx, Math.max(e.views.length - 1, 0));
   const view = e.views[viewIdx];
   const isRoot = e.id === property.root.id;
-  const title = isRoot ? esc(t('House overview — photo of the whole house')) : `${iconOf(e.type)} ${esc(e.name)}`;
+  const title = isRoot ? esc(t('House overview — photo of the whole house')) : `${entityIcon(e.type)} ${esc(e.name)}`;
 
   let html = `<div class="views-bar">
       <b class="vb-title">${title}</b>
       <div class="view-tabs">${e.views
         .map(
           (v, i) =>
-            `<button class="vtab ${i === viewIdx ? 'on' : ''}" data-view="${i}">${v.image ? `<img src="${esc(thumbUrl(v.image))}" alt="">` : '<span class="noimg">📷</span>'}<span>${esc(v.label || t('View {n}', { n: i + 1 }))}</span></button>`,
+            `<button class="vtab ${i === viewIdx ? 'on' : ''}" data-view="${i}">${v.image ? `<img src="${esc(thumbUrl(v.image))}" alt="">` : `<span class="noimg">${H.camera}</span>`}<span>${esc(v.label || t('View {n}', { n: i + 1 }))}</span></button>`,
         )
         .join('')}
         ${e.views.length < MAX_VIEWS ? `<button class="vtab add" id="view-add"><span class="noimg">＋</span><span>${t('Add view')}</span></button>` : ''}
@@ -642,7 +695,7 @@ function renderCenter() {
       <p><b>${t('No photo yet.')}</b></p>
       <p class="muted">${t(isRoot ? 'Add a photo of the whole house (front), then pin the rooms on it.' : e.children.length ? 'Add a photo of this place, then pin what is inside.' : 'Add a photo of this item. You can pin details on it.')}</p>
       <p class="muted">${esc(t('Up to {n} views, e.g. "Front", "Inside", "Control panel".', { n: MAX_VIEWS }))}</p>
-      <button class="primary" id="view-add2">📷 ${t('Add a view')}</button></div></div>`;
+      <button class="primary" id="view-add2">${H.addPhoto} ${t('Add a view')}</button></div></div>`;
   } else {
     html += `<div class="view-tools">
         <input id="view-label" value="${esc(view.label)}" placeholder="${esc(t('View name, e.g. Front'))}">
@@ -652,7 +705,7 @@ function renderCenter() {
         <button class="small danger" id="view-del">${t('Delete view')}</button>
       </div>`;
     if (!view.image) {
-      html += `<div class="stage empty"><label class="drop">📷 ${t('Take or choose a photo')}<input id="view-file2" type="file" accept="image/*" hidden></label></div>`;
+      html += `<div class="stage empty"><label class="drop">${H.addPhoto} ${t('Take or choose a photo')}<input id="view-file2" type="file" accept="image/*" hidden></label></div>`;
     } else {
       const im = view.image;
       html += `<div class="stage"><div class="ed-photo" id="ed-photo" style="aspect-ratio:${im.w}/${im.h};--r:${(im.w / im.h).toFixed(4)}">
@@ -661,7 +714,7 @@ function renderCenter() {
             .map((pin) => {
               const c = index.get(pin.childId)?.e;
               return c
-                ? `<button class="ed-pin" data-pin="${c.id}" style="left:${pin.x * 100}%;top:${pin.y * 100}%"><span class="ic">${iconOf(c.type)}</span><span class="lb">${esc(c.name)}</span></button>`
+                ? `<button class="ed-pin" data-pin="${c.id}" style="left:${pin.x * 100}%;top:${pin.y * 100}%"><span class="ic">${typeIcon(c.type)}</span><span class="lb">${esc(c.name)}</span></button>`
                 : '';
             })
             .join('')}
@@ -706,7 +759,7 @@ function renderCenter() {
       view.image = await uploadPhoto(photo, row.id);
       changed();
     } catch (err) {
-      alert(t('Upload failed: {error}', { error: (err as Error).message }));
+      void alertBox(t('Upload failed: {error}', { error: (err as Error).message }));
     } finally {
       busy(null);
     }
@@ -720,8 +773,8 @@ function renderCenter() {
   };
   $('view-left').onclick = () => swap(-1);
   $('view-right').onclick = () => swap(1);
-  $('view-del').onclick = () => {
-    if (!confirm(t('Delete the view "{name}" and its pins?', { name: view.label || t('View {n}', { n: viewIdx + 1 }) }))) return;
+  $('view-del').onclick = async () => {
+    if (!await confirmBox(t('Delete the view "{name}" and its pins?', { name: view.label || t('View {n}', { n: viewIdx + 1 }) }), { danger: true })) return;
     e.views.splice(viewIdx, 1);
     viewIdx = Math.max(0, viewIdx - 1);
     changed();
@@ -805,7 +858,7 @@ function openAddPinPopover(photo: HTMLElement, e: Entity, view: View, x: number,
     x,
     y,
     `<div class="pop-title">${t('Pin here')}</div>
-     ${unpinned.length ? `<div class="pop-list">${unpinned.map((c) => `<button data-existing="${c.id}">${iconOf(c.type)} ${esc(c.name)}</button>`).join('')}</div><div class="pop-sep">${t('or new')}</div>` : ''}
+     ${unpinned.length ? `<div class="pop-list">${unpinned.map((c) => `<button data-existing="${c.id}">${entityIcon(c.type)} ${esc(c.name)}</button>`).join('')}</div><div class="pop-sep">${t('or new')}</div>` : ''}
      <select id="pop-type">${typeOptions(defType)}</select>
      <input id="pop-name" placeholder="${esc(t(isRoot ? 'Name (e.g. Kitchen)' : 'Name (e.g. Power button)'))}">
      <div class="row"><button class="primary" id="pop-add">${t('Add')}</button><button id="pop-cancel">${t('Cancel')}</button></div>`,
@@ -839,7 +892,7 @@ function openPinPopover(photo: HTMLElement, e: Entity, view: View, childId: stri
     photo,
     pin.x,
     pin.y,
-    `<div class="pop-title">${iconOf(c.type)} ${esc(c.name)}</div>
+    `<div class="pop-title">${entityIcon(c.type)} ${esc(c.name)}</div>
      <button class="primary wide" id="pop-open">${esc(t('Open (add its photos & details)'))}</button>
      <button class="wide" id="pop-unpin">${t('Remove pin (keep the item)')}</button>
      <button class="wide" id="pop-cancel">${t('Close')}</button>`,
@@ -903,7 +956,7 @@ function renderRight() {
     ${e.children
       .map((c) => {
         const pinned = e.views.some((v) => v.pins.some((p) => p.childId === c.id));
-        return `<div class="list-item" data-open="${c.id}"><span class="name">${iconOf(c.type)} ${esc(c.name)}</span><span class="badge">${pinned ? '📍' : t('not pinned')}</span></div>`;
+        return `<div class="list-item" data-open="${c.id}"><span class="name">${entityIcon(c.type)} ${esc(c.name)}</span><span class="badge${pinned ? ' pinned' : ''}">${pinned ? H.pin : t('not pinned')}</span></div>`;
       })
       .join('')}
     <div class="box">
@@ -921,7 +974,7 @@ function renderRight() {
       </div>
       <label>${t('Move into')}</label>
       <select id="e-move"><option value="">— ${t('choose')} —</option>${parents
-        .map(({ e: x, depth }) => `<option value="${x.id}" ${x.id === parent?.id ? 'disabled' : ''}>${'  '.repeat(depth)}${depth ? iconOf(x.type) + ' ' + esc(x.name) : '🏠 ' + t('House overview')}</option>`)
+        .map(({ e: x, depth }) => `<option value="${x.id}" ${x.id === parent?.id ? 'disabled' : ''}>${'  '.repeat(depth)}${depth ? esc(x.name) : t('House overview')}</option>`)
         .join('')}</select>
       <button class="danger wide" id="e-del">${esc(e.children.length ? t('Delete "{name}" and {n} inside', { name: e.name, n: countDescendants(e) }) : t('Delete "{name}"', { name: e.name }))}</button>`
     }
@@ -955,9 +1008,9 @@ function renderRight() {
       moveEntity(e, target);
       changed();
     };
-    $('e-del').onclick = () => {
+    $('e-del').onclick = async () => {
       const n = countDescendants(e);
-      if (!confirm(n ? t('Delete "{name}" and the {n} item(s) inside it? This cannot be undone.', { name: e.name, n }) : t('Delete "{name}"? This cannot be undone.', { name: e.name }))) return;
+      if (!await confirmBox(n ? t('Delete "{name}" and the {n} item(s) inside it? This cannot be undone.', { name: e.name, n }) : t('Delete "{name}"? This cannot be undone.', { name: e.name }), { danger: true })) return;
       const p = parentOf(e.id)!;
       removeEntity(e);
       select(p.id);
@@ -979,7 +1032,7 @@ function renderRight() {
       const add = ENTITY_TEMPLATES[e.type].questions
         .map((q) => ({ question: tl(q.question), answer: tl(q.answer) }))
         .filter((q) => !have.has(q.question.toLowerCase()));
-      if (!add.length) return alert(t('All common questions are already added.'));
+      if (!add.length) return void alertBox(t('All common questions are already added.'));
       e.faqs.push(...add.map((q) => ({ id: newId('f'), ...q })));
       changed();
     });
@@ -1042,16 +1095,16 @@ function attachOptions(ownerId: string): string {
   const root = property.root;
   const out = [`<option value="${root.id}"${ownerId === root.id ? ' selected' : ''}>— ${esc(t('Not attached (general question)'))} —</option>`];
   walk(root, (x, _p, depth) => {
-    if (depth) out.push(`<option value="${x.id}"${x.id === ownerId ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(depth - 1)}${iconOf(x.type)} ${esc(x.name)}</option>`);
+    if (depth) out.push(`<option value="${x.id}"${x.id === ownerId ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(depth - 1)}${esc(x.name)}</option>`);
   });
   return out.join('');
 }
 
 function faqBox(f: Faq, owner: Entity): string {
   return `<div class="faq" data-faq="${f.id}">
-    <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small star ${f.pinned ? 'on' : ''}" data-star title="${esc(t('Show at the top of the guest FAQ'))}">${f.pinned ? '⭐' : '☆'}</button><button class="small danger" data-del title="${esc(t('Delete'))}">✕</button></div>
+    <div class="row"><input data-q value="${esc(f.question)}" placeholder="${esc(t('Question'))}"><button class="small star ${f.pinned ? 'on' : ''}" data-star title="${esc(t('Show at the top of the guest FAQ'))}">${H.star}</button><button class="small danger icon-btn" data-del title="${esc(t('Delete'))}">${H.close}</button></div>
     <textarea data-a placeholder="${esc(t('Answer'))}">${esc(f.answer)}</textarea>
-    <label class="attach"><span>📍 ${esc(t('Attach to'))}</span><select data-attach>${attachOptions(owner.id)}</select></label>
+    <label class="attach"><span>${H.pin} ${esc(t('Attach to'))}</span><select data-attach>${attachOptions(owner.id)}</select></label>
   </div>`;
 }
 
@@ -1095,12 +1148,12 @@ function renderFaqPanel() {
   const groups: string[] = [];
   walk(root, (x) => {
     if (!x.faqs.length) return;
-    const title = x.id === root.id ? `🌐 ${t('General')}` : `${iconOf(x.type)} ${esc(x.name)}`;
+    const title = x.id === root.id ? `${H.globe} ${t('General')}` : `${entityIcon(x.type)} ${esc(x.name)}`;
     groups.push(`<h4 class="faq-group">${title} <span class="muted">(${x.faqs.length})</span></h4>${x.faqs.map((f) => faqBox(f, x)).join('')}`);
   });
   el.innerHTML = `
     <button class="small" id="faq-back">← ${esc(cur.id === root.id ? t('House overview') : cur.name)}</button>
-    <h3 style="margin-top:12px">❓ ${t('FAQ')}</h3>
+    <h3 style="margin-top:12px">${t('FAQ')}</h3>
     <p class="muted">${t('Questions guests often ask: Wi-Fi password, check-out time, hot water… Attach a question to a place or object so guests can tap "Show on the photo".')}</p>
     <p class="muted small keep-tip">${t('Put text that must not be translated in `backticks`, e.g. `sunshine2026`.')} <button type="button" class="small" data-keep>${t('Keep as is')}</button></p>
     <button id="faq-new" class="primary wide">${t('+ Question')}</button>
@@ -1138,6 +1191,16 @@ export function openPreview(lang = '') {
 
 // ---------------- header actions ----------------
 export function bindEditorActions() {
+  // "⋯": rarely used tools (a JSON copy of the stay)
+  const menu = $('more-menu');
+  $('btn-more').onclick = (ev) => {
+    ev.stopPropagation();
+    menu.hidden = !menu.hidden;
+  };
+  document.addEventListener('click', () => (menu.hidden = true));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') menu.hidden = true;
+  });
   $('btn-export').onclick = () => {
     const blob = new Blob([JSON.stringify(property, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1154,7 +1217,7 @@ export function bindEditorActions() {
     if (!file || !row) return;
     try {
       const p = forHouse(normalizeProperty(JSON.parse(await file.text())));
-      if (!confirm(t('Replace everything in this stay with the imported file?'))) return;
+      if (!await confirmBox(t('Replace everything in this stay with the imported file?'))) return;
       p.code = property.code;
       p.lang = property.lang;
       property = p;
@@ -1162,7 +1225,7 @@ export function bindEditorActions() {
       selId = property.root.id;
       changed();
     } catch (err) {
-      alert(t('Could not import: {error}', { error: (err as Error).message }));
+      void alertBox(t('Could not import: {error}', { error: (err as Error).message }));
     }
   };
   window.addEventListener('message', (ev) => {
@@ -1184,7 +1247,7 @@ export function bindEditorActions() {
   };
   $('btn-share').onclick = async () => {
     await flush();
-    if (dirty) return alert(t('Save your changes first (check the guest code).'));
+    if (dirty) return void alertBox(t('Save your changes first (check the guest code).'));
     const url = `${guestPageUrl()}?code=${encodeURIComponent(property.code)}`;
     $('share-code').textContent = property.code;
     $<HTMLInputElement>('share-url').value = url;
