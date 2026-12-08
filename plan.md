@@ -632,3 +632,22 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
 - Host: thẻ nhà và hộp 👥 Khách hiện "🧳 Khách đã trả phòng lúc 11:40" (hoặc "Đã qua giờ trả phòng") với nút **✅ Đã kiểm tra phòng, mọi thứ ổn** / **⚠️ Có vấn đề** (ghi chú riêng). Hộp yêu cầu: 4 nút trạng thái cho đồ bỏ quên + lời nhắn.
 - Telegram: "🧳 Guest checked out" với nút ✅ Room checked, all good; "🔎 Lost item" với nút Looking / Found / Sent back / Not found.
 
+
+## 21. Bổ sung từ guide book (so với bản PDF "LOCALIA HOME – Dong Son Guide Book")
+
+Mục 1–8 trong danh sách so sánh. Không thêm số khẩn cấp (đã quyết định bỏ).
+
+### Đã làm
+- `20261216000000_guide_extras.sql`: cột `review_rating`, `review_note`, `reviewed_at` trên lượt khách; hàm `guest_review`; bucket riêng `guest-docs` + bảng `guest_documents` + `guest_doc_slot` (khách lấy chỗ tải lên, tối đa 10 ảnh/lượt, chỉ khi link đang mở) + policy storage (khách chỉ tải lên đúng chỗ được cấp trong 15 phút, host đọc / xoá thư mục của mình); `host_doc_counts`; `guest_stay_status` thêm `reviewRating`, `idDocs`; `guest_track` thêm sự kiện nearby `website` / `book`, info `email_host` / `social_host` / `map_house` / `review_link`.
+1. **Đánh giá sau kỳ ở**: sau khi trả phòng (7 ngày), thẻ "Kỳ nghỉ của bạn" hỏi 1–5 sao. 5★ → nút tới các link đánh giá host nhập (⭐ Reviews: Airbnb, Google, Booking.com, Agoda, TripAdvisor). Dưới 5★ → ô góp ý "chỉ chủ nhà xem", tạo yêu cầu loại `feedback` (host trả lời được; Telegram "⭐ Guest feedback (private)"). Hộp 👥 Khách hiện số sao và góp ý.
+2. **Tiện ích thiết yếu** (Nearby): loại mới `essentials` (cửa hàng tiện lợi, ATM, đổi tiền, nhà thuốc, phòng khám).
+3. **Địa điểm**: thêm giờ mở cửa, trang web / Facebook, nhãn (Michelin, Chay…), được dịch (trừ link).
+4. **Ưu đãi & quà**: 🎁 Quà cho khách (điều kiện số đêm, link tuỳ chọn; link riêng chỉ hiện quà đủ điều kiện, mã nhà hiện tất cả kèm "khi ở từ N đêm"); dải ưu đãi trên địa điểm; nút **Nhờ chủ nhà đặt chỗ** (bật theo từng địa điểm) tạo yêu cầu loại `book` (Telegram "📅 Booking request").
+5. **Hồ sơ chủ nhà**: tên, ảnh, thương hiệu, email, website, Facebook, Instagram; hiện dưới lời chào và trong nút liên hệ; chung cho mọi chỗ ở (sửa một nơi → chép sang các nơi khác; chỗ ở mới lấy từ chỗ ở cũ).
+6. **Good to know**: khối thông tin ngắn trong tab Hỏi đáp; 8 mẫu (ổ cắm, tiền, Grab, SIM, nước máy, qua đường, tiền boa, trả giá) bằng tiếng Anh / Việt; "Từ chỗ ở khác" dùng chung id như Nearby (sửa → chép sang).
+7. **Ảnh hộ chiếu / CCCD** (đăng ký tạm trú): host bật trong 🪪; khách có link riêng gửi ảnh (thu nhỏ còn 1600 px JPEG trên máy) từ 24 giờ trước nhận phòng đến khi trả phòng. Chỉ host mở được (link ký 10 phút) trong 👥 Khách → 🪪; xoá từng ảnh / tất cả; app host tự xoá ảnh của lượt khách đã trả phòng quá 7 ngày (khi mở danh sách chỗ ở); xoá lượt khách thì xoá luôn ảnh.
+8. **Vị trí nhà**: link Google Maps của nhà (nút "Bản đồ" cạnh địa chỉ) và "Cách đến đây" (từ sân bay, xe buýt…) dạng mục mở ra ở Trang chủ.
+
+### Còn lại / giới hạn
+- Ảnh giấy tờ chỉ bị xoá khi host mở app (Supabase không cho xoá file storage bằng SQL). Nếu cần chắc chắn, thêm một Edge Function chạy theo lịch.
+- Không có icon thương hiệu Facebook / Instagram trong bộ Lucide: dùng icon chung.

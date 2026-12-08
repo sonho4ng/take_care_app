@@ -164,6 +164,13 @@
 .tcn-acts { display: flex; gap: 8px; margin-top: 12px; }
 .tcn-acts a { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--tc-line); background: #fff; color: var(--tc-accent-ink); border-radius: 10px; padding: 9px 10px; font-size: 14px; font-weight: 600; text-decoration: none; }
 .tcn-acts a:hover { border-color: var(--tc-accent-line); background: var(--tc-accent-soft); }
+.tcn-acts { flex-wrap: wrap; }
+.tcn-acts a { min-width: calc(33% - 8px); }
+.tcn-acts .tcn-book { flex: 1 1 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--tc-accent); background: var(--tc-accent); color: #fff; border-radius: 10px; padding: 10px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.tcn-offer { display: flex; align-items: center; gap: 6px; margin: -2px 0 10px; padding: 6px 10px; border-radius: 9px; background: #fff7ed; color: #c2410c; font-size: 13.5px; font-weight: 650; }
+.tcn-offer .i { flex: 0 0 auto; }
+.tcn-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tcn-tags span { padding: 3px 9px; border-radius: 999px; background: var(--tc-accent-soft); color: var(--tc-accent-ink); font-size: 12.5px; font-weight: 600; }
 
 /* first visit: which language is shown, with a way to change it */
 .tcg { position: relative; }
@@ -242,3 +249,7 @@
 .tcr-scroll .tcr-push { margin-top: 14px; }
 /* stay changes: a quieter button under "Ask the host" */
 .tcr-ask.alt { background: var(--tc-card) !important; color: var(--tc-accent-ink) !important; border: 1px solid var(--tc-accent-line); box-shadow: none; margin-top: 10px; font-weight: 600; }
+.tcc-opt.mail .ic { background: #6b7280; }
+.tcc-opt.web .ic { background: var(--tc-accent); }
+.tcc-opt .tx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.tcf-tips h2 .tcv-chip { background: #fef9c3; color: #a16207; }

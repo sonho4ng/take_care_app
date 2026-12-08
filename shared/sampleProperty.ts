@@ -9,6 +9,7 @@ const img = (file: string, w: number, h: number, sizes: number[]): Img => ({
   src: sizes.map((s) => ({ w: s, url: `demo/${file}-${s}.webp` })),
 });
 const WIDE = [320, 1280, 2400];
+const EXTRA = { website: '', hours: '', tags: [] as string[], offer: '', bookable: false };
 
 let n = 0;
 const id = (p: string) => `${p}${++n}`;
@@ -120,12 +121,27 @@ export const SAMPLE_PROPERTY: Property = {
   houseRules: ['No pets', 'No parties or events', 'Please do not damage furniture or equipment', 'Quiet hours 22:00–7:00', 'No smoking inside the house'],
   checkoutItems: ['Turn off the air conditioning and the lights', 'Put the rubbish in the bin outside', 'Leave the keys on the table'],
   nearby: [
-    { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Sunset Pool Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null },
-    { id: 'n-demo-bike', kind: 'transport', name: 'Minh Motorbike Rental', description: 'Automatic scooters from 150,000 VND/day, helmets included. They bring the bike to the house.', distance: '3 min walk', address: '20 Palm Road', mapUrl: '', phone: '0909111222', image: null },
-    { id: 'n-demo-pho', kind: 'eat', name: 'Phở Hồng', description: 'Beef noodle soup for breakfast, 6:00–10:00. Try the "tái nạm". About 50,000 VND.', distance: '5 min walk', address: '5 Market Street', mapUrl: '', phone: '', image: null },
-    { id: 'n-demo-seafood', kind: 'eat', name: 'Sea Breeze Seafood', description: 'Fresh seafood by the beach, choose from the tanks. Open 16:00–22:00.', distance: '8 min by motorbike', address: 'Beach Road', mapUrl: '', phone: '', image: null },
-    { id: 'n-demo-cafe', kind: 'drink', name: 'Salt Coffee Corner', description: 'Vietnamese salt coffee and coconut coffee. Quiet, good Wi-Fi.', distance: '2 min walk', address: '8 Palm Road', mapUrl: '', phone: '', image: null },
-    { id: 'n-demo-beach', kind: 'play', name: 'Long Beach', description: 'Clean sandy beach, best at sunset. Sunbeds 50,000 VND.', distance: '10 min walk', address: '', mapUrl: '', phone: '', image: null },
+    { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Sunset Pool Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null, ...EXTRA },
+    { id: 'n-demo-bike', kind: 'transport', name: 'Minh Motorbike Rental', description: 'Automatic scooters from 150,000 VND/day, helmets included. They bring the bike to the house.', distance: '3 min walk', address: '20 Palm Road', mapUrl: '', phone: '0909111222', image: null, ...EXTRA },
+    { id: 'n-demo-mart', kind: 'essentials', name: 'Circle K', description: 'Convenience store with an ATM inside. Snacks, drinks, SIM cards.', distance: '2 min walk', address: '15 Palm Road', mapUrl: '', phone: '', image: null, ...EXTRA, hours: 'Open 24/7', tags: ['ATM'] },
+    { id: 'n-demo-pharmacy', kind: 'essentials', name: 'Long Châu Pharmacy', description: 'Medicine, sunscreen, first aid.', distance: '4 min walk', address: '3 Market Street', mapUrl: '', phone: '', image: null, ...EXTRA, hours: '7:00–22:00' },
+    { id: 'n-demo-pho', kind: 'eat', name: 'Phở Hồng', description: 'Beef noodle soup for breakfast. Try the "tái nạm". About 50,000 VND.', distance: '5 min walk', address: '5 Market Street', mapUrl: '', phone: '', image: null, ...EXTRA, hours: '6:00–10:00', tags: ['Local favourite'] },
+    { id: 'n-demo-seafood', kind: 'eat', name: 'Sea Breeze Seafood', description: 'Fresh seafood by the beach, choose from the tanks.', distance: '8 min by motorbike', address: 'Beach Road', mapUrl: '', phone: '', image: null, ...EXTRA, hours: '16:00–22:00', offer: '10% off for our guests', bookable: true },
+    { id: 'n-demo-cafe', kind: 'drink', name: 'Salt Coffee Corner', description: 'Vietnamese salt coffee and coconut coffee. Quiet, good Wi-Fi.', distance: '2 min walk', address: '8 Palm Road', mapUrl: '', phone: '', image: null, ...EXTRA },
+    { id: 'n-demo-beach', kind: 'play', name: 'Long Beach', description: 'Clean sandy beach, best at sunset. Sunbeds 50,000 VND.', distance: '10 min walk', address: '', mapUrl: '', phone: '', image: null, ...EXTRA },
   ],
+  mapUrl: '',
+  arrival: 'From the airport: about 30 minutes by Grab (around 250,000 VND). Show the driver the address above.\nBy bus: take bus 86 to the last stop, then walk 10 minutes.',
+  host: { name: 'Lan', photo: null, brand: 'Sunset Homes', email: '', website: '', facebook: '', instagram: '' },
+  tips: [
+    { id: 't-demo-power', title: 'Power sockets', text: 'Sockets are 220 V, type A and C (two flat or two round pins). Bring an adapter if your plug is different.' },
+    { id: 't-demo-money', title: 'Money', text: 'Vietnamese dong (VND). Small shops and taxis take cash only; ATMs are at the convenience store nearby.' },
+  ],
+  perks: [
+    { id: 'g-demo-water', text: 'Welcome fruit and water', minNights: 0, url: '' },
+    { id: 'g-demo-sim', text: 'Free 4G SIM card', minNights: 3, url: '' },
+  ],
+  reviewLinks: [],
+  idDocs: { enabled: false, note: '' },
   root,
 };

@@ -388,3 +388,12 @@ body.in-app .desktop-only { display: none; }
 .req-eta input[type=time] { width: auto; padding: 3px 6px; font-size: 13px; }
 .req-eta-now { margin-left: auto; color: #3a4255; }
 .rq-urgent { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; cursor: pointer; flex: 0 0 auto; }
+.gx-item { margin-bottom: 8px; }
+.gx-inline { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: #4b5563; margin: 0; }
+.gx-inline input { width: 64px; }
+.bk-review { margin-top: 4px; font-size: 13.5px; }
+.bk-review .stars { color: #f59e0b; letter-spacing: 1px; }
+.bk-docs { margin-top: 6px; }
+.bk-docgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
+.bk-doc { display: flex; flex-direction: column; gap: 6px; }
+.bk-doc img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; }

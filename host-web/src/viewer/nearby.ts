@@ -13,11 +13,12 @@ const dial = (s: string) => s.replace(/[^\d+]/g, '');
 
 export const NEARBY_TITLE: Record<NearbyKind, string> = {
   transport: 'Getting around',
+  essentials: 'Essentials',
   eat: 'Places to eat',
   drink: 'Places to drink',
   play: 'Things to do',
 };
-export const NEARBY_ICON: Record<NearbyKind, string> = { transport: I.transport, eat: I.eat, drink: I.drink, play: I.fun };
+export const NEARBY_ICON: Record<NearbyKind, string> = { transport: I.transport, essentials: I.essentials, eat: I.eat, drink: I.drink, play: I.fun };
 
 function rich(s: string, t: T): string {
   let out = '';
@@ -40,7 +41,15 @@ export function mapsUrl(n: Pick<NearbyPlace, 'mapUrl' | 'name' | 'address'>): st
 
 export const hasNearby = (p: Property) => p.nearby.some((n) => n.name.trim() || n.description.trim());
 
-export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T }) {
+/** A web link the guest can open (http(s) only; "facebook.com/x" gets https://). */
+export function webUrl(u: string): string {
+  const x = u.trim();
+  if (!x) return '';
+  if (/^https?:\/\//i.test(x)) return x;
+  return /^[\w-]+(\.[\w-]+)+(\/|$)/.test(x) ? 'https://' + x : '';
+}
+
+export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T; onBook?: (n: NearbyPlace) => void }) {
   let p = initial;
   let kind: NearbyKind | 'all' = 'all';
   const { t } = opts;
@@ -59,21 +68,29 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T }
   const card = (n: NearbyPlace) => {
     const map = mapsUrl(n);
     const phone = dial(n.phone);
+    const web = webUrl(n.website);
+    const book = n.bookable && opts.onBook;
+    const tags = n.tags.filter((x) => x.trim());
     return `<article class="tcn-card" data-sv="nearby|${n.id}|view">
+        ${n.offer.trim() ? `<div class="tcn-offer">${I.offer}<span>${esc(unkeep(n.offer))}</span></div>` : ''}
         <div class="tcn-top">
           ${n.image ? `<img src="${esc(pickSrc(n.image, 320))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="tcn-ph">${NEARBY_ICON[n.kind]}</span>`}
           <div class="tcn-tx">
             <b>${esc(unkeep(n.name))}</b>
             ${n.distance ? `<small>${I.pin}<span>${esc(unkeep(n.distance))}</span></small>` : ''}
             ${n.address ? `<small class="tcn-addr">${esc(n.address)}</small>` : ''}
+            ${n.hours.trim() ? `<small>${I.hours}<span>${esc(unkeep(n.hours))}</span></small>` : ''}
           </div>
         </div>
+        ${tags.length ? `<div class="tcn-tags">${tags.map((x) => `<span>${esc(unkeep(x))}</span>`).join('')}</div>` : ''}
         ${n.description ? `<p>${rich(n.description, t)}</p>` : ''}
         ${
-          map || phone
+          map || phone || web || book
             ? `<div class="tcn-acts">
           ${map ? `<a href="${esc(map)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|directions">${I.directions}<span>${esc(t('Directions'))}</span></a>` : ''}
           ${phone ? `<a href="tel:${esc(phone)}" data-sc="nearby|${n.id}|call">${I.call}<span>${esc(t('Call'))}</span></a>` : ''}
+          ${web ? `<a href="${esc(web)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|website">${I.external}<span>${esc(t('Website'))}</span></a>` : ''}
+          ${book ? `<button class="tcn-book" data-book="${esc(n.id)}" data-sc="nearby|${n.id}|book">${I.book}<span>${esc(t('Ask host to book'))}</span></button>` : ''}
         </div>`
             : ''
         }
@@ -109,6 +126,12 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T }
       ev.preventDefault();
       void navigator.clipboard?.writeText(copy.dataset.copy!).catch(() => {});
       showCopied(copy, t);
+      return;
+    }
+    const book = el.closest<HTMLElement>('[data-book]');
+    if (book) {
+      const n = p.nearby.find((x) => x.id === book.dataset.book);
+      if (n) opts.onBook?.(n);
       return;
     }
     const chip = el.closest<HTMLElement>('[data-kind]');

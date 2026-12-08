@@ -3,7 +3,8 @@
 import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
-import { quickInfoHtml, showCopied } from './quickInfo';
+import { hostSignHtml, quickInfoHtml, showCopied } from './quickInfo';
+import { mapsUrl } from './nearby';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -286,11 +287,16 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     html += `<section class="tcv-body">`;
     if (isRoot) {
       html += `<h1>${plain(p.name)}</h1>`;
-      if (p.address) html += `<p class="tcv-muted tcv-with-ic">${I.pin}<span>${esc(p.address)}</span></p>`;
+      const houseMap = mapsUrl({ mapUrl: p.mapUrl ?? '', name: p.name, address: p.address });
+      if (p.address || houseMap)
+        html += `<p class="tcv-muted tcv-with-ic tcv-addr">${I.pin}<span>${esc(p.address)}</span>${houseMap ? `<a class="tcv-map" href="${esc(houseMap)}" target="_blank" rel="noopener" data-sc="info||map_house">${I.map}<span>${esc(t('Map'))}</span></a>` : ''}</p>`;
       if (p.welcome) html += `<p class="tcv-desc">${rich(p.welcome, t)}</p>`;
+      if (p.host) html += hostSignHtml(p, t);
       if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
       if (opts.topCard) html += `<div class="tcv-topcard"></div>`;
       html += quickInfoHtml(p, t, opts.locale);
+      if (p.arrival?.trim())
+        html += `<details class="tcv-arrival"><summary>${I.route}<span>${esc(t('How to get here'))}</span>${I.down}</summary><p>${rich(p.arrival, t)}</p></details>`;
       if (p.wayInVideo?.url) {
         const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
         html += `<button class="tcv-wayin" data-act="video" data-sc="video||open">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;

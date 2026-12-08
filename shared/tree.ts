@@ -1,6 +1,6 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
 import { HOUSE_RULES_DEFAULT, OLD_LATE_CHECKOUT, URGENT_KINDS, defaultRequestSettings } from './requests';
-import type { Entity, Img, NearbyPlace, Property, QuickInfo } from './types';
+import type { Entity, HostProfile, Img, NearbyPlace, Perk, Property, QuickInfo, ReviewLink, Tip } from './types';
 import { NEARBY_KINDS } from './types';
 import type { HostLang } from './i18n';
 
@@ -79,12 +79,56 @@ export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Prop
     nearby: [],
     checkoutItems: [],
     houseRules: [...HOUSE_RULES_DEFAULT[lang]],
+    mapUrl: '',
+    arrival: '',
+    host: emptyHost(),
+    tips: [],
+    perks: [],
+    reviewLinks: [],
+    idDocs: { enabled: false, note: '' },
     root: newEntity({ name: 'Overview', type: 'house' }),
   };
 }
 
+export function emptyHost(): HostProfile {
+  return { name: '', photo: null, brand: '', email: '', website: '', facebook: '', instagram: '' };
+}
+
+const isImg = (x: any) => !!x && Array.isArray(x.src) && x.src.length > 0;
+const str = (x: unknown) => (typeof x === 'string' ? x : '');
+
+export function normalizeHost(raw: any): HostProfile {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  return {
+    name: str(o.name),
+    photo: isImg(o.photo) ? o.photo : null,
+    brand: str(o.brand),
+    email: str(o.email),
+    website: str(o.website),
+    facebook: str(o.facebook),
+    instagram: str(o.instagram),
+  };
+}
+
+/** Number of nights between two "YYYY-MM-DD" dates (0 when unknown). */
+export function nightsOf(from: string, to: string): number {
+  const a = Date.parse(from + 'T00:00:00Z');
+  const b = Date.parse(to + 'T00:00:00Z');
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? Math.round((b - a) / 86400000) : 0;
+}
+
+/** The gifts this guest gets (a booking: by its nights; the house code / preview: all of them). */
+export function perksFor(p: Property): Perk[] {
+  if (p.codeKind !== 'booking') return p.perks;
+  const n = nightsOf(p.info.checkInDate, p.info.checkOutDate);
+  return n ? p.perks.filter((x) => x.minNights <= n) : p.perks;
+}
+
+/** A host profile has something to show. */
+export const hasHost = (h: HostProfile) => !!(h.name || h.brand || h.photo);
+
 export function newNearby(partial: Partial<NearbyPlace> & Pick<NearbyPlace, 'kind'>): NearbyPlace {
-  return { id: newId('n'), name: '', description: '', distance: '', address: '', mapUrl: '', phone: '', image: null, ...partial };
+  return { id: newId('n'), name: '', description: '', distance: '', address: '', mapUrl: '', phone: '', image: null, website: '', hours: '', tags: [], offer: '', bookable: false, ...partial };
 }
 
 /** The fields of a place that are the same in every stay that has it (all but the distance). */
@@ -95,7 +139,6 @@ export function sharedNearby(n: NearbyPlace): Omit<NearbyPlace, 'distance'> {
 
 function normalizeNearby(raw: unknown): NearbyPlace[] {
   if (!Array.isArray(raw)) return [];
-  const str = (x: unknown) => (typeof x === 'string' ? x : '');
   return raw
     .filter((x) => x && typeof x === 'object' && NEARBY_KINDS.includes(x.kind))
     .map((x: any) => ({
@@ -107,9 +150,25 @@ function normalizeNearby(raw: unknown): NearbyPlace[] {
       address: str(x.address),
       mapUrl: str(x.mapUrl),
       phone: str(x.phone),
-      image: x.image && Array.isArray(x.image.src) && x.image.src.length ? x.image : null,
+      image: isImg(x.image) ? x.image : null,
+      website: str(x.website),
+      hours: str(x.hours),
+      tags: Array.isArray(x.tags) ? x.tags.filter((t: unknown) => typeof t === 'string' && t.trim()) : [],
+      offer: str(x.offer),
+      bookable: x.bookable === true,
     }));
 }
+
+function normalizeList<T>(raw: unknown, fn: (x: any) => T | null): T[] {
+  return Array.isArray(raw) ? raw.filter((x) => x && typeof x === 'object').map(fn).filter((x): x is T => !!x) : [];
+}
+
+export const normalizeTips = (raw: unknown): Tip[] =>
+  normalizeList(raw, (x) => ({ id: str(x.id) || newId('t'), title: str(x.title), text: str(x.text) }));
+const normalizePerks = (raw: unknown): Perk[] =>
+  normalizeList(raw, (x) => ({ id: str(x.id) || newId('g'), text: str(x.text), minNights: Math.max(0, Math.min(365, Math.floor(Number(x.minNights) || 0))), url: str(x.url) }));
+const normalizeReviewLinks = (raw: unknown): ReviewLink[] =>
+  normalizeList(raw, (x) => ({ id: str(x.id) || newId('r'), name: str(x.name), url: str(x.url) }));
 
 /** Depth-first walk. */
 export function walk(e: Entity, fn: (e: Entity, parent: Entity | null, depth: number) => void, parent: Entity | null = null, depth = 0) {
@@ -179,6 +238,13 @@ export function normalizeProperty(raw: any): Property {
     for (const k of Object.keys(d) as (keyof QuickInfo)[]) i[k] = typeof old[k] === 'string' ? old[k] : '';
     raw.info = i;
   }
+  raw.mapUrl = str(raw.mapUrl);
+  raw.arrival = str(raw.arrival);
+  raw.host = normalizeHost(raw.host);
+  raw.tips = normalizeTips(raw.tips);
+  raw.perks = normalizePerks(raw.perks);
+  raw.reviewLinks = normalizeReviewLinks(raw.reviewLinks);
+  raw.idDocs = { enabled: raw.idDocs?.enabled === true, note: str(raw.idDocs?.note) };
   if (typeof raw.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(raw.accent)) delete raw.accent;
   if (raw.codeKind !== 'house' && raw.codeKind !== 'booking') delete raw.codeKind;
   if (raw.secretsHidden !== true) delete raw.secretsHidden;

@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import type { Booking, Property } from '../../shared/types';
 import { LANGS, type Lang } from '../../shared/i18n';
 import { newBookingCode } from '../../shared/tree';
-import { createBooking, deleteBooking, listBookings, setRoomChecked, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
+import { createBooking, deleteBooking, deleteGuestDocs, hostDocCounts, listBookings, listGuestDocs, setRoomChecked, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc } from './ui';
 import { hostLang, t } from './i18n';
@@ -179,6 +179,7 @@ let house: PropertyRow;
 let list: Booking[] = [];
 let onChange: (() => void) | undefined;
 let msgLang: Lang = 'en';
+let docCounts: Record<string, number> = {};
 const card = () => $('bookings-card');
 
 /** Opens the guests of a stay. `start: 'new'` goes straight to the new-guest form. */
@@ -189,7 +190,7 @@ export async function openBookings(row: PropertyRow, opts: { start?: 'new'; onCh
   $('bookings').hidden = false;
   card().innerHTML = `<p class="muted">${t('Loading…')}</p>`;
   try {
-    list = await listBookings(row.id);
+    [list, docCounts] = await Promise.all([listBookings(row.id), hostDocCounts(row.id)]);
   } catch (e) {
     card().innerHTML = `${closeBtn()}<h2>👥 ${t('Guests')}</h2><p class="msg err">${esc((e as Error).message)}</p>`;
     bindClose();
@@ -217,6 +218,12 @@ function renderList() {
         <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · 📞 ${esc(b.guest_phone)}` : ''}</div>
         ${roomControl(b) ? `<div class="bk-room">${roomControl(b)}</div>` : ''}
         ${checkoutControl(b) ? `<div class="bk-room">${checkoutControl(b)}</div>` : ''}
+        ${
+          b.review_rating
+            ? `<div class="bk-review"><span class="stars">${'★'.repeat(b.review_rating)}${'☆'.repeat(5 - b.review_rating)}</span>${b.review_note ? ` <span class="muted small">“${esc(b.review_note)}”</span>` : ''}${b.review_rating < 5 ? ` <span class="muted small">(${t('private feedback')})</span>` : ''}</div>`
+            : ''
+        }
+        ${docCounts[b.id] ? `<button class="small bk-docs" data-docs>🪪 ${t('{n} ID photos', { n: docCounts[b.id] })}</button>` : ''}
       </div>
       <div class="bk-act">
         ${st === 'past' ? '' : `<button class="primary small" data-send>📤 ${t('Send')}</button>`}
@@ -241,6 +248,7 @@ function renderList() {
     const b = list.find((x) => x.id === el.dataset.id)!;
     el.querySelector<HTMLElement>('[data-send]')?.addEventListener('click', () => void renderSend(b));
     el.querySelector<HTMLElement>('[data-edit]')!.onclick = () => renderForm(b);
+    el.querySelector<HTMLElement>('[data-docs]')?.addEventListener('click', () => void renderDocs(b));
     el.querySelector<HTMLElement>('[data-del]')!.onclick = async () => {
       const msg =
         bookingState(b) === 'past'
@@ -259,6 +267,48 @@ function renderList() {
         busy(null);
       }
     };
+  });
+}
+
+/** Passport / ID photos of one booking (links valid for 10 minutes). */
+async function renderDocs(b: Booking) {
+  card().innerHTML = `${closeBtn()}<p class="muted">${t('Loading…')}</p>`;
+  bindClose();
+  let docs: Awaited<ReturnType<typeof listGuestDocs>> = [];
+  try {
+    docs = await listGuestDocs(b.id);
+  } catch (e) {
+    alert((e as Error).message);
+  }
+  docCounts[b.id] = docs.length;
+  card().innerHTML = `${closeBtn()}
+    <button class="small" data-back>← ${t('Back')}</button>
+    <h2>🪪 ${esc(guestLabel(b))}</h2>
+    <p class="muted small">${t('Only you can see these photos. They are deleted automatically 7 days after check-out.')}</p>
+    <div class="bk-docgrid">${
+      docs.length
+        ? docs
+            .map(
+              (d) => `<div class="bk-doc"><a href="${esc(d.url)}" target="_blank" rel="noopener"><img src="${esc(d.url)}" alt=""></a>
+                <button class="small danger" data-doc-del="${esc(d.id)}">${t('Delete')}</button></div>`,
+            )
+            .join('')
+        : `<div class="empty-state">${t('No photos.')}</div>`
+    }</div>
+    ${docs.length > 1 ? `<button class="small danger" data-doc-all>${t('Delete all')}</button>` : ''}`;
+  bindClose();
+  card().querySelector<HTMLElement>('[data-back]')!.onclick = () => renderList();
+  card().querySelectorAll<HTMLElement>('[data-doc-del]').forEach((x) => {
+    x.onclick = async () => {
+      if (!confirm(t('Delete this photo?'))) return;
+      await deleteGuestDocs({ id: x.dataset.docDel });
+      void renderDocs(b);
+    };
+  });
+  card().querySelector<HTMLElement>('[data-doc-all]')?.addEventListener('click', async () => {
+    if (!confirm(t('Delete all photos of {name}?', { name: guestLabel(b) }))) return;
+    await deleteGuestDocs({ bookingId: b.id });
+    void renderDocs(b);
   });
 }
 

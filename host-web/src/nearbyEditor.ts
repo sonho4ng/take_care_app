@@ -2,7 +2,7 @@
 // Places are kept per stay, but the host can pick places from their other stays instead of typing them again.
 // A picked place keeps its id, so later changes are copied to every stay that has it (except the distance,
 // which is different for each stay).
-import type { NearbyKind, NearbyPlace, Property } from '../../shared/types';
+import type { HostProfile, NearbyKind, NearbyPlace, Property, Tip } from '../../shared/types';
 import { NEARBY_KINDS } from '../../shared/types';
 import { newNearby, sharedNearby, thumbUrl } from '../../shared/tree';
 import { ConflictError, getProperty, listProperties, saveProperty, translateStay, uploadPhoto, type PropertyRow } from './cloud';
@@ -17,15 +17,17 @@ export interface NearbyCtx {
   back: () => void;
 }
 
-const KIND_ICON: Record<NearbyKind, string> = { transport: '🚕', eat: '🍜', drink: '☕', play: '🎡' };
+const KIND_ICON: Record<NearbyKind, string> = { transport: '🚕', essentials: '🏪', eat: '🍜', drink: '☕', play: '🎡' };
 const KIND_TITLE: Record<NearbyKind, string> = {
   transport: 'Getting around',
+  essentials: 'Essentials',
   eat: 'Places to eat',
   drink: 'Places to drink',
   play: 'Things to do',
 };
 const KIND_HINT: Record<NearbyKind, string> = {
   transport: 'e.g. Grab / Be, motorbike rental, airport taxi, bus stop',
+  essentials: 'e.g. convenience store, ATM, money exchange, pharmacy, clinic',
   eat: 'e.g. phở for breakfast, seafood, a vegetarian place',
   drink: 'e.g. coffee shop, juice bar, rooftop bar',
   play: 'e.g. beach, market, museum, massage',
@@ -77,17 +79,40 @@ const edited = new Set<string>(); // places changed since the last copy
 let syncTimer = 0;
 let syncing: Promise<void> | null = null;
 
-/** After the stay was saved: copy the changed places to the host's other stays that have them. */
+const editedTips = new Set<string>(); // "Good to know" blocks changed since the last copy
+let hostEdited = false; // the host profile changed
+
+/** "Good to know" block changed: copied to the other stays that have it. */
+export const tipEdited = (id: string) => editedTips.add(id);
+/** Host profile changed: copied to all of the host's stays. */
+export const hostProfileEdited = () => (hostEdited = true);
+
+interface Job {
+  places: NearbyPlace[];
+  tips: Tip[];
+  host: HostProfile | null;
+}
+
+/** After the stay was saved: copy the changed places / "Good to know" blocks / host profile to the host's other stays. */
 export function nearbySaved(rowId: string, p: Property) {
-  if (!edited.size) return;
+  if (!edited.size && !editedTips.size && !hostEdited) return;
   const places = p.nearby.filter((n) => edited.has(n.id)).map((n) => structuredClone(n));
+  const tips = p.tips.filter((x) => editedTips.has(x.id)).map((x) => structuredClone(x));
+  const host = hostEdited ? structuredClone(p.host) : null;
   edited.clear();
-  if (!places.length) return;
-  pending.set(rowId, [...(pending.get(rowId) ?? []).filter((x) => !places.some((n) => n.id === x.id)), ...places]);
+  editedTips.clear();
+  hostEdited = false;
+  if (!places.length && !tips.length && !host) return;
+  const old = pending.get(rowId) ?? { places: [], tips: [], host: null };
+  pending.set(rowId, {
+    places: [...old.places.filter((x) => !places.some((n) => n.id === x.id)), ...places],
+    tips: [...old.tips.filter((x) => !tips.some((n) => n.id === x.id)), ...tips],
+    host: host ?? old.host,
+  });
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(() => void flushNearbySync(), 2500);
 }
-const pending = new Map<string, NearbyPlace[]>();
+const pending = new Map<string, Job>();
 
 /** Copies what is waiting now (also called when leaving the editor). */
 export async function flushNearbySync(): Promise<void> {
@@ -99,7 +124,7 @@ export async function flushNearbySync(): Promise<void> {
   syncing = (async () => {
     try {
       const rows = await listProperties();
-      for (const [fromId, places] of jobs) for (const r of rows) if (r.id !== fromId) await copyInto(r, places);
+      for (const [fromId, job] of jobs) for (const r of rows) if (r.id !== fromId) await copyInto(r, job);
     } catch (e) {
       console.warn('Nearby: could not copy changes to the other stays', e);
     }
@@ -108,21 +133,30 @@ export async function flushNearbySync(): Promise<void> {
   syncing = null;
 }
 
-/** Puts the new version of the places into one stay (keeping that stay's distance). Retries if it was just saved elsewhere. */
-async function copyInto(r: PropertyRow, places: NearbyPlace[]) {
+/** Puts the new version of the places (keeping that stay's distance), "Good to know" blocks and host profile into one stay.
+ *  Retries if it was just saved elsewhere. */
+async function copyInto(r: PropertyRow, job: Job) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const list = r.data.nearby ?? [];
     let changed = false;
     const next = list.map((x) => {
-      const src = places.find((n) => n.id === x.id);
+      const src = job.places.find((n) => n.id === x.id);
       if (!src) return x;
       const merged = { ...sharedNearby(src), distance: x.distance };
       if (JSON.stringify(merged) !== JSON.stringify(x)) changed = true;
       return merged;
     });
+    const tips = (r.data.tips ?? []).map((x) => {
+      const src = job.tips.find((n) => n.id === x.id);
+      if (!src || JSON.stringify(src) === JSON.stringify(x)) return x;
+      changed = true;
+      return structuredClone(src);
+    });
+    const host = job.host && JSON.stringify(job.host) !== JSON.stringify(r.data.host) ? structuredClone(job.host) : r.data.host;
+    if (host !== r.data.host) changed = true;
     if (!changed) return;
     try {
-      await saveProperty(r, { ...r.data, nearby: next });
+      await saveProperty(r, { ...r.data, nearby: next, tips, host });
       const o = others?.find((x) => x.id === r.id);
       if (o) o.places = next;
       void translateStay(r.id).catch(() => {}); // the texts of that stay changed too
@@ -156,6 +190,11 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
       <label>${t('Address')}</label><input data-nf="address" value="${esc(n.address)}">
       <label>${t('Google Maps link (optional)')}</label><input data-nf="mapUrl" value="${esc(n.mapUrl)}" placeholder="https://maps.app.goo.gl/…">
       <label>${t('Phone (optional)')}</label><input data-nf="phone" type="tel" value="${esc(n.phone)}">
+      <label>${t('Opening hours (optional)')}</label><input data-nf="hours" value="${esc(n.hours)}" placeholder="${esc(t('e.g. 7:00–22:00'))}">
+      <label>${t('Website or Facebook page (optional)')}</label><input data-nf="website" value="${esc(n.website)}" placeholder="https://…">
+      <label>${t('Labels (optional, separated by commas)')}</label><input data-ntags value="${esc(n.tags.join(', '))}" placeholder="${esc(t('e.g. Michelin, Vegetarian, Local favourite'))}">
+      <label>${t('Offer for your guests (optional)')}</label><input data-nf="offer" value="${esc(n.offer)}" placeholder="${esc(t('e.g. 10% off with this guide'))}">
+      <label class="check"><input type="checkbox" data-nbook ${n.bookable ? 'checked' : ''}> ${t('Guests can ask you to book (a request is sent to you)')}</label>
       <label>${t('Photo (optional)')}</label>
       <div class="row nb-photo">
         ${n.image ? `<img src="${esc(thumbUrl(n.image))}" alt="">` : ''}
@@ -214,7 +253,7 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
     if (!n) return;
     box.ontoggle = () => (box.open ? openIds.add(n.id) : openIds.delete(n.id));
     box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-nf]').forEach((input) => {
-      const f = input.dataset.nf as 'name' | 'distance' | 'description' | 'address' | 'mapUrl' | 'phone';
+      const f = input.dataset.nf as 'name' | 'distance' | 'description' | 'address' | 'mapUrl' | 'phone' | 'hours' | 'website' | 'offer';
       input.oninput = () => {
         n[f] = input.value;
         if (f !== 'distance') edited.add(n.id);
@@ -222,6 +261,16 @@ export function renderNearbyPanel(ctx: NearbyCtx) {
         ctx.save();
       };
     });
+    box.querySelector<HTMLInputElement>('[data-ntags]')!.oninput = (ev) => {
+      n.tags = (ev.target as HTMLInputElement).value.split(/[,，]/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+      edited.add(n.id);
+      ctx.save();
+    };
+    box.querySelector<HTMLInputElement>('[data-nbook]')!.onchange = (ev) => {
+      n.bookable = (ev.target as HTMLInputElement).checked;
+      edited.add(n.id);
+      ctx.save();
+    };
     box.querySelector<HTMLInputElement>('[data-nphoto]')!.onchange = async (ev) => {
       const input = ev.target as HTMLInputElement;
       const file = input.files?.[0];

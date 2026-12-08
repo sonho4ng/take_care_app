@@ -116,12 +116,13 @@ const BOOKING_BASE =
 /** with the room status (20261214000000_stay_care.sql) and check-out (20261215000000_checkout.sql);
  *  fewer columns until those files were run */
 const COL_LEVELS = [
+  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note`,
   `${BOOKING_BASE}, room_ready_at`,
   BOOKING_BASE,
 ];
 let BOOKING_COLS = COL_LEVELS[0];
-const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check/.test(e.message);
+const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_/.test(e.message);
 
 export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
 
@@ -188,8 +189,69 @@ export async function setRoomChecked(id: string, ok: boolean, note = ''): Promis
 }
 
 export async function deleteBooking(id: string) {
+  await deleteGuestDocs({ bookingId: id }).catch(() => undefined); // passport / ID photos first (files are not deleted with the row)
   const { error } = await sb().from('bookings').delete().eq('id', id);
   if (error) throw bookingError(error);
+}
+
+// ---------------- passport / ID photos (20261216000000_guide_extras.sql) ----------------
+const DOCS = 'guest-docs';
+export interface GuestDoc {
+  id: string;
+  booking_id: string;
+  path: string;
+  created_at: string;
+}
+
+/** Number of uploaded ID photos per booking of one stay ({} until the SQL file was run). */
+export async function hostDocCounts(propertyId: string): Promise<Record<string, number>> {
+  const { data, error } = await sb().rpc('host_doc_counts', { p_property: propertyId });
+  if (error) return {};
+  return (data ?? {}) as Record<string, number>;
+}
+
+/** The ID photos of a booking, with links that work for 10 minutes. */
+export async function listGuestDocs(bookingId: string): Promise<(GuestDoc & { url: string })[]> {
+  const { data, error } = await sb().from('guest_documents').select('id, booking_id, path, created_at').eq('booking_id', bookingId).order('created_at');
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as GuestDoc[];
+  if (!rows.length) return [];
+  const { data: signed } = await sb().storage.from(DOCS).createSignedUrls(rows.map((r) => r.path), 600);
+  const urls = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
+  // a handed-out place without a file (the upload failed) is left out
+  return rows.filter((r) => urls.get(r.path)).map((r) => ({ ...r, url: urls.get(r.path)! }));
+}
+
+/** Delete ID photos: one, all of a booking, or all of bookings that ended more than 7 days ago. */
+export async function deleteGuestDocs(which: { id?: string; bookingId?: string; endedBefore?: Date }): Promise<number> {
+  let q = sb().from('guest_documents').select('id, path, booking_id, bookings!inner(check_out_at)');
+  if (which.id) q = q.eq('id', which.id);
+  if (which.bookingId) q = q.eq('booking_id', which.bookingId);
+  if (which.endedBefore) q = q.lt('bookings.check_out_at', which.endedBefore.toISOString());
+  const { data, error } = await q.limit(500);
+  if (error) return 0; // database not updated yet
+  const rows = (data ?? []) as unknown as GuestDoc[];
+  if (!rows.length) return 0;
+  await sb().storage.from(DOCS).remove(rows.map((r) => r.path));
+  await sb().from('guest_documents').delete().in('id', rows.map((r) => r.id));
+  return rows.length;
+}
+
+/** Done when the host app opens: ID photos are kept until 7 days after check-out. */
+export function cleanupGuestDocs() {
+  void deleteGuestDocs({ endedBefore: new Date(Date.now() - 7 * 86400_000) }).catch(() => undefined);
+}
+
+/** A photo of a passport / ID, made smaller in the browser (longest side 1600 px, JPEG). */
+async function idPhotoBlob(file: File | Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+  const k = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * k);
+  canvas.height = Math.round(bitmap.height * k);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not read the photo.'))), 'image/jpeg', 0.85));
 }
 
 /** Raw stay data for guests (normalize it before use), or null if the code does not exist. */
@@ -428,6 +490,13 @@ export function cloudStayApi(code: string, lang?: string): StayApi {
     cancel: (requestId) => call<void>('guest_cancel_request', { p_request: requestId }),
     checkOut: () => call<void>('guest_check_out', {}),
     reportLost: (note) => call<string>('guest_report_lost', { p_note: note, p_lang: lang ?? 'en' }),
+    review: (rating, note) => call<void>('guest_review', { p_rating: rating, p_note: note, p_lang: lang ?? 'en' }),
+    uploadId: async (file) => {
+      const blob = await idPhotoBlob(file);
+      const path = await call<string>('guest_doc_slot', {});
+      const { error } = await sb().storage.from(DOCS).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw new Error(error.message);
+    },
   };
 }
 

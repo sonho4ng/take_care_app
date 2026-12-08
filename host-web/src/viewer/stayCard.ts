@@ -28,6 +28,10 @@ export interface StayStatus {
   /** the host checked the room after check-out (ok: all good) */
   roomCheckedAt?: string | null;
   roomCheckOk?: boolean | null;
+  /** the guest's stars after the stay (null: not yet) */
+  reviewRating?: number | null;
+  /** passport / ID photos uploaded for this booking */
+  idDocs?: number;
   /** stay changes and lost items of this phone */
   changes: ChangeItem[];
 }
@@ -51,6 +55,10 @@ export interface StayApi {
   cancel(requestId: string): Promise<void>;
   checkOut(): Promise<void>;
   reportLost(note: string): Promise<string>;
+  /** stars after the stay; under 5 (or a note) goes to the host only */
+  review?(rating: number, note: string): Promise<void>;
+  /** a passport / ID photo for the residence registration */
+  uploadId?(file: File): Promise<void>;
 }
 
 interface Options {
@@ -67,6 +75,10 @@ interface Options {
   checklist: string[];
   /** the booking's times changed (a stay change was accepted): reload the stay */
   onTimesChanged?: () => void;
+  /** where happy guests leave a review (Airbnb, Google, Booking…) */
+  reviewLinks?: { name: string; url: string }[];
+  /** the host asks for passport / ID photos (note: the host's words, translated) */
+  idDocs?: { enabled: boolean; note: string } | null;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -180,6 +192,10 @@ export function mountStayCard(opts: Options) {
     !st.checkedOutAt && Date.now() >= Date.parse(st.checkInAt) && Date.now() <= Date.parse(st.checkOutAt) + 4 * 3600_000 && (houseNow(st.tz)[0] >= st.checkOutDate || Date.now() >= Date.parse(st.checkOutAt) - 12 * 3600_000);
   let error = '';
   let busy = false;
+  /** stars picked, before the note is sent (under 5) */
+  let stars = 0;
+  let idBusy = false;
+  let idSent = 0; // photos sent from this phone since the last refresh
   let timer = 0;
   let destroyed = false;
   let pushState: PushState = 'unsupported';
@@ -265,7 +281,9 @@ export function mountStayCard(opts: Options) {
     const lost = all.filter(isLost);
     const showCheckout = checkoutTime(st);
     const showLost = lostOpen(st);
-    if (!h && !changes.length && !can.length && !lost.length && !showCheckout) {
+    const showReview = !!api.review && lostOpen(st);
+    const showIds = !!(opts.idDocs?.enabled && api.uploadId) && st.access !== 'expired' && !isAfter(st);
+    if (!h && !changes.length && !can.length && !lost.length && !showCheckout && !showReview && !showIds) {
       el.hidden = true;
       el.innerHTML = '';
       return;
@@ -323,6 +341,8 @@ export function mountStayCard(opts: Options) {
             </div>`
           : ''
       }
+      ${showReview ? reviewHtml(st) : ''}
+      ${showIds ? idsHtml(st) : ''}
       ${showPush ? `<button class="tcs-push" data-tcs-push>${I.bell}<span>${esc(t(lostWaiting ? 'Notify me when my host answers' : 'Notify me when the room is ready'))}</span></button>` : ''}
       ${lost.length ? `<div class="tcs-changes">${lost.map(lostRow).join('')}</div>` : ''}
       ${showLost && !form ? `<div class="tcs-ask"><div class="tcs-chips"><button data-tcs-lost>${I.search}<span>${esc(t('Forgot something?'))}</span></button></div></div>` : ''}
@@ -337,6 +357,47 @@ export function mountStayCard(opts: Options) {
       ${form ? (form.type === 'lost' ? lostFormHtml() : formHtml(st, form.type, label[form.type])) : ''}
       ${error ? `<p class="tcs-err">${esc(error)}</p>` : ''}`;
     bind(st);
+  }
+
+  /** After the stay: stars; 5 → review links, fewer → a private note for the host. */
+  function reviewHtml(st: StayStatus) {
+    const rated = st.reviewRating ?? null;
+    const links = (opts.reviewLinks ?? []).filter((l) => /^https?:\/\//i.test(l.url));
+    if (rated === 5)
+      return links.length
+        ? `<div class="tcs-review"><b>${esc(t('Thank you! Would you share your stay in a review?'))}</b>
+            <div class="tcs-links">${links.map((l) => `<a class="tcs-btn" href="${esc(l.url)}" target="_blank" rel="noopener" data-sc="info|review|review_link">${I.star}<span>${esc(l.name || t('Leave a review'))}</span></a>`).join('')}</div></div>`
+        : `<div class="tcs-review"><b>${esc(t('Thank you for your rating!'))}</b></div>`;
+    if (rated) return `<div class="tcs-review"><b>${esc(t('Thank you! Your host will read your feedback.'))}</b></div>`;
+    const starRow = [1, 2, 3, 4, 5]
+      .map((n) => `<button type="button" class="tcs-star ${n <= stars ? 'on' : ''}" data-tcs-star="${n}" aria-label="${n}/5">${I.star}</button>`)
+      .join('');
+    return `<div class="tcs-review">
+      <b>${esc(t('How was your stay?'))}</b>
+      <div class="tcs-stars">${starRow}</div>
+      ${
+        stars && stars < 5
+          ? `<form class="tcs-form tcs-fb" data-review>
+              <textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t('What could we do better?'))}"></textarea>
+              <p class="tcs-muted">${esc(t('Only your host will see this.'))}</p>
+              <div class="tcs-row"><button class="tcs-btn primary" ${busy ? 'disabled' : ''}>${esc(busy ? t('Sending…') : t('Send'))}</button></div>
+            </form>`
+          : ''
+      }
+    </div>`;
+  }
+
+  /** Passport / ID photos for the residence registration. */
+  function idsHtml(st: StayStatus) {
+    const n = Math.max(st.idDocs ?? 0, idSent);
+    const note = opts.idDocs?.note?.trim() || t('Your host needs a photo of the passport or ID of each guest for the residence registration.');
+    return `<div class="tcs-ids">
+      <div class="tcs-ids-h"><span class="ic">${I.idCard}</span><div><b>${esc(t('Passport / ID for registration'))}</b><small>${esc(note)}</small></div></div>
+      ${n ? `<p class="tcs-ok">${I.check}<span>${esc(n === 1 ? t('1 photo sent') : t('{n} photos sent', { n }))}</span></p>` : ''}
+      <label class="tcs-btn wide ${idBusy ? 'busy' : ''}">${I.camera}<span>${esc(idBusy ? t('Sending…') : n ? t('Add another photo') : t('Send a photo'))}</span>
+        <input type="file" accept="image/*" multiple hidden data-tcs-id ${idBusy ? 'disabled' : ''}></label>
+      <p class="tcs-muted">${esc(t('Only your host can see these photos. They are deleted after your stay.'))}</p>
+    </div>`;
   }
 
   function lostFormHtml() {
@@ -379,6 +440,23 @@ export function mountStayCard(opts: Options) {
     </form>`;
   }
 
+  async function sendReview(rating: number, note: string) {
+    if (!api.review || !s) return;
+    busy = true;
+    render();
+    try {
+      await api.review(rating, note);
+      s = { ...s, reviewRating: rating };
+      localStorage.setItem(opts.cacheKey, JSON.stringify(s));
+      void refresh();
+    } catch (ex) {
+      error = isNetErr(ex) ? t('Could not reach the server. Check your internet connection.') : t((ex as Error).message);
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+
   function bind(st: StayStatus) {
     el.querySelectorAll<HTMLElement>('[data-tcs-type]').forEach((b) => {
       b.onclick = () => {
@@ -408,6 +486,44 @@ export function mountStayCard(opts: Options) {
         error = isNetErr(e) ? t('Could not reach the server. Check your internet connection.') : t((e as Error).message);
       } finally {
         busy = false;
+        render();
+      }
+    });
+    el.querySelectorAll<HTMLElement>('[data-tcs-star]').forEach((b) => {
+      b.onclick = async () => {
+        stars = Number(b.dataset.tcsStar);
+        error = '';
+        if (stars < 5) {
+          render();
+          el.querySelector<HTMLTextAreaElement>('[data-review] textarea')?.focus();
+          return;
+        }
+        await sendReview(5, '');
+      };
+    });
+    const rf = el.querySelector<HTMLFormElement>('[data-review]');
+    if (rf)
+      rf.onsubmit = (e) => {
+        e.preventDefault();
+        void sendReview(stars, (rf.elements.namedItem('note') as HTMLTextAreaElement).value.trim());
+      };
+    el.querySelector<HTMLInputElement>('[data-tcs-id]')?.addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const files = [...(input.files ?? [])].slice(0, 10);
+      if (!files.length || !api.uploadId) return;
+      idBusy = true;
+      error = '';
+      render();
+      try {
+        for (const f of files) {
+          await api.uploadId(f);
+          idSent = Math.max(idSent, st.idDocs ?? 0) + 1;
+        }
+        await refresh();
+      } catch (ex) {
+        error = isNetErr(ex) ? t('Could not reach the server. Check your internet connection.') : t((ex as Error).message);
+      } finally {
+        idBusy = false;
         render();
       }
     });
@@ -444,7 +560,7 @@ export function mountStayCard(opts: Options) {
         }
       };
     });
-    const f = el.querySelector<HTMLFormElement>('.tcs-form');
+    const f = el.querySelector<HTMLFormElement>('.tcs-form:not([data-review])');
     if (f && form?.type === 'lost') {
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -648,6 +764,17 @@ export function demoStayApi(checkIn = '14:00', checkOut = '12:00'): StayApi {
         save(x);
       }, 8000);
       return id;
+    },
+    async review(rating) {
+      const s = load();
+      s.reviewRating = rating;
+      save(s);
+    },
+    async uploadId() {
+      await new Promise((r) => setTimeout(r, 600));
+      const s = load();
+      s.idDocs = (s.idDocs ?? 0) + 1;
+      save(s);
     },
   };
 }

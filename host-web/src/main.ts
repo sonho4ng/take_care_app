@@ -6,6 +6,7 @@ import { countDescendants, normalizeProperty, defaultQuickInfo } from '../../sha
 import {
   cloudConfigured,
   codeAvailable,
+  cleanupGuestDocs,
   createProperty,
   deleteProperty,
   getProperty,
@@ -167,7 +168,12 @@ async function goHome() {
   }
 }
 
+let docsCleaned = false;
 async function renderStays() {
+  if (!docsCleaned) {
+    docsCleaned = true;
+    cleanupGuestDocs(); // passport / ID photos: deleted 7 days after check-out
+  }
   const el = $('stays');
   el.innerHTML = `<p class="muted">${t('Loading…')}</p>`;
   try {
@@ -303,6 +309,9 @@ function bindHome() {
       const tl = tIn(p.lang);
       for (const r of p.requests.presets) r.label = tl(r.label);
       if (fromDemo) p.root.name = name;
+      // the host profile is the same in every stay: take it from an existing stay
+      const prev = (await listProperties().catch(() => [])).find((x) => x.data.host?.name || x.data.host?.brand || x.data.host?.photo);
+      if (prev?.data.host) p.host = structuredClone(prev.data.host);
       const row = await createProperty(p);
       $('new-stay').hidden = true;
       openStay(row);

@@ -12,7 +12,7 @@ const MIN_VIEWS = 20; // below this: not enough data yet
 const HIGH = 0.2; // ≥ 20 % of the guests who saw it tapped it
 const LOW = 0.05; // < 5 %
 
-const KIND_ICON: Record<NearbyKind, string> = { transport: '🚕', eat: '🍜', drink: '☕', play: '🎡' };
+const KIND_ICON: Record<NearbyKind, string> = { transport: '🚕', essentials: '🏪', eat: '🍜', drink: '☕', play: '🎡' };
 const PERIODS = [7, 30, 90];
 
 interface Opts {
@@ -166,6 +166,9 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
       ${tile(info.copy_wifi ?? 0, t('Copied the Wi-Fi'))}
       ${tile(info.copy_door ?? 0, t('Copied the door code'))}
       ${tile((info.call_host ?? 0) + (info.zalo_host ?? 0), t('Called you / Zalo'))}
+      ${info.email_host || info.social_host ? tile((info.email_host ?? 0) + (info.social_host ?? 0), t('E-mail / social links')) : ''}
+      ${info.map_house ? tile(info.map_house, t('Opened the house map')) : ''}
+      ${info.review_link ? tile(info.review_link, t('Opened a review link')) : ''}
       ${tile(get('video', '').open ?? 0, t('Watched the way-in video'))}
     </div>
     ${chart(d.stats.daily)}
@@ -187,16 +190,16 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
       .map(([id, p]) => {
         const c = get('nearby', id);
         const views = c.view ?? 0;
-        const clicks = (c.directions ?? 0) + (c.call ?? 0);
-        return { id, p, views, dir: c.directions ?? 0, call: c.call ?? 0, clicks };
+        const clicks = (c.directions ?? 0) + (c.call ?? 0) + (c.website ?? 0) + (c.book ?? 0);
+        return { id, p, views, dir: c.directions ?? 0, call: c.call ?? 0, web: c.website ?? 0, book: c.book ?? 0, clicks };
       })
       .sort((a, b) => b.clicks - a.clicks || b.views - a.views);
     html += `<h3>🗺 ${t('Nearby')}</h3>
-      <table class="st-table"><thead><tr><th>${t('Place')}</th><th>${t('Seen')}</th><th>${t('Directions')}</th><th>${t('Call')}</th><th>${t('Rate')}</th><th></th></tr></thead><tbody>
+      <table class="st-table"><thead><tr><th>${t('Place')}</th><th>${t('Seen')}</th><th>${t('Directions')}</th><th>${t('Call')}</th><th>${t('Website')}</th><th>${t('Book')}</th><th>${t('Rate')}</th><th></th></tr></thead><tbody>
       ${list
         .map(
           (x) => `<tr><td>${KIND_ICON[x.p.kind]} ${esc(x.p.name || t('New place'))}${many ? `<small>${esc(x.p.stays.join(', '))}</small>` : ''}</td>
-            <td>${x.views}</td><td>${x.dir}</td><td>${x.call}</td><td>${rate(x.views, x.clicks)}</td><td>${label(x.views, x.clicks)}</td></tr>`,
+            <td>${x.views}</td><td>${x.dir}</td><td>${x.call}</td><td>${x.web}</td><td>${x.book}</td><td>${rate(x.views, x.clicks)}</td><td>${label(x.views, x.clicks)}</td></tr>`,
         )
         .join('')}</tbody></table>`;
   }

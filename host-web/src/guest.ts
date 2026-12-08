@@ -9,7 +9,7 @@ import type { Property } from '../../shared/types';
 import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
 import { lockedStay, normalizeProperty, pickSrc, stayAccess, thumbUrl } from '../../shared/tree';
 import { DEFAULT_PRESETS } from '../../shared/requests';
-import { HTML_LANG, LANGS, guessLang, isLang, makeT, type Lang, type T } from '../../shared/i18n';
+import { HTML_LANG, LANGS, guessLang, isLang, makeT, unkeep, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
 import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, trackStats } from './cloud';
@@ -199,6 +199,8 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
       locale: HTML_LANG[lang],
       canAsk: p.requests.enabled,
       checklist: p.checkoutItems ?? [],
+      reviewLinks: p.reviewLinks,
+      idDocs: p.idDocs,
       push,
       cacheKey: `take-care-staystatus:${p.code}`,
       // a stay change was accepted: the times (and when the door code shows) moved
@@ -221,7 +223,17 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
         }
       : null,
   });
-  if (wantNearby) nearby = mountNearby(app.querySelector<HTMLElement>('[data-pane="nearby"]')!, p, { t });
+  if (wantNearby)
+    nearby = mountNearby(app.querySelector<HTMLElement>('[data-pane="nearby"]')!, p, {
+      t,
+      // "Ask host to book": a request with the place's name (as the host wrote it)
+      onBook: wantTabs
+        ? (n) => {
+            selectTab('requests');
+            requests?.book(unkeep(orig.nearby.find((x) => x.id === n.id)?.name || n.name));
+          }
+        : undefined,
+    });
   if (wantTabs) {
     const reqPane = app.querySelector<HTMLElement>('[data-pane="requests"]')!;
     const badge = app.querySelector<HTMLElement>('.badge')!;

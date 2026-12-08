@@ -26,7 +26,17 @@ export function collectTexts(p: Any): string[] {
   for (const n of p?.nearby ?? []) {
     add(n?.description);
     add(n?.distance);
+    add(n?.hours);
+    add(n?.offer);
+    for (const g of n?.tags ?? []) add(g);
   }
+  add(p?.arrival);
+  add(p?.idDocs?.note);
+  for (const x of p?.tips ?? []) {
+    add(x?.title);
+    add(x?.text);
+  }
+  for (const x of p?.perks ?? []) add(x?.text);
   for (const c of p?.checkoutItems ?? []) add(c);
   for (const c of p?.houseRules ?? []) add(c);
   if (p?.root)
@@ -57,7 +67,17 @@ export function applyTranslations<P>(p: P, tr: Record<string, string> | null | u
   for (const n of x.nearby ?? []) {
     n.description = t(n.description);
     n.distance = t(n.distance);
+    n.hours = t(n.hours);
+    n.offer = t(n.offer);
+    if (Array.isArray(n.tags)) n.tags = n.tags.map(t);
   }
+  x.arrival = t(x.arrival);
+  if (x.idDocs) x.idDocs.note = t(x.idDocs.note);
+  for (const k of x.tips ?? []) {
+    k.title = t(k.title);
+    k.text = t(k.text);
+  }
+  for (const k of x.perks ?? []) k.text = t(k.text);
   if (Array.isArray(x.checkoutItems)) x.checkoutItems = x.checkoutItems.map(t);
   if (Array.isArray(x.houseRules)) x.houseRules = x.houseRules.map(t);
   if (x.root)

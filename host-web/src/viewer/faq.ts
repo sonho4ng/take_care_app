@@ -95,6 +95,21 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       html += `<section class="tcf-group tcf-rules"><h2><span class="tcv-chip">${I.rules}</span>${esc(t('House rules'))}</h2><ul>${rules
         .map(({ r }) => `<li>${I.ban}<span>${rich(r, t)}</span></li>`)
         .join('')}</ul></section>`;
+    // good to know (power sockets, money, Grab…): after the house rules
+    const tips = (p.tips ?? [])
+      .map((x, i) => ({ x, o: orig.tips?.[i] }))
+      .filter(({ x }) => x.title.trim() || x.text.trim())
+      .filter(({ x, o }) => !tokens.length || tokens.every((k) => norm(`${x.title} ${x.text} ${o?.title ?? ''} ${o?.text ?? ''}`).includes(k)));
+    count += tips.length;
+    if (tips.length)
+      html += `<section class="tcf-group tcf-tips"><h2><span class="tcv-chip">${I.tip}</span>${esc(t('Good to know'))}</h2>${tips
+        .map(
+          ({ x }) => `<details class="tcf-q"${tokens.length ? ' open' : ''}>
+            <summary><span class="tx">${esc(unkeep(x.title || x.text.slice(0, 60)))}</span>${I.down}</summary>
+            <div class="tcf-a">${rich(x.text, t)}</div>
+          </details>`,
+        )
+        .join('')}</section>`;
     const pinned: string[] = [];
     // one group per area: the house itself ("General"), then each room / place right under the house
     const groups = new Map<string, { area: Entity; items: string[] }>();

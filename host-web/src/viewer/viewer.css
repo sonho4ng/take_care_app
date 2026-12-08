@@ -234,3 +234,23 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 .tcv-offline-ok { display: flex; align-items: center; gap: 8px; margin: 4px 10px 2px; font-size: 12.5px; color: #17713a; }
 .tcv-offline-ok svg.i { font-size: 15px; }
 .tcv-foot-note { margin: 6px 10px 2px; font-size: 12px; line-height: 1.4; color: var(--tc-ink-3); }
+
+/* house map link, host signature, how to get here */
+.tcv-addr > span { flex: 1; min-width: 0; }
+.tcv-map { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--tc-line); background: #fff; color: var(--tc-accent-ink); font-size: 13px; font-weight: 600; text-decoration: none; margin-left: auto; }
+.tcv-host { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.tcv-host .av { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; object-fit: cover; background: var(--tc-accent-soft); color: var(--tc-accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; }
+.tcv-host b { display: block; font-size: 14.5px; font-weight: 650; }
+.tcv-host small { display: block; font-size: 12.5px; color: var(--tc-ink-3); }
+.tcv-arrival { margin: 12px 0; border: 1px solid var(--tc-line); border-radius: var(--tc-radius); background: var(--tc-card); }
+.tcv-arrival summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-weight: 600; font-size: 15px; cursor: pointer; }
+.tcv-arrival summary::-webkit-details-marker { display: none; }
+.tcv-arrival summary > svg.i:first-child { color: var(--tc-accent-ink); font-size: 18px; }
+.tcv-arrival summary span { flex: 1; }
+.tcv-arrival[open] summary > svg.i:last-child { transform: rotate(180deg); }
+.tcv-arrival p { margin: 0; padding: 0 14px 14px; white-space: pre-line; line-height: 1.55; color: var(--tc-ink-2); }
+.tcq-ic.gift { background: #fff1f2; color: #e11d48; }
+.tcq-perks ul { margin: 2px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.tcq-perks li { font-size: 14.5px; font-weight: 550; line-height: 1.45; }
+.tcq-perks li a { color: var(--tc-accent-ink); }
+.tcq-perks li em { font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--tc-ink-3); }

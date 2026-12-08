@@ -61,3 +61,25 @@
 .tcs-list input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--tc-accent); }
 .tcs-list input:checked + span { color: var(--tc-ink-3); text-decoration: line-through; }
 .tcs .tcs-btn.wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; }
+
+/* after the stay: stars, review links, private feedback */
+.tcs-review { border-top: 1px solid var(--tc-line); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tcs-review > b { font-size: 15px; font-weight: 650; }
+.tcs-stars { display: flex; gap: 6px; }
+.tcs .tcs-star { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--tc-line); background: #fff; color: #cbd5e1; font-size: 24px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.tcs .tcs-star.on { color: #f59e0b; border-color: #fcd34d; background: #fffbeb; }
+.tcs .tcs-star.on svg.i { fill: currentColor; }
+.tcs-review .tcs-fb { border-top: 0; padding: 0; }
+.tcs-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.tcs-links a.tcs-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.tcs-links a.tcs-btn svg.i { color: #f59e0b; }
+
+/* passport / ID photos */
+.tcs-ids { border-top: 1px solid var(--tc-line); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tcs-ids-h { display: flex; gap: 12px; align-items: flex-start; }
+.tcs-ids-h .ic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 17px; background: var(--tc-accent-soft); color: var(--tc-accent-ink); }
+.tcs-ids-h b { display: block; font-size: 14.5px; font-weight: 600; }
+.tcs-ids-h small { display: block; margin-top: 2px; font-size: 13px; color: var(--tc-ink-2); line-height: 1.4; }
+.tcs-ok { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: #15803d; }
+.tcs-ids label.tcs-btn { cursor: pointer; }
+.tcs-ids label.tcs-btn.busy { opacity: .6; pointer-events: none; }

@@ -14,6 +14,7 @@ import { $, busy, esc, setTab } from './ui';
 import { t, tIn } from './i18n';
 import { editPhoto } from './photoEdit';
 import { flushNearbySync, nearbyCount, nearbySaved, renderNearbyPanel, type NearbyCtx } from './nearbyEditor';
+import { bindGuide, guideHtml } from './guideEditor';
 import { bindTranslations, closeTranslations, openTranslations, previewTranslations, textsChanged, translationsHtml } from './translations';
 
 export { emptyProperty };
@@ -231,6 +232,8 @@ function renderLeft() {
       <div class="row"><input value="${esc(p.code)}" readonly class="mono"><button type="button" id="code-change" class="small">${t('Change')}</button></div>
       <label>${t('Address')}</label><input data-f="address" value="${esc(p.address)}">
       <label>${t('Welcome message')}</label><textarea data-f="welcome">${esc(p.welcome)}</textarea>
+      <label>${t('Google Maps link of the house (optional)')}</label><input data-f="mapUrl" value="${esc(p.mapUrl)}" placeholder="https://maps.app.goo.gl/…">
+      <label>${t('How to get here (optional)')}</label><textarea data-f="arrival" placeholder="${esc(t('e.g. From the airport: 30 min by Grab, about 250,000 VND. By bus: number 86 to…'))}">${esc(p.arrival)}</textarea>
       <label>${t('Guest page colour')}</label>
       <div class="accents">${ACCENTS.map(
         (c) => `<button type="button" class="sw${(p.accent ?? '') === c ? ' on' : ''}" data-accent="${c}" style="background:${c || DEFAULT_ACCENT}" title="${c || t('Default')}"></button>`,
@@ -253,6 +256,7 @@ function renderLeft() {
     ${requestSettingsHtml()}
     ${houseRulesHtml()}
     ${checkoutSettingsHtml()}
+    ${guideHtml(p)}
     ${translationsHtml()}
     <h3>${t('Everything in this stay')}</h3>
     <div class="tree">${treeRows(p.root, 0)}</div>
@@ -261,7 +265,7 @@ function renderLeft() {
 
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((input) => {
     input.oninput = () => {
-      const f = input.dataset.f as 'name' | 'address' | 'welcome';
+      const f = input.dataset.f as 'name' | 'address' | 'welcome' | 'mapUrl' | 'arrival';
       property[f] = input.value;
       save();
     };
@@ -308,6 +312,7 @@ function renderLeft() {
   bindRequestSettings(el);
   bindHouseRules(el);
   bindCheckoutSettings(el);
+  bindGuide(el, { property: () => property, rowId: () => row?.id ?? null, save, changed }, () => renderLeft());
   bindTranslations(el, () => flush());
   $('tree-add').onclick = () => {
     setTab('right');

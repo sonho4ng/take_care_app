@@ -2,7 +2,7 @@
 // Shown at the top of Home and of the FAQ tab. Calling the host / Zalo: the floating phone button.
 import type { Property } from '../../../shared/types';
 import { unkeep, type T } from '../../../shared/i18n';
-import { stayAccess } from '../../../shared/tree';
+import { hasHost, perksFor, pickSrc, stayAccess } from '../../../shared/tree';
 import { I } from './icons';
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -71,8 +71,45 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
       </div></div>`);
   }
   if (i.note.trim()) items.push(`<div class="tcq-item tcq-note"><span class="tcq-ic">${I.info}</span><p>${esc(unkeep(i.note))}</p></div>`);
+  const perks = perksFor(p).filter((x) => x.text.trim());
+  if (perks.length) {
+    // with a booking code: only the gifts for this guest's nights; else each gift says from how many nights
+    const showMin = p.codeKind !== 'booking';
+    items.push(`<div class="tcq-item tcq-perks">
+      <span class="tcq-ic gift">${I.gift}</span>
+      <div class="tcq-tx"><small>${esc(t('Gifts for you'))}</small><ul>${perks
+        .map((x) => {
+          const url = /^https?:\/\//i.test(x.url.trim()) ? x.url.trim() : '';
+          const txt = esc(unkeep(x.text));
+          return `<li>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${txt}</a>` : txt}${showMin && x.minNights > 1 ? ` <em>${esc(t('stays of {n}+ nights', { n: x.minNights }))}</em>` : ''}</li>`;
+        })
+        .join('')}</ul></div></div>`);
+  }
   return items.length ? `<section class="tcq">${items.join('')}</section>` : '';
 }
+
+/** The host under the welcome: photo (or initial), name, brand. */
+export function hostSignHtml(p: Property, t: T): string {
+  const h = p.host;
+  if (!h || !hasHost(h)) return '';
+  const name = h.name.trim() || h.brand.trim();
+  const av = h.photo ? `<img class="av" src="${esc(pickSrc(h.photo, 120))}" alt="" loading="lazy">` : `<span class="av">${esc(name.slice(0, 1).toUpperCase())}</span>`;
+  const sub = h.name.trim() && h.brand.trim() ? `${t('Your host')} · ${h.brand}` : t('Your host');
+  return `<div class="tcv-host">${av}<div><b>${esc(name)}</b><small>${esc(sub)}</small></div></div>`;
+}
+
+/** A link the guest can open: http(s), or "facebook.com/x" → https://… */
+const web = (u: string) => {
+  const x = (u ?? '').trim();
+  if (/^https?:\/\//i.test(x)) return x;
+  return /^[\w-]+(\.[\w-]+)+(\/|$)/.test(x) ? 'https://' + x : '';
+};
+/** Instagram / Facebook: a link or just the name ("@lan.homes"). */
+const social = (u: string, base: string) => {
+  const x = (u ?? '').trim();
+  if (!x) return '';
+  return web(x) || base + x.replace(/^@/, '');
+};
 
 /** The floating phone button (bottom right, pulsing). Tapping it opens Call / Zalo.
  *  Nothing is added when the host gave neither number. */
@@ -82,10 +119,17 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
     const i = p.info;
     const phone = dial(i?.phone ?? '');
     const zalo = dial(i?.zalo ?? '');
+    const h = p.host;
+    const email = /^[^\s@]+@[^\s@]+$/.test(h?.email?.trim() ?? '') ? h.email.trim() : '';
+    const links = [
+      { url: web(h?.website ?? ''), name: t('Website'), icon: I.globe },
+      { url: social(h?.facebook ?? '', 'https://facebook.com/'), name: 'Facebook', icon: I.social },
+      { url: social(h?.instagram ?? '', 'https://instagram.com/'), name: 'Instagram', icon: I.social },
+    ].filter((x) => x.url);
     const wasOpen = box?.classList.contains('open') ?? false;
     box?.remove();
     box = null;
-    if (!phone && !zalo) return;
+    if (!phone && !zalo && !email && !links.length) return;
     box = document.createElement('div');
     box.className = 'tcc' + (wasOpen ? ' open' : '');
     box.innerHTML = `
@@ -93,6 +137,8 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
         <small>${esc(t('Contact your host'))}</small>
         ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(i.phone)}</span></span></a>` : ''}
         ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(i.zalo)}</span></span></a>` : ''}
+        ${email ? `<a class="tcc-opt mail" href="mailto:${esc(email)}" data-sc="info||email_host"><span class="ic" aria-hidden="true">${I.mail}</span><span class="tx"><b>${esc(t('E-mail'))}</b><span>${esc(email)}</span></span></a>` : ''}
+        ${links.map((l) => `<a class="tcc-opt web" href="${esc(l.url)}" target="_blank" rel="noopener" data-sc="info||social_host"><span class="ic" aria-hidden="true">${l.icon}</span><span class="tx"><b>${esc(l.name)}</b><span>${esc(l.url.replace(/^https?:\/\/(www\.)?/i, ''))}</span></span></a>`).join('')}
       </div>
       <button class="tcc-fab" aria-label="${esc(t('Contact your host'))}" aria-expanded="${wasOpen}"><span class="ring"></span><span class="ring r2"></span><span class="ph">${I.call}</span><span class="x">${I.close}</span></button>`;
     const fab = box.querySelector<HTMLButtonElement>('.tcc-fab')!;

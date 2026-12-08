@@ -73,6 +73,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   /** Request title in the guest's language: request buttons by their id, questions as "Question". */
   const titleOf = (r: GuestRequest) => {
     if (r.kind === QUESTION_KIND) return t('Question');
+    if (r.kind === 'feedback') return `${t('Your feedback')} ${/(\d)\/5/.exec(r.title)?.[1] ?? ''}/5 ★`;
     const ch = changeLines(r, t, locale);
     if (ch) return ch.title;
     const p = property.requests.presets.find((x) => x.id === r.kind);
@@ -446,14 +447,16 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   }
 
   // ---------- compose ----------
-  function compose(preset: RequestPreset | null) {
+  /** custom: a request from elsewhere (e.g. "Ask host to book" on a Nearby place) */
+  function compose(preset: RequestPreset | null, custom?: { kind: string; title: string; icon: string; placeholder: string }) {
+    if (custom) preset = { id: custom.kind, label: custom.title, icon: custom.icon, enabled: true } as RequestPreset;
     const isQuestion = !preset;
     sheet.hidden = false;
     sheet.innerHTML = `
       <div class="tcr-sheet-bg" data-x></div>
       <form class="tcr-sheet-card">
         <div class="tcr-sheet-title"><span class="ic">${requestIcon(preset?.id ?? QUESTION_KIND, preset?.icon)}</span>${esc(preset ? unkeep(preset.label) : t('Ask the host'))}</div>
-        <textarea maxlength="1000" rows="3" placeholder="${esc(t(isQuestion ? 'Your question…' : 'Add a note (optional), e.g. how many, when…'))}" ${isQuestion ? 'required' : ''}></textarea>
+        <textarea maxlength="1000" rows="3" placeholder="${esc(custom ? custom.placeholder : t(isQuestion ? 'Your question…' : 'Add a note (optional), e.g. how many, when…'))}" ${isQuestion ? 'required' : ''}></textarea>
         <p class="tcr-error" hidden></p>
         <div class="tcr-row">
           <button type="button" class="tcr-btn" data-x>${esc(t('Cancel'))}</button>
@@ -481,7 +484,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         if (navigator.onLine === false) throw new Error('Failed to fetch');
         const id = await opts.api.create(
           preset?.id ?? QUESTION_KIND,
-          preset ? (opts.sourceLabel?.(preset.id) ?? preset.label) : 'Question',
+          preset ? (custom ? custom.title : (opts.sourceLabel?.(preset.id) ?? preset.label)) : 'Question',
           preset?.icon ?? '💬',
           note,
         );
@@ -495,7 +498,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
           o.creates.push({
             tmp: 'w' + Date.now(),
             kind: preset?.id ?? QUESTION_KIND,
-            title: preset ? (opts.sourceLabel?.(preset.id) ?? preset.label) : 'Question',
+            title: preset ? (custom ? custom.title : (opts.sourceLabel?.(preset.id) ?? preset.label)) : 'Question',
             icon: preset?.icon ?? '💬',
             note,
             at: new Date().toISOString(),
@@ -533,6 +536,12 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       justSent = null;
       render();
       void refresh();
+    },
+    /** "Ask host to book" a Nearby place: a request titled with the place's name. */
+    book(placeName: string) {
+      openId = null;
+      render();
+      compose(null, { kind: 'book', title: placeName.slice(0, 80), icon: '📅', placeholder: t('When, and for how many people?') });
     },
     /** Open "Ask the host" (from the FAQ tab). */
     ask() {

@@ -91,8 +91,9 @@ export interface QuickInfo {
 }
 
 /** "Nearby" tab: how to get around, where to eat, drink and have fun. */
-export type NearbyKind = 'transport' | 'eat' | 'drink' | 'play';
-export const NEARBY_KINDS: NearbyKind[] = ['transport', 'eat', 'drink', 'play'];
+export type NearbyKind = 'transport' | 'essentials' | 'eat' | 'drink' | 'play';
+/** essentials: convenience store, ATM, money exchange, pharmacy, clinic… */
+export const NEARBY_KINDS: NearbyKind[] = ['transport', 'essentials', 'eat', 'drink', 'play'];
 
 /**
  * A place near the stay. The same place (same id) can be in several of the host's stays:
@@ -109,6 +110,51 @@ export interface NearbyPlace {
   mapUrl: string; // Google Maps link (optional; else the name + address are searched)
   phone: string;
   image: Img | null;
+  website: string; // website / Facebook page
+  hours: string; // opening hours, e.g. "7:00–22:00"
+  tags: string[]; // short labels: "Michelin", "Vegetarian"…
+  offer: string; // a deal for this stay's guests, e.g. "10% off with this guide"
+  /** guests can tap "Ask host to book" (creates a request) */
+  bookable: boolean;
+}
+
+/** The host, shown in every stay (the same in all of the host's stays). Every field is optional. */
+export interface HostProfile {
+  name: string;
+  photo: Img | null;
+  brand: string; // e.g. "Localia Home"
+  email: string;
+  website: string;
+  facebook: string;
+  instagram: string;
+}
+
+/** "Good to know": a short info block (power sockets, money, Grab…). Same id in several stays = the same block. */
+export interface Tip {
+  id: string;
+  title: string;
+  text: string;
+}
+
+/** A gift for guests, e.g. "Free 4G SIM" for stays of 3 nights or more. */
+export interface Perk {
+  id: string;
+  text: string;
+  minNights: number; // 0 = every guest
+  url: string; // optional link
+}
+
+/** "Leave a review" link (Airbnb, Google, Booking…), shown to guests who give 5 stars. */
+export interface ReviewLink {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** Passport / ID photos for the residence registration (only the host sees them; deleted after the stay). */
+export interface IdDocsSettings {
+  enabled: boolean;
+  note: string; // e.g. "Needed for the residence registration with the local police."
 }
 
 export interface Property {
@@ -131,6 +177,20 @@ export interface Property {
   checkoutItems: string[];
   /** House rules (no pets, no parties…), shown at the top of the guest FAQ tab. */
   houseRules: string[];
+  /** Google Maps link of the house (else the address is searched) */
+  mapUrl: string;
+  /** How to get here (from the airport, by bus…) */
+  arrival: string;
+  /** the host (copied to all of the host's stays) */
+  host: HostProfile;
+  /** "Good to know" blocks, shown in the guest FAQ tab */
+  tips: Tip[];
+  /** gifts for guests (some only for longer stays) */
+  perks: Perk[];
+  /** where happy guests leave a review */
+  reviewLinks: ReviewLink[];
+  /** ask booking guests for passport / ID photos */
+  idDocs: IdDocsSettings;
   root: Entity; // the house itself
   /** Set by the server for guests: opened with the house code (guide only) or a booking code. */
   codeKind?: 'house' | 'booking';
@@ -162,4 +222,8 @@ export interface Booking {
   room_checked_at?: string | null;
   room_check_ok?: boolean | null;
   room_check_note?: string;
+  /** the guest's stars after the stay, and the private note */
+  review_rating?: number | null;
+  review_note?: string;
+  reviewed_at?: string | null;
 }

@@ -115,6 +115,10 @@ async function notify(messageId: number) {
       ? `🗓 <b>Stay change</b> · ${esc(stay)}${guest}`
       : r.kind === 'lost_item'
         ? `🔎 <b>Lost item</b> · ${esc(stay)}${guest}`
+      : r.kind === 'feedback'
+        ? `⭐ <b>Guest feedback</b> (private) · ${esc(stay)}${guest}`
+      : r.kind === 'book'
+        ? `📅 <b>Booking request</b> · ${esc(stay)}${guest}`
       : r.urgent
         ? `🚨 <b>Problem reported</b> · ${esc(stay)}`
         : `🛎 <b>New request</b> · ${esc(stay)}`

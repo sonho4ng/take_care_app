@@ -63,6 +63,21 @@ import {
   TriangleExclamationPoint,
   ScrollText,
   Ban,
+  Store,
+  Gift,
+  Tag,
+  IdCard,
+  Camera,
+  Lightbulb,
+  Route,
+  Mail,
+  Link,
+  AtSign,
+  ExternalLink,
+  CalendarPlus,
+  BadgePercent,
+  Clock3,
+  Map as MapIcon,
 } from 'lucide-static';
 import type { EntityType } from '../../../shared/types';
 import { DEFAULT_PRESETS, QUESTION_KIND } from '../../../shared/requests';
@@ -125,6 +140,21 @@ export const I = {
   luggage: svg(Luggage),
   rules: svg(ScrollText),
   ban: svg(Ban),
+  essentials: svg(Store),
+  gift: svg(Gift),
+  tag: svg(Tag),
+  idCard: svg(IdCard),
+  camera: svg(Camera),
+  tip: svg(Lightbulb),
+  route: svg(Route),
+  mail: svg(Mail),
+  link: svg(Link),
+  social: svg(AtSign),
+  external: svg(ExternalLink),
+  book: svg(CalendarPlus),
+  offer: svg(BadgePercent),
+  hours: svg(Clock3),
+  map: svg(MapIcon),
 };
 
 /** Icon of a stay change (early check-in, late check-out, extra night, luggage). */
@@ -161,6 +191,9 @@ const TYPE: Record<EntityType, string> = {
 export const typeIcon = (type: string) => TYPE[type as EntityType] ?? I.pin;
 
 const PRESET: Record<string, string> = {
+  feedback: svg(Star),
+  book: svg(CalendarPlus),
+  lost_item: svg(Search),
   water: svg(Droplet),
   toilet_paper: svg(Toilet),
   towels: svg(Bath),
