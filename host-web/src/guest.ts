@@ -12,7 +12,7 @@ import { DEFAULT_PRESETS } from '../../shared/requests';
 import { HTML_LANG, LANGS, guessLang, isLang, makeT, unkeep, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
-import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, trackStats } from './cloud';
+import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, getSession, trackStats } from './cloud';
 import { makePush } from './viewer/push';
 import { demoStayApi, mountStayCard } from './viewer/stayCard';
 import { startTracker, type Tracker } from './viewer/tracker';
@@ -135,9 +135,15 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
   if (mode === 'cloud' && cloudConfigured && trackerFor !== full.code) {
     tracker?.stop();
     trackerFor = full.code;
-    tracker = startTracker(full.code, app, (events) => trackStats(full.code, events));
+    // a signed-in host opening a guest's link (to check it) is not a guest: nothing is sent
+    tracker = startTracker(full.code, app, async (events) => {
+      if (await getSession()) return;
+      await trackStats(full.code, events);
+    });
   }
-  tracker?.track('open', lang, full.codeKind === 'booking' ? 'booking' : 'house');
+  const kind = full.codeKind === 'booking' ? 'booking' : 'house';
+  tracker?.track('open', lang, kind); // once a day: guests per day
+  tracker?.track('guest', lang, kind); // once for this code: how many guests
   shown = { args: [full, tr, closeable, mode], access };
   // outside the stay's dates: no door code / Wi-Fi password, no requests (the server refuses them too);
   // the guide and the call button stay, so guests can read ahead and reach their host

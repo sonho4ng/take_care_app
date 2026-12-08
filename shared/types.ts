@@ -226,4 +226,6 @@ export interface Booking {
   review_rating?: number | null;
   review_note?: string;
   reviewed_at?: string | null;
+  /** when the guest first opened their personal link (undefined: database not updated yet) */
+  opened_at?: string | null;
 }

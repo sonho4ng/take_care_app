@@ -1,15 +1,17 @@
 // "📊 Statistics": what guests look at and tap, so the host sees what stands out and what is ignored.
-// Numbers are totals only (each phone counts once per item per day; see 20261212000000_stats.sql).
-import type { Entity, NearbyKind } from '../../shared/types';
+// Numbers are totals only: each phone counts once per item per code, i.e. per guest (see 20261217000000_stats_guests.sql);
+// the per-day chart counts guests who opened the guide that day. Key numbers come from the bookings:
+// how many guests opened their link (and before arriving), their stars, and how often they had to call.
+import type { Booking, Entity, NearbyKind } from '../../shared/types';
 import { LANGS } from '../../shared/i18n';
 import { walk } from '../../shared/tree';
-import { hostStats, requestTitlesSince, type PropertyRow, type RequestStat, type StatsResult } from './cloud';
+import { hostStats, listBookings, requestTitlesSince, type PropertyRow, type RequestStat, type StatsResult } from './cloud';
 import { $, esc } from './ui';
 import { H, NEARBY_ICON } from './hicons';
 import { hostLang, t } from './i18n';
 
 // "Stands out" / "ignored": provisional thresholds, easy to change.
-const MIN_VIEWS = 20; // below this: not enough data yet
+const MIN_VIEWS = 10; // guests who saw it; below this: not enough data yet
 const HIGH = 0.2; // ≥ 20 % of the guests who saw it tapped it
 const LOW = 0.05; // < 5 %
 
@@ -27,7 +29,15 @@ interface Opts {
 let opts: Opts;
 let period = 30;
 let propertyId: string | null = null;
-let data: { stats: StatsResult; requests: RequestStat[] } | null = null;
+interface Data {
+  stats: StatsResult;
+  /** the same totals for the period before (e.g. the 30 days before the last 30) */
+  prev: StatsResult['totals'];
+  requests: RequestStat[];
+  /** bookings of both periods; null: no bookings table */
+  bookings: Booking[] | null;
+}
+let data: Data | null = null;
 let error = '';
 let loadSeq = 0;
 
@@ -45,6 +55,19 @@ function sinceDay(days: number): string {
   d.setDate(d.getDate() - (days - 1));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+/** start of the period (local midnight), in ms */
+const startMs = (days: number) => new Date(`${sinceDay(days)}T00:00`).getTime();
+
+/** totals since a day minus totals since a later day = totals of the days in between */
+function minus(all: StatsResult['totals'], recent: StatsResult['totals']): StatsResult['totals'] {
+  const key = (x: StatsResult['totals'][number]) => `${x.p}|${x.k}|${x.i}|${x.e}`;
+  const m = new Map(all.map((x) => [key(x), { ...x }]));
+  for (const x of recent) {
+    const y = m.get(key(x));
+    if (y) y.n -= x.n;
+  }
+  return [...m.values()].filter((x) => x.n > 0);
+}
 
 async function load() {
   const seq = ++loadSeq;
@@ -53,9 +76,14 @@ async function load() {
   render();
   try {
     const since = sinceDay(period);
-    const [stats, requests] = await Promise.all([hostStats(propertyId, since), requestTitlesSince(propertyId, since).catch(() => [])]);
+    const [stats, both, requests, bookings] = await Promise.all([
+      hostStats(propertyId, since),
+      hostStats(propertyId, sinceDay(period * 2)),
+      requestTitlesSince(propertyId, since).catch(() => []),
+      listBookings(propertyId ?? undefined, new Date(startMs(period * 2))).catch(() => null),
+    ]);
     if (seq !== loadSeq) return;
-    data = { stats, requests };
+    data = { stats, prev: minus(both.totals, stats.totals), requests, bookings };
   } catch (e) {
     if (seq !== loadSeq) return;
     error = (e as Error).message;
@@ -99,6 +127,33 @@ function label(views: number, clicks: number): string {
 }
 const rate = (views: number, clicks: number) => (views ? pct(Math.min(1, clicks / views)) : '—');
 
+/** The key numbers of one period: [from, to) in ms. */
+function keyNumbers(totals: StatsResult['totals'], bookings: Booking[] | null, ids: Set<string>, from: number, to: number) {
+  let guests = 0;
+  let viaBooking = 0;
+  let called = 0;
+  for (const x of totals) {
+    if (x.k === 'guest') {
+      guests += x.n;
+      if (x.e === 'booking') viaBooking += x.n;
+    }
+    if (x.k === 'info' && (x.e === 'call_host' || x.e === 'zalo_host')) called += x.n;
+  }
+  const inRange = (iso: string | null | undefined) => !!iso && Date.parse(iso) >= from && Date.parse(iso) < to;
+  const mine = (bookings ?? []).filter((b) => ids.has(b.property_id));
+  const arrived = mine.filter((b) => inRange(b.check_in_at));
+  const opened = arrived.filter((b) => b.opened_at);
+  return {
+    guests,
+    viaBooking,
+    called,
+    arrivals: arrived.length,
+    opened: opened.length,
+    openedBefore: opened.filter((b) => Date.parse(b.opened_at!) < Date.parse(b.check_in_at)).length,
+    reviews: mine.filter((b) => b.review_rating && inRange(b.reviewed_at)),
+  };
+}
+
 // ---------- render ----------
 function render() {
   const rows = opts.rows;
@@ -106,7 +161,7 @@ function render() {
   const head = `
     <button type="button" class="modal-x" data-st-close title="${esc(t('Close'))}">${H.close}</button>
     <h2>${t('Statistics')}</h2>
-    <p class="muted small">${esc(t('Each phone counts once per item per day, so the numbers are close to the number of guests. Your own preview and the demo are not counted.'))}</p>
+    <p class="muted small">${esc(t('Numbers are guests: each guest counts once per item, however many days they stay. Your own preview, your own visits to a guest link and the demo are not counted.'))}</p>
     <div class="row wrap st-filters">
       <select id="st-stay"><option value="">${esc(t('All stays'))}</option>${rows
         .map((r) => `<option value="${r.id}" ${r.id === propertyId ? 'selected' : ''}>${esc(r.data.name || r.code)}</option>`)
@@ -148,30 +203,100 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
   const stayName = (r: PropertyRow) => r.data.name || r.code;
   let html = '';
 
-  // 1. overview
-  let opens = 0;
-  let viaBooking = 0;
-  const byLang = new Map<string, number>();
-  for (const x of d.stats.totals)
-    if (x.k === 'open') {
-      opens += x.n;
-      if (x.e === 'booking') viaBooking += x.n;
-      byLang.set(x.i, (byLang.get(x.i) ?? 0) + x.n);
-    }
+  // 1. overview: the numbers a host acts on first, compared with the period before
+  const ids = new Set(shown.map((r) => r.id));
+  const now = Date.now();
+  const cur = keyNumbers(d.stats.totals, d.bookings, ids, startMs(period), now);
+  const prev = keyNumbers(d.prev, d.bookings, ids, startMs(period * 2), startMs(period));
+  // before 20261217000000_stats_guests.sql guests were counted per day: no comparison with that
+  const comparable = prev.guests > 0;
+  const hasOpened = !d.bookings || d.bookings.every((b) => b.opened_at !== undefined);
+  const vs = esc(t('vs the {n} days before', { n: period }));
+  const delta = (a: number | null, b: number | null, unit: '' | 'pp' | 'star' = '') => {
+    if (a == null || b == null) return '';
+    const x = unit === 'pp' ? Math.round((a - b) * 100) : unit === 'star' ? Math.round((a - b) * 10) / 10 : a - b;
+    if (!x) return `<small class="st-delta">= ${vs}</small>`;
+    const txt = unit === 'pp' ? `${Math.abs(x)} ${t('points')}` : String(Math.abs(x));
+    return `<small class="st-delta ${x > 0 ? 'up' : 'down'}">${x > 0 ? '▲' : '▼'} ${esc(txt)} ${vs}</small>`;
+  };
+  const key = (value: string, text: string, sub: string, dl: string, extra = '') =>
+    `<div class="st-tile st-key${extra}"><b>${value}</b><span>${esc(text)}</span>${sub ? `<small>${sub}</small>` : ''}${dl}</div>`;
+
+  // a. guests who opened their personal link
+  const linkTile = !d.bookings
+    ? ''
+    : !hasOpened
+      ? key('—', t('Guests who opened their link'), esc(t('Run supabase/migrations/20261217000000_stats_guests.sql to see this.')), '')
+      : key(
+          cur.arrivals ? `${cur.opened}/${cur.arrivals}` : '—',
+          t('Guests who opened their link'),
+          cur.arrivals
+            ? esc(t('{p} of the guests who arrived · {n} before arriving', { p: pct(cur.opened / cur.arrivals), n: cur.openedBefore }))
+            : esc(t('No guest arrived in this period.')),
+          comparable && cur.arrivals && prev.arrivals ? delta(cur.opened / cur.arrivals, prev.opened / prev.arrivals, 'pp') : '',
+          cur.arrivals && cur.opened / cur.arrivals < 0.5 ? ' warn' : '',
+        );
+  // b. stars after the stay
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null);
+  const curAvg = avg(cur.reviews.map((b) => b.review_rating!));
+  const prevAvg = avg(prev.reviews.map((b) => b.review_rating!));
+  const privateFb = cur.reviews.filter((b) => b.review_rating! < 5 || b.review_note);
+  const starTile = !d.bookings
+    ? ''
+    : key(
+        curAvg == null ? '—' : `${curAvg.toFixed(1)}<i class="st-star">★</i>`,
+        t('Guest rating'),
+        cur.reviews.length
+          ? esc(t('{n} reviews · {m} private feedback', { n: cur.reviews.length, m: privateFb.length }))
+          : esc(t('No review in this period.')),
+        delta(curAvg, prevAvg, 'star'),
+        curAvg != null && curAvg < 4 ? ' warn' : '',
+      );
+  // c. guests who had to call: fewer is better (a guide that answers questions)
+  const callTile = key(
+    String(cur.called),
+    t('Guests who called you / Zalo'),
+    cur.guests ? esc(t('{p} of the guests: the fewer, the better the guide answers them', { p: pct(Math.min(1, cur.called / cur.guests)) })) : '',
+    comparable ? delta(cur.called, prev.called) : '',
+  );
+  // d. guests who opened the guide
+  const guestTile = key(
+    cur.guests ? String(cur.guests) : '—',
+    t('Guests who opened the guide'),
+    cur.guests ? esc(t('{n} with a personal link', { n: cur.viaBooking })) : esc(t('Counted per guest once the database is updated.')),
+    comparable ? delta(cur.guests, prev.guests) : '',
+  );
+
   const info = get('info', '');
   const tile = (n: number, text: string) => `<div class="st-tile"><b>${n}</b><span>${esc(text)}</span></div>`;
+  const byLang = new Map<string, number>();
+  for (const x of d.stats.totals)
+    if (x.k === (cur.guests ? 'guest' : 'open')) byLang.set(x.i, (byLang.get(x.i) ?? 0) + x.n);
   html += `<h3>${t('Summary')}</h3>
+    <div class="st-tiles st-keys">${linkTile}${starTile}${callTile}${guestTile}</div>
+    ${
+      privateFb.length
+        ? `<div class="st-fb"><b>${esc(t('Latest private feedback'))}</b>${privateFb
+            .sort((x, y) => (y.reviewed_at ?? '').localeCompare(x.reviewed_at ?? ''))
+            .slice(0, 3)
+            .map(
+              (b) => `<div><span class="stars">${'★'.repeat(b.review_rating!)}${'☆'.repeat(5 - b.review_rating!)}</span> <b>${esc(b.guest_name || t('Guest'))}</b>${
+                many ? ` <small>${esc(stayName(shown.find((r) => r.id === b.property_id)!))}</small>` : ''
+              }${b.review_note ? ` — “${esc(b.review_note)}”` : ''}</div>`,
+            )
+            .join('')}</div>`
+        : ''
+    }
+    <h4>${esc(t('Guests also'))}</h4>
     <div class="st-tiles">
-      ${tile(opens, t('Guide opened'))}
-      ${tile(viaBooking, t('…with a guest’s personal link'))}
       ${tile(info.copy_wifi ?? 0, t('Copied the Wi-Fi'))}
       ${tile(info.copy_door ?? 0, t('Copied the door code'))}
-      ${tile((info.call_host ?? 0) + (info.zalo_host ?? 0), t('Called you / Zalo'))}
       ${info.email_host || info.social_host ? tile((info.email_host ?? 0) + (info.social_host ?? 0), t('E-mail / social links')) : ''}
       ${info.map_house ? tile(info.map_house, t('Opened the house map')) : ''}
       ${info.review_link ? tile(info.review_link, t('Opened a review link')) : ''}
       ${tile(get('video', '').open ?? 0, t('Watched the way-in video'))}
     </div>
+    <h4>${esc(t('Guests who opened the guide, per day'))}</h4>
     ${chart(d.stats.daily)}
     ${byLang.size ? `<p class="muted small">${esc(t('Guest languages'))}: ${[...byLang.entries()]
       .sort((a, b) => b[1] - a[1])
@@ -315,7 +440,7 @@ function chart(daily: StatsResult['daily']): string {
   const max = Math.max(1, ...days.map((x) => x.n));
   const locale = hostLang() === 'vi' ? 'vi-VN' : 'en-GB';
   const fmt = (s: string) => new Date(s + 'T00:00').toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-  return `<div class="st-chart" aria-label="${esc(t('Guide opened per day'))}">${days
+  return `<div class="st-chart" aria-label="${esc(t('Guests who opened the guide, per day'))}">${days
     .map((x) => `<i style="height:${Math.max(2, (x.n / max) * 100)}%" title="${esc(fmt(x.d))}: ${x.n}"${x.n ? '' : ' class="z"'}></i>`)
     .join('')}</div>
     <div class="st-axis"><span>${esc(fmt(days[0].d))}</span><span>${esc(fmt(days[days.length - 1].d))}</span></div>`;
@@ -337,6 +462,19 @@ function exportCsv(shown: PropertyRow[], d: NonNullable<typeof data>) {
     const item = x.k === 'open' || x.k === 'search' ? x.i : names.get(`${x.k}|${x.i}`) ?? x.i;
     lines.push([stayOf.get(x.p), x.k, item, x.e, x.n].map(cell).join(','));
   }
+  const ids = new Set(shown.map((r) => r.id));
+  const k = keyNumbers(d.stats.totals, d.bookings, ids, startMs(period), Date.now());
+  const ratings = k.reviews.map((b) => b.review_rating!);
+  for (const [item, n] of [
+    ['guests who opened the guide', k.guests],
+    ['guests who arrived (bookings)', k.arrivals],
+    ['guests who opened their link', k.opened],
+    ['…before arriving', k.openedBefore],
+    ['guests who called / Zalo', k.called],
+    ['reviews', ratings.length],
+    ['average stars', ratings.length ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(2) : ''],
+  ] as const)
+    lines.push(['', 'summary', item, '', n].map(cell).join(','));
   const req = new Map<string, number>();
   for (const r of d.requests) req.set(`${r.property_id}|${r.title}`, (req.get(`${r.property_id}|${r.title}`) ?? 0) + 1);
   for (const [k, n] of req) {

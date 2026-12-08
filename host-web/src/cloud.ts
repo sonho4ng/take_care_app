@@ -113,16 +113,18 @@ export async function deleteProperty(id: string) {
 // ---------------- bookings (each guest: own code and dates) ----------------
 const BOOKING_BASE =
   'id, property_id, code, guest_name, guest_phone, check_in_date, check_in_time, check_out_date, check_out_time, check_in_at, check_out_at, active_from, active_until, created_at';
-/** with the room status (20261214000000_stay_care.sql) and check-out (20261215000000_checkout.sql);
+/** with the room status (20261214000000_stay_care.sql), check-out (20261215000000_checkout.sql),
+ *  review (20261216000000_guide_extras.sql) and first open (20261217000000_stats_guests.sql);
  *  fewer columns until those files were run */
 const COL_LEVELS = [
+  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at, opened_at`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note`,
   `${BOOKING_BASE}, room_ready_at`,
   BOOKING_BASE,
 ];
 let BOOKING_COLS = COL_LEVELS[0];
-const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_/.test(e.message);
+const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_|opened_at/.test(e.message);
 
 export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
 

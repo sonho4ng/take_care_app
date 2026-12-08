@@ -1,5 +1,7 @@
-// Guest statistics for the host: what guests see and tap. Only totals reach the server (see 20261212000000_stats.sql).
-// Each item counts at most once per phone per day. Events are sent in small batches and kept on the phone when offline.
+// Guest statistics for the host: what guests see and tap. Only totals reach the server (see 20261212000000_stats.sql
+// and 20261217000000_stats_guests.sql). Each item counts once per phone per code, however many days the guest stays,
+// so the numbers are guests; only 'open' counts once per phone per day (the "guests per day" chart).
+// Events are sent in small batches and kept on the phone when offline.
 //
 // Markup (no code needed in the pages):
 //   data-sv="kind|id|view"   counted when at least half of it has been on screen for 1 second
@@ -32,19 +34,28 @@ function store(key: string, v: unknown) {
 }
 
 export function startTracker(code: string, root: HTMLElement, send: (events: StatEvent[]) => Promise<void>) {
-  const SEEN = `take-care-seen:${code}`;
+  const SEEN = `take-care-seen:${code}`; // 'open', once a day
+  const EVER = `take-care-seen-ever:${code}`; // everything else, once for this code
   const QUEUE = `take-care-statq:${code}`;
   let seen = load<{ day: string; keys: string[] }>(SEEN, { day: '', keys: [] });
+  const ever = new Set(load<string[]>(EVER, []));
   let timer = 0;
   let sending = false;
 
   function track(k: string, i: string, e: string) {
-    const day = today();
-    if (seen.day !== day) seen = { day, keys: [] };
     const key = `${k}|${i}|${e}`;
-    if (seen.keys.includes(key)) return;
-    seen.keys.push(key);
-    store(SEEN, seen);
+    if (k === 'open') {
+      const day = today();
+      if (seen.day !== day) seen = { day, keys: [] };
+      if (seen.keys.includes(key)) return;
+      seen.keys.push(key);
+      store(SEEN, seen);
+    } else {
+      if (ever.has(key)) return;
+      if (ever.size >= 3000) return; // a very long stay: enough
+      ever.add(key);
+      store(EVER, [...ever]);
+    }
     const q = load<StatEvent[]>(QUEUE, []);
     if (q.length >= 500) return; // offline for a very long time: stop collecting
     q.push({ k, i, e });
