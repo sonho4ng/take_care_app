@@ -494,7 +494,8 @@ function checkoutSettingsHtml(): string {
 function bindCheckoutSettings(el: HTMLElement) {
   const box = el.querySelector<HTMLDetailsElement>('#co-settings')!;
   box.ontoggle = () => (coOpen = box.open);
-  el.querySelectorAll<HTMLElement>('.co-row').forEach((row) => {
+  // only this list's rows (house rules and review links use the same row style)
+  el.querySelectorAll<HTMLElement>('#co-list .co-row').forEach((row) => {
     const i = Number(row.dataset.i);
     row.querySelector<HTMLInputElement>('[data-co]')!.oninput = (e) => {
       property.checkoutItems[i] = (e.target as HTMLInputElement).value;
