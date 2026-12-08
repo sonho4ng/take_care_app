@@ -651,3 +651,20 @@ Mục 1–8 trong danh sách so sánh. Không thêm số khẩn cấp (đã quy�
 ### Còn lại / giới hạn
 - Ảnh giấy tờ chỉ bị xoá khi host mở app (Supabase không cho xoá file storage bằng SQL). Nếu cần chắc chắn, thêm một Edge Function chạy theo lịch.
 - Không có icon thương hiệu Facebook / Instagram trong bộ Lucide: dùng icon chung.
+
+## 22. Trang khách: sửa UI / UX sau khi xem trên điện thoại (390 px)
+
+### Đã làm
+1. Trang chủ: Wi-Fi, mã cửa, ngày giờ lên ngay dưới tên + địa chỉ; sau đó thẻ "Kỳ nghỉ của bạn"; lời chào và chủ nhà xuống dưới.
+2. Số điện thoại gọi được từ SIM nước ngoài: số Việt Nam thành +84 (nút gọi của chủ nhà và địa điểm), hiện dạng "+84 901 234 567".
+3. Nút điện thoại nổi: chỉ rung / toả sáng 3 lần rồi đứng yên, thu nhỏ khi khách cuộn; dòng "Showing: English" không đè nút, tự tắt sau 6 giây hoặc khi khách cuộn.
+4. Tab Hỏi đáp không lặp lại Wi-Fi / mã cửa / ngày giờ (đã có ở Trang chủ).
+5. Mục không có ảnh: dòng gọn (icon nhỏ, tên, số mục bên trong) thay cho ô lớn trống.
+6. Chấm trên ảnh nhỏ hơn (32 px), nhãn nhỏ hơn.
+7. Thẻ thông tin chính nổi bật (viền màu chủ đạo, bóng rõ hơn); thẻ phụ phẳng.
+8. Thanh trên cùng chỉ hiện tên nhà khi tên lớn trên trang đã cuộn khuất.
+9. Chữ xám đậm hơn (#697386) cho dễ đọc ngoài nắng.
+10. Nearby: khoảng cách và giờ mở cửa trên một dòng, ô icon nhỏ hơn khi không có ảnh, mép phải hàng lọc mờ dần, icon ô tô cho "Đi lại"; demo Grab có nút Website.
+11. Thẻ "Kỳ nghỉ của bạn": các nút đổi giờ gập lại thành một dòng "Cần đổi giờ?".
+12. Nút "No water / hot water" đổi thành "Water problem" / "Sự cố nước" (6 ngôn ngữ); chỗ ở cũ được đổi khi host mở editor (lưu và dịch lại), trừ khi host đã tự đặt tên khác. Ô nút rộng hơn để nhãn hai chữ nằm trên một dòng.
+13. Nội quy mẫu viết giờ theo kiểu tiếng Anh ("from 10 PM to 7 AM"). Giờ trong chữ host tự viết vẫn giữ nguyên.

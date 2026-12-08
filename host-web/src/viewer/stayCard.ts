@@ -196,6 +196,7 @@ export function mountStayCard(opts: Options) {
   let stars = 0;
   let idBusy = false;
   let idSent = 0; // photos sent from this phone since the last refresh
+  let askOpen = false; // "Need a different time?" opened (folded by default: less noise on Home)
   let timer = 0;
   let destroyed = false;
   let pushState: PushState = 'unsupported';
@@ -349,9 +350,11 @@ export function mountStayCard(opts: Options) {
       ${changes.length ? `<div class="tcs-changes">${changes.map(row).join('')}</div>` : ''}
       ${
         can.length && !form
-          ? `<div class="tcs-ask"><small>${esc(t('Need a different time?'))}</small><div class="tcs-chips">${can
-              .map((x) => `<button data-tcs-type="${x}">${CHANGE_ICONS[x]}<span>${esc(label[x])}</span></button>`)
-              .join('')}</div></div>`
+          ? askOpen
+            ? `<div class="tcs-ask"><small>${esc(t('Need a different time?'))}</small><div class="tcs-chips">${can
+                .map((x) => `<button data-tcs-type="${x}">${CHANGE_ICONS[x]}<span>${esc(label[x])}</span></button>`)
+                .join('')}</div></div>`
+            : `<button class="tcs-more" data-tcs-more>${I.clock}<span>${esc(t('Need a different time?'))}</span>${I.down}</button>`
           : ''
       }
       ${form ? (form.type === 'lost' ? lostFormHtml() : formHtml(st, form.type, label[form.type])) : ''}
@@ -458,6 +461,10 @@ export function mountStayCard(opts: Options) {
   }
 
   function bind(st: StayStatus) {
+    el.querySelector<HTMLElement>('[data-tcs-more]')?.addEventListener('click', () => {
+      askOpen = true;
+      render();
+    });
     el.querySelectorAll<HTMLElement>('[data-tcs-type]').forEach((b) => {
       b.onclick = () => {
         form = { type: b.dataset.tcsType as ChangeType };
@@ -652,6 +659,8 @@ export function mountStayCard(opts: Options) {
     refresh: () => void refresh(),
     /** From the Requests tab: show the stay change buttons. */
     focus() {
+      askOpen = true;
+      render();
       el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
     destroy() {

@@ -118,10 +118,10 @@ export const SAMPLE_PROPERTY: Property = {
     zalo: '0901234567',
   },
   requests: defaultRequestSettings(),
-  houseRules: ['No pets', 'No parties or events', 'Please do not damage furniture or equipment', 'Quiet hours 22:00–7:00', 'No smoking inside the house'],
+  houseRules: ['No pets', 'No parties or events', 'Please do not damage furniture or equipment', 'Quiet hours from 10 PM to 7 AM', 'No smoking inside the house'],
   checkoutItems: ['Turn off the air conditioning and the lights', 'Put the rubbish in the bin outside', 'Leave the keys on the table'],
   nearby: [
-    { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Sunset Pool Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null, ...EXTRA },
+    { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Sunset Pool Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null, ...EXTRA, website: 'https://www.grab.com/vn/en/' },
     { id: 'n-demo-bike', kind: 'transport', name: 'Minh Motorbike Rental', description: 'Automatic scooters from 150,000 VND/day, helmets included. They bring the bike to the house.', distance: '3 min walk', address: '20 Palm Road', mapUrl: '', phone: '0909111222', image: null, ...EXTRA },
     { id: 'n-demo-mart', kind: 'essentials', name: 'Circle K', description: 'Convenience store with an ATM inside. Snacks, drinks, SIM cards.', distance: '2 min walk', address: '15 Palm Road', mapUrl: '', phone: '', image: null, ...EXTRA, hours: 'Open 24/7', tags: ['ATM'] },
     { id: 'n-demo-pharmacy', kind: 'essentials', name: 'Long Châu Pharmacy', description: 'Medicine, sunscreen, first aid.', distance: '4 min walk', address: '3 Market Street', mapUrl: '', phone: '', image: null, ...EXTRA, hours: '7:00–22:00' },

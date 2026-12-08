@@ -53,7 +53,6 @@ import {
   X,
   Zap,
   ConciergeBell,
-  Bus,
   Utensils,
   Coffee,
   FerrisWheel,
@@ -78,6 +77,7 @@ import {
   BadgePercent,
   Clock3,
   Map as MapIcon,
+  CarFront,
 } from 'lucide-static';
 import type { EntityType } from '../../../shared/types';
 import { DEFAULT_PRESETS, QUESTION_KIND } from '../../../shared/requests';
@@ -127,7 +127,7 @@ export const I = {
   bell: svg(Bell),
   alert: svg(TriangleExclamationPoint),
   directions: svg(Navigation),
-  transport: svg(Bus),
+  transport: svg(CarFront),
   eat: svg(Utensils),
   drink: svg(Coffee),
   fun: svg(FerrisWheel),

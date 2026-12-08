@@ -93,6 +93,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   let origIndex = indexTree(orig.root);
   let route: Route = { e: p.root.id };
   const pulseTimers: number[] = [];
+  let titleObserver: IntersectionObserver | null = null;
   const t: T = opts.t ?? ((s, v) => (v ? Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(String(x)), s) : s));
 
   host.classList.add('tcv');
@@ -290,11 +291,12 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       const houseMap = mapsUrl({ mapUrl: p.mapUrl ?? '', name: p.name, address: p.address });
       if (p.address || houseMap)
         html += `<p class="tcv-muted tcv-with-ic tcv-addr">${I.pin}<span>${esc(p.address)}</span>${houseMap ? `<a class="tcv-map" href="${esc(houseMap)}" target="_blank" rel="noopener" data-sc="info||map_house">${I.map}<span>${esc(t('Map'))}</span></a>` : ''}</p>`;
-      if (p.welcome) html += `<p class="tcv-desc">${rich(p.welcome, t)}</p>`;
+      // what guests need first (door code, Wi-Fi, dates), then their stay card, then the host's words
+      html += quickInfoHtml(p, t, opts.locale);
+      if (opts.topCard) html += `<div class="tcv-topcard"></div>`;
+      if (p.welcome) html += `<p class="tcv-desc tcv-welcome">${rich(p.welcome, t)}</p>`;
       if (p.host) html += hostSignHtml(p, t);
       if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
-      if (opts.topCard) html += `<div class="tcv-topcard"></div>`;
-      html += quickInfoHtml(p, t, opts.locale);
       if (p.arrival?.trim())
         html += `<details class="tcv-arrival"><summary>${I.route}<span>${esc(t('How to get here'))}</span>${I.down}</summary><p>${rich(p.arrival, t)}</p></details>`;
       if (p.wayInVideo?.url) {
@@ -316,14 +318,26 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
         .join('')}`;
     }
     if (e.children.length) {
-      html += `<h2>${esc(t(isRoot ? 'Places' : 'Inside'))}</h2><div class="tcv-cards">${e.children
-        .map((c) => {
-          const v = c.views.find((x) => x.image);
-          const pic = v ? `<img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="ph">${typeIcon(c.type)}</span>`;
-          const meta = [c.children.length ? t('{n} inside', { n: c.children.length }) : '', c.faqs.length ? t('{n} Q&A', { n: c.faqs.length }) : ''].filter(Boolean).join(' · ');
-          return `<button class="tcv-card" data-go="${c.id}" data-sv="entity|${c.id}|view">${pic}<span class="nm">${plain(c.name)}</span>${meta ? `<span class="mt">${esc(meta)}</span>` : ''}</button>`;
-        })
-        .join('')}</div>`;
+      // with a photo: a card; without: a compact row (no big empty tiles)
+      const meta = (c: Entity) => [c.children.length ? t('{n} inside', { n: c.children.length }) : '', c.faqs.length ? t('{n} Q&A', { n: c.faqs.length }) : ''].filter(Boolean).join(' · ');
+      const withPic = e.children.filter((c) => c.views.some((x) => x.image));
+      const noPic = e.children.filter((c) => !c.views.some((x) => x.image));
+      html += `<h2>${esc(t(isRoot ? 'Places' : 'Inside'))}</h2>`;
+      if (withPic.length)
+        html += `<div class="tcv-cards">${withPic
+          .map((c) => {
+            const v = c.views.find((x) => x.image)!;
+            const m = meta(c);
+            return `<button class="tcv-card" data-go="${c.id}" data-sv="entity|${c.id}|view"><img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous"><span class="nm">${plain(c.name)}</span>${m ? `<span class="mt">${esc(m)}</span>` : ''}</button>`;
+          })
+          .join('')}</div>`;
+      if (noPic.length)
+        html += `<div class="tcv-rows">${noPic
+          .map((c) => {
+            const m = meta(c);
+            return `<button class="tcv-card tcv-row" data-go="${c.id}" data-sv="entity|${c.id}|view"><span class="ph">${typeIcon(c.type)}</span><span class="tx"><span class="nm">${plain(c.name)}</span>${m ? `<span class="mt">${esc(m)}</span>` : ''}</span>${I.next}</button>`;
+          })
+          .join('')}</div>`;
     }
     if (!isRoot && !e.description && !e.faqs.length && !e.children.length) html += `<p class="tcv-muted">${esc(t('No details yet.'))}</p>`;
     html += `</section>`;
@@ -331,6 +345,14 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     page.innerHTML = html;
     if (opts.topCard) page.querySelector('.tcv-topcard')?.replaceWith(opts.topCard);
     page.scrollTop = 0;
+    // the name is already big on the page: the top bar shows it only once the page's own title has scrolled away
+    titleObserver?.disconnect();
+    host.classList.remove('title-shown');
+    const h1 = isRoot ? page.querySelector('.tcv-body h1') : null;
+    if (h1 && 'IntersectionObserver' in window) {
+      titleObserver = new IntersectionObserver(([x]) => host.classList.toggle('title-shown', !x.isIntersecting), { root: page, threshold: 0 });
+      titleObserver.observe(h1);
+    } else host.classList.add('title-shown');
     if (!isRoot) opts.onOpen?.(e.id);
 
     // entrance after a zoom-in: the new photo opens from where the pin was

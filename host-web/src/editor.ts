@@ -6,7 +6,7 @@ import type { Entity, EntityType, Faq, Property, View } from '../../shared/types
 import { MAX_VIEWS } from '../../shared/types';
 import { CHECKOUT_SUGGESTIONS, DEFAULT_PRESETS, HOUSE_RULES_DEFAULT, isUrgentPreset } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
-import { countDescendants, emptyProperty, forHouse, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
+import { countDescendants, emptyProperty, forHouse, upgradeLabels, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, codeAvailable, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
 import { openBookings } from './bookings';
 import { guestPageUrl } from './shareLink';
@@ -126,6 +126,7 @@ export function openEditor(r: PropertyRow, keepSelId?: string) {
   setTab('view');
   openTranslations(r.id, property);
   renderAll();
+  if (upgradeLabels(property)) save();
 }
 
 export async function closeEditor() {

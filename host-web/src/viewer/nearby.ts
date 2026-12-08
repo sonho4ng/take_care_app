@@ -3,13 +3,12 @@
 import type { NearbyKind, NearbyPlace, Property } from '../../../shared/types';
 import { NEARBY_KINDS } from '../../../shared/types';
 import { pickSrc } from '../../../shared/tree';
-import { KEEP_RE, unkeep, type T } from '../../../shared/i18n';
+import { KEEP_RE, intlPhone, unkeep, type T } from '../../../shared/i18n';
 import { I } from './icons';
 import { showCopied } from './quickInfo';
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-const dial = (s: string) => s.replace(/[^\d+]/g, '');
 
 export const NEARBY_TITLE: Record<NearbyKind, string> = {
   transport: 'Getting around',
@@ -67,19 +66,20 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T; 
 
   const card = (n: NearbyPlace) => {
     const map = mapsUrl(n);
-    const phone = dial(n.phone);
+    const phone = intlPhone(n.phone);
     const web = webUrl(n.website);
     const book = n.bookable && opts.onBook;
     const tags = n.tags.filter((x) => x.trim());
+    // one line: distance · opening hours (the address on its own line, shortened)
+    const meta = [n.distance ? `${I.pin}<span>${esc(unkeep(n.distance))}</span>` : '', n.hours.trim() ? `${I.hours}<span>${esc(unkeep(n.hours))}</span>` : ''].filter(Boolean);
     return `<article class="tcn-card" data-sv="nearby|${n.id}|view">
         ${n.offer.trim() ? `<div class="tcn-offer">${I.offer}<span>${esc(unkeep(n.offer))}</span></div>` : ''}
         <div class="tcn-top">
-          ${n.image ? `<img src="${esc(pickSrc(n.image, 320))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="tcn-ph">${NEARBY_ICON[n.kind]}</span>`}
+          ${n.image ? `<img src="${esc(pickSrc(n.image, 320))}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="tcn-ph sm">${NEARBY_ICON[n.kind]}</span>`}
           <div class="tcn-tx">
             <b>${esc(unkeep(n.name))}</b>
-            ${n.distance ? `<small>${I.pin}<span>${esc(unkeep(n.distance))}</span></small>` : ''}
+            ${meta.length ? `<small class="tcn-meta">${meta.join('<i aria-hidden="true">·</i>')}</small>` : ''}
             ${n.address ? `<small class="tcn-addr">${esc(n.address)}</small>` : ''}
-            ${n.hours.trim() ? `<small>${I.hours}<span>${esc(unkeep(n.hours))}</span></small>` : ''}
           </div>
         </div>
         ${tags.length ? `<div class="tcn-tags">${tags.map((x) => `<span>${esc(unkeep(x))}</span>`).join('')}</div>` : ''}

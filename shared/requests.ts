@@ -122,7 +122,7 @@ export const DEFAULT_PRESETS: RequestPreset[] = [
   { id: 'bedding', icon: '🛏️', label: 'Extra bedding', enabled: true },
   { id: 'cleaning', icon: '🧹', label: 'Cleaning', enabled: true },
   { id: 'power', icon: '⚡', label: 'Power problem', enabled: true, urgent: true },
-  { id: 'water_problem', icon: '🚿', label: 'No water / hot water', enabled: true, urgent: true },
+  { id: 'water_problem', icon: '🚿', label: 'Water problem', enabled: true, urgent: true },
   { id: 'wifi', icon: '📶', label: 'Wi-Fi problem', enabled: true, urgent: true },
   { id: 'ac', icon: '❄️', label: 'AC problem', enabled: true, urgent: true },
 ];

@@ -1,7 +1,7 @@
 // "Quick info" for guests: what they need in the first minutes (Wi-Fi, door code, times, a note).
 // Shown at the top of Home and of the FAQ tab. Calling the host / Zalo: the floating phone button.
 import type { Property } from '../../../shared/types';
-import { unkeep, type T } from '../../../shared/i18n';
+import { intlPhone, showPhone, unkeep, type T } from '../../../shared/i18n';
 import { hasHost, perksFor, pickSrc, stayAccess } from '../../../shared/tree';
 import { I } from './icons';
 
@@ -117,7 +117,7 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
   let box: HTMLElement | null = null;
   const render = (p: Property) => {
     const i = p.info;
-    const phone = dial(i?.phone ?? '');
+    const phone = intlPhone(i?.phone ?? '');
     const zalo = dial(i?.zalo ?? '');
     const h = p.host;
     const email = /^[^\s@]+@[^\s@]+$/.test(h?.email?.trim() ?? '') ? h.email.trim() : '';
@@ -135,8 +135,8 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
     box.innerHTML = `
       <div class="tcc-menu" role="dialog" aria-label="${esc(t('Contact your host'))}">
         <small>${esc(t('Contact your host'))}</small>
-        ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(i.phone)}</span></span></a>` : ''}
-        ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(i.zalo)}</span></span></a>` : ''}
+        ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(showPhone(i.phone))}</span></span></a>` : ''}
+        ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(showPhone(i.zalo))}</span></span></a>` : ''}
         ${email ? `<a class="tcc-opt mail" href="mailto:${esc(email)}" data-sc="info||email_host"><span class="ic" aria-hidden="true">${I.mail}</span><span class="tx"><b>${esc(t('E-mail'))}</b><span>${esc(email)}</span></span></a>` : ''}
         ${links.map((l) => `<a class="tcc-opt web" href="${esc(l.url)}" target="_blank" rel="noopener" data-sc="info||social_host"><span class="ic" aria-hidden="true">${l.icon}</span><span class="tx"><b>${esc(l.name)}</b><span>${esc(l.url.replace(/^https?:\/\/(www\.)?/i, ''))}</span></span></a>`).join('')}
       </div>
@@ -150,6 +150,15 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
     box.querySelectorAll<HTMLElement>('.tcc-opt').forEach((a) => (a.onclick = () => close()));
     shell.appendChild(box);
   };
+  // smaller while the guest scrolls (it covers less), back to full size when they stop
+  let idle = 0;
+  const onScroll = () => {
+    if (!box || box.classList.contains('open')) return;
+    box.classList.add('mini');
+    clearTimeout(idle);
+    idle = window.setTimeout(() => box?.classList.remove('mini'), 900);
+  };
+  shell.addEventListener('scroll', onScroll, { capture: true, passive: true });
   const close = () => {
     box?.classList.remove('open');
     box?.querySelector('.tcc-fab')?.setAttribute('aria-expanded', 'false');
@@ -163,6 +172,7 @@ export function mountContact(shell: HTMLElement, p: Property, t: T) {
     update: render,
     destroy() {
       box?.remove();
+      shell.removeEventListener('scroll', onScroll, { capture: true });
       document.removeEventListener('click', onDoc);
       document.removeEventListener('keydown', onKey);
     },

@@ -315,7 +315,9 @@ function showLangHint() {
     void changeLanguage();
   };
   box.querySelector<HTMLElement>('[data-x]')!.onclick = hide;
-  setTimeout(hide, 12000);
+  setTimeout(hide, 6000);
+  // gone as soon as the guest starts reading
+  shell.addEventListener('scroll', () => box.isConnected && hide(), { capture: true, once: true });
   shell.appendChild(box);
 }
 

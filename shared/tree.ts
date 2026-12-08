@@ -281,3 +281,12 @@ function upgradeV1(old: any): Property {
   }
   return p;
 }
+
+/** Editor only: the old, longer label of the water button (it wrapped on phones) becomes the new short one,
+ *  unless the host renamed it. Returns true when something changed (the stay is then saved and translated again). */
+export function upgradeLabels(p: Property): boolean {
+  const w = p.requests.presets.find((x) => x.id === 'water_problem');
+  if (!w || (w.label !== 'No water / hot water' && w.label !== 'Mất nước / nước nóng')) return false;
+  w.label = p.lang === 'vi' ? 'Sự cố nước' : 'Water problem';
+  return true;
+}

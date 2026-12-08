@@ -2,7 +2,7 @@
 // with the host's pinned questions first (Wi-Fi password, hot water…) and a search box.
 import type { Entity, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
-import { quickInfoHtml, showCopied } from './quickInfo';
+import { showCopied } from './quickInfo';
 import { indexTree, pathTo, walk } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
@@ -84,7 +84,8 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
         ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}" data-sc="faq|${f.id}|show">${I.pin}${esc(t('Show on the photo'))}</button>` : ''}
       </details>`;
 
-    let html = tokens.length ? '' : quickInfoHtml(p, t, opts.locale);
+    // Wi-Fi, door code and dates are on Home (the FAQ tab starts with the questions)
+    let html = '';
     // house rules (no pets, no parties…): right after the quick info; a search shows the matching ones
     const rules = (p.houseRules ?? [])
       .map((r, i) => ({ r, o: orig.houseRules?.[i] ?? '' }))
