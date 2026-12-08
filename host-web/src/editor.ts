@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 
 import type { Entity, EntityType, Faq, Property, View } from '../../shared/types';
 import { MAX_VIEWS } from '../../shared/types';
-import { CHECKOUT_SUGGESTIONS, DEFAULT_PRESETS, isUrgentPreset } from '../../shared/requests';
+import { CHECKOUT_SUGGESTIONS, DEFAULT_PRESETS, HOUSE_RULES_DEFAULT, isUrgentPreset } from '../../shared/requests';
 import { ENTITY_TEMPLATES, ENTITY_TYPES, iconOf } from '../../shared/templates';
 import { countDescendants, emptyProperty, forHouse, indexTree, newEntity, newId, normalizeProperty, pickSrc, srcset, thumbUrl, walk } from '../../shared/tree';
 import { ConflictError, MAX_VIDEO_MB, codeAvailable, getProperty, saveProperty, uploadPhoto, uploadVideo, type PropertyRow } from './cloud';
@@ -251,6 +251,7 @@ function renderLeft() {
     <button type="button" class="settings faq-open${nearbyMode ? ' cur' : ''}" id="nearby-open">🗺 ${t('Nearby')}<span class="badge">${nearbyCount(p)}</span></button>
     ${quickInfoHtml()}
     ${requestSettingsHtml()}
+    ${houseRulesHtml()}
     ${checkoutSettingsHtml()}
     ${translationsHtml()}
     <h3>${t('Everything in this stay')}</h3>
@@ -305,6 +306,7 @@ function renderLeft() {
   st.ontoggle = () => (settingsOpen = st.open);
   bindQuickInfo(el);
   bindRequestSettings(el);
+  bindHouseRules(el);
   bindCheckoutSettings(el);
   bindTranslations(el, () => flush());
   $('tree-add').onclick = () => {
@@ -401,6 +403,61 @@ function bindQuickInfo(el: HTMLElement) {
       save();
     };
   });
+}
+
+// ---------- house rules ----------
+let hrOpen = false;
+
+function houseRulesHtml(): string {
+  const items = property.houseRules;
+  return `<details class="settings" id="hr-settings"${hrOpen ? ' open' : ''}>
+      <summary>📜 ${t('House rules')}<span class="badge">${items.length || ''}</span></summary>
+      <p class="muted">${t('Guests see these rules at the top of the FAQ tab, in their own language.')}</p>
+      <div id="hr-list">
+        ${items
+          .map(
+            (x, i) => `<div class="row co-row hr-row" data-i="${i}">
+              <input data-hr value="${esc(x)}" maxlength="160">
+              <button class="small danger" data-hr-del title="${esc(t('Delete'))}">✕</button>
+            </div>`,
+          )
+          .join('')}
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="hr-add" class="small">${t('+ Add a rule')}</button>
+        ${items.length ? '' : `<button id="hr-suggest" class="small">${t('Use suggestions')}</button>`}
+      </div>
+    </details>`;
+}
+
+function bindHouseRules(el: HTMLElement) {
+  const box = el.querySelector<HTMLDetailsElement>('#hr-settings')!;
+  box.ontoggle = () => (hrOpen = box.open);
+  el.querySelectorAll<HTMLElement>('.hr-row').forEach((row) => {
+    const i = Number(row.dataset.i);
+    row.querySelector<HTMLInputElement>('[data-hr]')!.oninput = (e) => {
+      property.houseRules[i] = (e.target as HTMLInputElement).value;
+      save();
+    };
+    row.querySelector<HTMLElement>('[data-hr-del]')!.onclick = () => {
+      property.houseRules.splice(i, 1);
+      changed();
+    };
+  });
+  el.querySelector<HTMLElement>('#hr-add')!.onclick = () => {
+    property.houseRules.push('');
+    hrOpen = true;
+    changed();
+    const inputs = document.querySelectorAll<HTMLInputElement>('#hr-list [data-hr]');
+    inputs[inputs.length - 1]?.focus();
+  };
+  const sug = el.querySelector<HTMLElement>('#hr-suggest');
+  if (sug)
+    sug.onclick = () => {
+      property.houseRules = [...HOUSE_RULES_DEFAULT[property.lang]];
+      hrOpen = true;
+      changed();
+    };
 }
 
 // ---------- check-out checklist ----------

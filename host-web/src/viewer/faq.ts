@@ -85,10 +85,19 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       </details>`;
 
     let html = tokens.length ? '' : quickInfoHtml(p, t, opts.locale);
+    // house rules (no pets, no parties…): right after the quick info; a search shows the matching ones
+    const rules = (p.houseRules ?? [])
+      .map((r, i) => ({ r, o: orig.houseRules?.[i] ?? '' }))
+      .filter(({ r }) => r.trim())
+      .filter(({ r, o }) => !tokens.length || tokens.every((x) => norm(`${r} ${o}`).includes(x)));
+    let count = rules.length;
+    if (rules.length)
+      html += `<section class="tcf-group tcf-rules"><h2><span class="tcv-chip">${I.rules}</span>${esc(t('House rules'))}</h2><ul>${rules
+        .map(({ r }) => `<li>${I.ban}<span>${rich(r, t)}</span></li>`)
+        .join('')}</ul></section>`;
     const pinned: string[] = [];
     // one group per area: the house itself ("General"), then each room / place right under the house
     const groups = new Map<string, { area: Entity; items: string[] }>();
-    let count = 0;
     walk(p.root, (e) => {
       const list = e.faqs.filter((f) => f.question.trim() && matches(e, f));
       if (!list.length) return;

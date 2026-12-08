@@ -222,6 +222,7 @@ const KEYS = [
   "Please write what you left behind.",
   "Your host has checked the room: all good.",
   "Your host has checked the room.",
+  "House rules",
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -433,6 +434,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "Vui lòng ghi món đồ bạn để quên.",
     "Chủ nhà đã kiểm tra phòng: mọi thứ ổn.",
     "Chủ nhà đã kiểm tra phòng.",
+    "Nội quy",
   ],
   zh: [
     '首页',
@@ -641,6 +643,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "请写下您落下的物品。",
     "房东已检查房间：一切正常。",
     "房东已检查房间。",
+    "入住须知",
   ],
   ko: [
     '홈',
@@ -849,6 +852,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "두고 간 물건을 적어 주세요.",
     "호스트가 객실을 확인했습니다: 모두 괜찮습니다.",
     "호스트가 객실을 확인했습니다.",
+    "숙소 이용 규칙",
   ],
   ja: [
     'ホーム',
@@ -1057,6 +1061,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "お忘れ物を書いてください。",
     "ホストがお部屋を確認しました：問題ありません。",
     "ホストがお部屋を確認しました。",
+    "ハウスルール",
   ],
   fr: [
     'Accueil',
@@ -1265,6 +1270,7 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "Veuillez indiquer ce que vous avez oublié.",
     "Votre hôte a vérifié le logement : tout va bien.",
     "Votre hôte a vérifié le logement.",
+    "Règlement intérieur",
   ],
 };
 

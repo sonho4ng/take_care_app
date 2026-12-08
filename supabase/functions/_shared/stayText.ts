@@ -28,6 +28,7 @@ export function collectTexts(p: Any): string[] {
     add(n?.distance);
   }
   for (const c of p?.checkoutItems ?? []) add(c);
+  for (const c of p?.houseRules ?? []) add(c);
   if (p?.root)
     walk(p.root, (e, isRoot) => {
       if (!isRoot) add(e.name);
@@ -58,6 +59,7 @@ export function applyTranslations<P>(p: P, tr: Record<string, string> | null | u
     n.distance = t(n.distance);
   }
   if (Array.isArray(x.checkoutItems)) x.checkoutItems = x.checkoutItems.map(t);
+  if (Array.isArray(x.houseRules)) x.houseRules = x.houseRules.map(t);
   if (x.root)
     walk(x.root, (e, isRoot) => {
       if (!isRoot) e.name = t(e.name);

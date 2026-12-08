@@ -117,6 +117,7 @@ export const SAMPLE_PROPERTY: Property = {
     zalo: '0901234567',
   },
   requests: defaultRequestSettings(),
+  houseRules: ['No pets', 'No parties or events', 'Please do not damage furniture or equipment', 'Quiet hours 22:00–7:00', 'No smoking inside the house'],
   checkoutItems: ['Turn off the air conditioning and the lights', 'Put the rubbish in the bin outside', 'Leave the keys on the table'],
   nearby: [
     { id: 'n-demo-grab', kind: 'transport', name: 'Grab / Be', description: 'Book a car or motorbike in the Grab or Be app. Pick-up point: "Sunset Pool Villa, 12 Palm Road".', distance: '', address: '', mapUrl: '', phone: '', image: null },

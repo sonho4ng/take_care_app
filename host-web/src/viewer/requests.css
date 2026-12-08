@@ -121,6 +121,11 @@
 .tcf-group h2 { margin: 0 0 10px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
 .tcf-group h2 .tcv-chip { width: 30px; height: 30px; flex-basis: 30px; border-radius: 9px; font-size: 16px; }
 .tcf-pinned h2 .tcv-chip { background: #fff4dc; color: #b26a00; }
+.tcf-rules h2 .tcv-chip { background: #fdecec; color: #c0392b; }
+.tcf-rules ul { list-style: none; margin: 0; padding: 4px 16px; background: var(--tc-card); border: 1px solid var(--tc-line); border-radius: 12px; box-shadow: var(--tc-shadow); }
+.tcf-rules li { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; font-weight: 600; line-height: 1.45; }
+.tcf-rules li + li { border-top: 1px solid var(--tc-line); }
+.tcf-rules li > svg.i { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 2px; color: #c0392b; }
 .tcf-q { background: var(--tc-card); border: 1px solid var(--tc-line); border-radius: 12px; margin-bottom: 8px; box-shadow: var(--tc-shadow); }
 .tcf-q summary { padding: 13px 14px 13px 16px; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; }
 .tcf-q summary::-webkit-details-marker { display: none; }

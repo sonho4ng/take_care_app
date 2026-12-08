@@ -129,6 +129,8 @@ export interface Property {
   nearby: NearbyPlace[];
   /** Check-out checklist the host writes (turn off the AC, rubbish out, keys on the table…). Guests tick it on check-out day. */
   checkoutItems: string[];
+  /** House rules (no pets, no parties…), shown at the top of the guest FAQ tab. */
+  houseRules: string[];
   root: Entity; // the house itself
   /** Set by the server for guests: opened with the house code (guide only) or a booking code. */
   codeKind?: 'house' | 'booking';

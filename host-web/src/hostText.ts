@@ -488,4 +488,8 @@ export const HOST_VI: Record<string, string> = {
   "Close the windows": "Đóng cửa sổ",
   "Put the rubbish in the bin outside": "Bỏ rác vào thùng bên ngoài",
   "Leave the keys on the table": "Để chìa khóa trên bàn",
+  // ---------- house rules ----------
+  "House rules": "Nội quy",
+  "Guests see these rules at the top of the FAQ tab, in their own language.": "Khách thấy nội quy ở đầu tab Hỏi đáp, bằng ngôn ngữ của họ.",
+  "+ Add a rule": "+ Thêm một điều",
 };

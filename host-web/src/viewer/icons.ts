@@ -61,6 +61,8 @@ import {
   Compass,
   Bell,
   TriangleExclamationPoint,
+  ScrollText,
+  Ban,
 } from 'lucide-static';
 import type { EntityType } from '../../../shared/types';
 import { DEFAULT_PRESETS, QUESTION_KIND } from '../../../shared/requests';
@@ -121,6 +123,8 @@ export const I = {
   checkOut: svg(LogOut),
   moon: svg(Moon),
   luggage: svg(Luggage),
+  rules: svg(ScrollText),
+  ban: svg(Ban),
 };
 
 /** Icon of a stay change (early check-in, late check-out, extra night, luggage). */

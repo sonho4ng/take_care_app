@@ -66,6 +66,11 @@ export const CHECKOUT_SUGGESTIONS = [
   'Put the rubbish in the bin outside',
   'Leave the keys on the table',
 ];
+/** House rules every new stay starts with (the host can edit or delete them). Shown in the guest FAQ tab. */
+export const HOUSE_RULES_DEFAULT: Record<'en' | 'vi', string[]> = {
+  en: ['No pets', 'No parties or events', 'Please do not damage furniture or equipment'],
+  vi: ['Không mang theo thú cưng', 'Không tổ chức tiệc tùng', 'Không đập phá, làm hỏng đồ đạc'],
+};
 export type ChangeType = 'early_checkin' | 'late_checkout' | 'extra_night' | 'luggage';
 export const CHANGE_TYPES: ChangeType[] = ['early_checkin', 'late_checkout', 'extra_night', 'luggage'];
 

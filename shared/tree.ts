@@ -1,5 +1,5 @@
 // Helpers for the entity tree + upgrading old (v1, 360°) data.
-import { OLD_LATE_CHECKOUT, URGENT_KINDS, defaultRequestSettings } from './requests';
+import { HOUSE_RULES_DEFAULT, OLD_LATE_CHECKOUT, URGENT_KINDS, defaultRequestSettings } from './requests';
 import type { Entity, Img, NearbyPlace, Property, QuickInfo } from './types';
 import { NEARBY_KINDS } from './types';
 import type { HostLang } from './i18n';
@@ -78,6 +78,7 @@ export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Prop
     requests: defaultRequestSettings(),
     nearby: [],
     checkoutItems: [],
+    houseRules: [...HOUSE_RULES_DEFAULT[lang]],
     root: newEntity({ name: 'Overview', type: 'house' }),
   };
 }
@@ -168,6 +169,8 @@ export function normalizeProperty(raw: any): Property {
   raw.welcome ??= '';
   raw.nearby = normalizeNearby(raw.nearby);
   raw.checkoutItems = Array.isArray(raw.checkoutItems) ? raw.checkoutItems.filter((x: unknown) => typeof x === 'string') : [];
+  // stays saved before house rules existed start with the default rules (an emptied list stays empty)
+  raw.houseRules = Array.isArray(raw.houseRules) ? raw.houseRules.filter((x: unknown) => typeof x === 'string') : [...HOUSE_RULES_DEFAULT[raw.lang as 'en' | 'vi']];
   {
     const d = defaultQuickInfo();
     const old = raw.info && typeof raw.info === 'object' ? raw.info : {};
