@@ -226,6 +226,7 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 .tcq-times { flex-direction: row; gap: 28px; }
 .tcq-times > div { display: flex; flex-direction: column; gap: 2px; }
 .tcq-times b { font-size: 17px; font-weight: 650; }
+.tcq-times .tcq-hm { font-size: 15px; font-weight: 600; color: var(--tc-accent-ink); }
 .tcq-note p { margin: 0; color: var(--tc-ink-2); font-size: 14px; line-height: 1.5; white-space: pre-line; }
 .tcq-lock p { margin: 0; color: var(--tc-ink-2); font-size: 14px; line-height: 1.5; }
 

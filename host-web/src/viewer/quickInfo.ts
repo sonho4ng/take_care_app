@@ -61,7 +61,7 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
   if (i.checkIn || i.checkOut || i.checkInDate || i.checkOutDate) {
     const cell = (label: string, d: string, tm: string) =>
       d || tm
-        ? `<div><small>${esc(t(label))}</small><b>${esc(tm ? time(tm, locale) : day(d, locale))}</b>${tm && d ? `<small class="tcq-day">${esc(day(d, locale))}</small>` : ''}</div>`
+        ? `<div><small>${esc(t(label))}</small>${d ? `<b>${esc(day(d, locale))}</b>${tm ? `<span class="tcq-hm">${esc(time(tm, locale))}</span>` : ''}` : `<b>${esc(time(tm, locale))}</b>`}</div>`
         : '';
     items.push(`<div class="tcq-item">
       <span class="tcq-ic">${I.clock}</span>

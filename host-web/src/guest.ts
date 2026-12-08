@@ -434,7 +434,13 @@ function readCache(code: string): { p: Property; tr: Record<string, string> } | 
 async function openStay(code: string) {
   if (code === SAMPLE_PROPERTY.code) {
     localStorage.setItem(LAST_KEY, code);
-    return show(SAMPLE_PROPERTY, {}, true, 'demo');
+    // the demo stay: arrival today, 2 nights (as the demo "Your stay" card)
+    const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    const now = new Date();
+    const demo = structuredClone(SAMPLE_PROPERTY);
+    demo.info.checkInDate = ymd(now);
+    demo.info.checkOutDate = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2));
+    return show(demo, {}, true, 'demo');
   }
   // 1) instant: the copy saved on this phone (per language)
   const cached = readCache(code);
