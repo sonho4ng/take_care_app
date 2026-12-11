@@ -98,8 +98,6 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 .tcv-card .mt { padding: 0 12px 10px; font-size: 12.5px; color: var(--tc-ink-3); }
 .tcv-card .nm:last-child { padding-bottom: 12px; }
 
-.tcv-searchbar { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: var(--tc-card) !important; border: 1px solid var(--tc-line) !important; border-radius: 12px; padding: 13px 14px !important; color: var(--tc-ink-3) !important; margin: 14px 0 4px; box-shadow: var(--tc-shadow); }
-.tcv-searchbar svg.i { font-size: 18px; }
 .tcv-wayin { width: 100%; position: relative; border-radius: var(--tc-radius); overflow: hidden; background: #1a1f2b !important; color: #fff !important; min-height: 72px; display: flex; align-items: flex-end; margin: 12px 0; }
 .tcv-wayin img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .6; }
 .tcv-wayin > span { position: relative; padding: 14px; font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; }
@@ -185,6 +183,14 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 .tcv-tree-row .ic { flex: 0 0 auto; font-size: 17px; color: var(--tc-ink-2); display: flex; }
 .tcv-tree-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .tcv-tree-row small { color: var(--tc-ink-3); font-size: 11px; font-weight: 600; flex: 0 0 auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--tc-bg); text-align: center; }
+/* phones: the rooms list on Home does the tree's job, so the menu only has language, leave and the privacy note */
+@media (max-width: 899px) {
+  .tcv-side .tcv-tree, .tcv-side-head small { display: none; }
+  .tcv-side { height: auto; bottom: auto; border-radius: 0 0 16px 0; }
+  .tcv-side-head { margin-bottom: 0; }
+  .tcv-side-foot { border-top: 0; }
+  .tcv:not(:has(.tcv-side-foot)) .tcv-top [data-act="tree"] { display: none; }
+}
 @media (min-width: 900px) {
   .tcv-side { position: relative; transform: none; box-shadow: none; transition: none; width: 280px; flex: 0 0 280px; z-index: 1; }
   .tcv-backdrop { display: none; }
@@ -285,5 +291,15 @@ svg.i { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; vertical
 /* hierarchy: the key card stands out, secondary blocks are flat */
 .tcv-body > .tcq { border-color: var(--tc-accent-line); box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 8px 20px -10px rgba(16,24,40,.22); }
 .tcv-cards .tcv-card { border-color: transparent !important; }
-.tcv-arrival, .tcv-searchbar { box-shadow: none !important; }
+.tcv-arrival { box-shadow: none !important; }
 .tcv-welcome { margin-top: 18px; }
+
+/* Home, simpler (plan §24) */
+.tcv-pin-hint { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 8px 16px 0; font-size: 13px; color: var(--tc-ink-3); }
+.tcv-pin-hint svg.i { font-size: 14px; color: var(--tc-accent-ink); }
+.tcv-arrival-video { padding: 0 14px 14px; }
+.tcv-arrival-video .tcv-wayin { margin: 0; }
+.tcv-hello { margin: 22px 0 8px; padding-top: 18px; border-top: 1px solid var(--tc-line); }
+.tcv-hello .tcv-welcome { margin-top: 8px; }
+.tcq-flat { margin-top: 12px; }
+.tcq-flat .tcq-item { box-shadow: none; }

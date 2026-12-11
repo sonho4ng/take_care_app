@@ -3,9 +3,9 @@
 import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
-import { hostSignHtml, quickInfoHtml, showCopied } from './quickInfo';
+import { hostSignHtml, perksHtml, quickInfoHtml, showCopied } from './quickInfo';
 import { mapsUrl } from './nearby';
-import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, thumbUrl } from '../../../shared/tree';
+import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, stayAccess, thumbUrl } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
 
 export interface ViewerOptions {
@@ -43,6 +43,27 @@ interface Route {
   v?: number; // view index
   hl?: string; // child id to highlight (pulse)
   q?: string; // faq id to open
+}
+
+/** The guest has tapped a dot on a photo once: no more "tap a dot" line. */
+const PIN_TAPPED = 'take-care-pin-tapped';
+const pinTapped = () => {
+  try {
+    return localStorage.getItem(PIN_TAPPED) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** Before the guest's check-in day (or before the door code shows): "How to get here" matters most. */
+function beforeArrival(p: Property): boolean {
+  const i = p.info;
+  if (!i) return false;
+  if (stayAccess(i) === 'early') return true;
+  if (!i.checkInDate) return false;
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return today < i.checkInDate;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -104,7 +125,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       <button class="tcv-icon" data-act="up" aria-label="${esc(t('Back'))}">${I.back}</button>
       <div class="tcv-heading"><b></b><small></small></div>
       <button class="tcv-icon" data-act="search" aria-label="${esc(t('Search'))}">${I.search}</button>
-      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Everything in this stay'))}">${I.menu}</button>
+      <button class="tcv-icon" data-act="tree" aria-label="${esc(t('Menu'))}">${I.menu}</button>
     </header>
     <div class="tcv-main">
       <aside class="tcv-side" aria-label="${esc(t('Everything in this stay'))}">
@@ -262,6 +283,18 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     const view = ownerViews[viewIdx];
 
     let html = '';
+    const arriving = isRoot && beforeArrival(p);
+    /** "How to get here": the host's directions and the way-in video in one block (open before arrival). */
+    const arrivalHtml = (open: boolean) => {
+      const text = p.arrival?.trim() ? `<p>${rich(p.arrival, t)}</p>` : '';
+      let video = '';
+      if (p.wayInVideo?.url) {
+        const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
+        video = `<button class="tcv-wayin" data-act="video" data-sc="video||open">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
+      }
+      if (!text && !video) return '';
+      return `<details class="tcv-arrival"${open ? ' open' : ''}><summary>${I.route}<span>${esc(t('How to get here'))}</span>${I.down}</summary>${text}${video ? `<div class="tcv-arrival-video">${video}</div>` : ''}</details>`;
+    };
     if (view?.image) {
       const im = view.image;
       const ratio = im.w / im.h;
@@ -286,6 +319,8 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           )
           .join('')}</div>`;
       }
+      if (isRoot && view.pins.length && !pinTapped())
+        html += `<p class="tcv-pin-hint">${I.pin}<span>${esc(t('Tap a dot on the photo to see what is there'))}</span></p>`;
     }
 
     html += `<section class="tcv-body">`;
@@ -294,19 +329,11 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       const houseMap = mapsUrl({ mapUrl: p.mapUrl ?? '', name: p.name, address: p.address });
       if (p.address || houseMap)
         html += `<p class="tcv-muted tcv-with-ic tcv-addr">${I.pin}<span>${esc(p.address)}</span>${houseMap ? `<a class="tcv-map" href="${esc(houseMap)}" target="_blank" rel="noopener" data-sc="info||map_house">${I.map}<span>${esc(t('Map'))}</span></a>` : ''}</p>`;
-      // what guests need first (door code, Wi-Fi, dates), then their stay card, then the host's words
+      // Home, one thing at a time: what guests need now (door code, Wi-Fi, dates, their stay), then the rooms,
+      // then the rest (how to get here, the host's welcome, gifts). Before arrival, "How to get here" comes first.
       html += quickInfoHtml(p, t, opts.locale);
       if (opts.topCard) html += `<div class="tcv-topcard"></div>`;
-      if (p.welcome) html += `<p class="tcv-desc tcv-welcome">${rich(p.welcome, t)}</p>`;
-      if (p.host) html += hostSignHtml(p, t);
-      if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
-      if (p.arrival?.trim())
-        html += `<details class="tcv-arrival"><summary>${I.route}<span>${esc(t('How to get here'))}</span>${I.down}</summary><p>${rich(p.arrival, t)}</p></details>`;
-      if (p.wayInVideo?.url) {
-        const poster = p.wayInVideo.kind === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(p.wayInVideo.url)}/mqdefault.jpg` : p.wayInVideo.poster;
-        html += `<button class="tcv-wayin" data-act="video" data-sc="video||open">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span><b class="play">${I.play}</b>${esc(t('Way in'))}${p.wayInVideo.caption ? ` — ${plain(p.wayInVideo.caption)}` : ''}</span></button>`;
-      }
-      html += `<button class="tcv-searchbar" data-act="search">${I.search}<span>${esc(t('Search: wifi, remote, trash…'))}</span></button>`;
+      if (arriving) html += arrivalHtml(true);
       if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
     } else {
       html += `<h1><span class="tcv-chip">${typeIcon(e.type)}</span><span>${plain(e.name)}</span></h1>`;
@@ -315,7 +342,8 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       if (e.description) html += `<p class="tcv-desc">${rich(e.description, t)}</p>`;
     }
 
-    if (e.faqs.length) {
+    // the house's own questions live in the FAQ tab (Home stays short)
+    if (e.faqs.length && !isRoot) {
       html += `<h2>${esc(t('Questions'))}</h2>${e.faqs
         .map((f) => `<details data-faq="${f.id}" data-sv="faq|${f.id}|view" data-so="faq|${f.id}|open"${f.id === route.q ? ' open' : ''}><summary><span>${plain(f.question)}</span>${I.down}</summary><div>${rich(f.answer, t)}</div></details>`)
         .join('')}`;
@@ -343,6 +371,13 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           .join('')}</div>`;
     }
     if (!isRoot && !e.description && !e.faqs.length && !e.children.length) html += `<p class="tcv-muted">${esc(t('No details yet.'))}</p>`;
+    if (isRoot) {
+      if (!arriving) html += arrivalHtml(false);
+      const host = p.host ? hostSignHtml(p, t) : '';
+      if (p.welcome || host) html += `<div class="tcv-hello">${host}${p.welcome ? `<p class="tcv-desc tcv-welcome">${rich(p.welcome, t)}</p>` : ''}</div>`;
+      html += perksHtml(p, t);
+      if (opts.note) html += `<p class="tcv-note tcv-with-ic">${I.globe}<span>${esc(opts.note)}</span></p>`;
+    }
     html += `</section>`;
 
     page.innerHTML = html;
@@ -375,6 +410,11 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       b.onclick = (ev) => {
         ev.stopPropagation();
         const id = b.dataset.pin!;
+        try {
+          localStorage.setItem(PIN_TAPPED, '1');
+        } catch {
+          // no storage: the line just stays
+        }
         if (locationMode && id === e.id) return pulse(id);
         if (isChildOfCurrent(id)) void zoomInto(id);
         else go({ e: id });

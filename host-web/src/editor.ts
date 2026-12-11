@@ -421,7 +421,7 @@ function quickInfoHtml(): string {
       <p class="muted small">${t('Dates are set per guest in Guests.')}</p>
       ${field('phone', t('Your phone number'), 'type="tel" placeholder="0901 234 567"')}
       ${field('zalo', t('Zalo (phone number)'), 'type="tel" placeholder="0901 234 567"')}
-      <p class="muted small">${t('Guests reach you from the phone button at the bottom right of their screen.')}</p>
+      <p class="muted small">${t('Guests call or Zalo you from the Contact tab, at the top.')}</p>
       <label>${t('Short note')}</label><textarea data-qi="note" placeholder="${esc(t('e.g. Wi-Fi is weak upstairs, use the _5G network'))}">${esc(i.note)}</textarea>
       <p class="muted small">${t('Guests see the door code and Wi-Fi password only with their personal link, from 24 h before check-in to 4 h after check-out. Never with the house code.')}</p>
     </details>`;
@@ -575,7 +575,7 @@ function requestSettingsHtml(): string {
   const r = property.requests;
   return `<details class="settings" id="rq-settings"${rqOpen ? ' open' : ''}>
       <summary>${sectionHead(H.requests, t('Guest requests'), r.enabled ? r.presets.filter((x) => x.enabled).length : '')}</summary>
-      <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> ${t('Show the Requests tab to guests')}</label>
+      <label class="check"><input type="checkbox" id="rq-enabled" ${r.enabled ? 'checked' : ''}> ${t('Show request buttons and chat to guests (Contact tab)')}</label>
       <p class="muted">${t('Buttons guests can tap. Untick to hide one; edit the icon or text as you like.')}</p>
       <p class="muted small"><span class="inl urgent">${H.urgent}</span> ${t('= a problem (power, water…): shown in red at the top, and you are reminded sooner.')}</p>
       <div id="rq-list" ${r.enabled ? '' : 'style="opacity:.5"'}>

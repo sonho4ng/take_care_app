@@ -80,7 +80,7 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 - Token bot và các secret **không** để trong git.
 
 ### Sự cố, thời gian dự kiến, nhắc host, thông báo cho khách
-- Nút có 🚨 (mặc định: điện, nước, Wi-Fi, điều hòa) là **sự cố**: khách thấy màu đỏ ở đầu tab Yêu cầu; host thấy ở đầu hộp yêu cầu và trong Telegram (🚨 Problem reported). Đổi trong 🛎 Guest requests.
+- Nút có 🚨 (mặc định: điện, nước, Wi-Fi, điều hòa) là **sự cố**: khách thấy màu đỏ trong tab Liên hệ; host thấy ở đầu hộp yêu cầu và trong Telegram (🚨 Problem reported). Đổi trong 🛎 Guest requests.
 - Host chọn **thời gian dự kiến** (15 phút / 30 phút / 1 giờ / hoặc lúc mấy giờ) trong hộp yêu cầu hoặc bằng nút ⏱ trong Telegram. Khách thấy "Chủ nhà sẽ xử lý xong trước 14:35".
 - Host bấm **Done** → khách được hỏi **"Mọi thứ ổn chưa?"** (trong 24 giờ). "Vẫn chưa được" thì yêu cầu mở lại và host được báo như một tin nhắn mới.
 - **Nhắc host** qua Telegram (cần `pg_cron`): sự cố chưa xem sau 10 phút, yêu cầu thường sau 30 phút, và khi đã quá thời gian dự kiến. Chỉ nhắc host, khách không thấy gì thêm.
@@ -126,8 +126,8 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
   - Tầng 1 *Trông rộng hơn*: sửa méo ống kính, nắn thẳng tường, làm sáng góc tối.
   - Tầng 2 *Ánh sáng*: độ sáng, tương phản, độ ấm, nút Tự động.
   - Giữ nút 👁 để so với ảnh gốc; **Dùng ảnh gốc** để bỏ qua.
-- Khách: cây mục lục luôn hiện bên trái trên màn hình rộng; trên điện thoại bấm ☰ để mở.
-- Thanh dưới: **Hỏi đáp · Trang chủ · Yêu cầu**. Tab Hỏi đáp gom mọi câu hỏi theo khu vực, có ô tìm, nút *Xem trên ảnh* và *Hỏi chủ nhà*. Host bấm ☆ cạnh câu hỏi để đưa nó lên đầu tab.
+- Khách: cây mục lục luôn hiện bên trái trên màn hình rộng. Trên điện thoại không có cây (danh sách phòng ở Trang chủ thay cho nó); ☰ chỉ còn Ngôn ngữ, Rời chỗ ở này và ghi chú quyền riêng tư.
+- Thanh dưới: **Trang chủ · Hỏi đáp · Xung quanh · Liên hệ** (Xung quanh chỉ khi host có địa điểm). Tab Hỏi đáp gom mọi câu hỏi theo khu vực, có ô tìm, nút *Xem trên ảnh* và *Hỏi chủ nhà*. Host bấm ☆ cạnh câu hỏi để đưa nó lên đầu tab.
 - Host soạn FAQ ở mục **❓ Hỏi đáp** (cột trái): tạo câu hỏi riêng, rồi tùy chọn **Gán vào** một khu vực/đồ vật. Câu đã gán có nút *Xem trên ảnh* dẫn tới đúng đồ vật; câu không gán nằm ở nhóm *Chung*. Vẫn thêm được câu hỏi ngay trong từng đồ vật như trước.
 
 ## Giao diện khách
@@ -141,7 +141,7 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
 ## Thông tin nhanh và nút gọi chủ nhà
 - Host điền ở mục **Thông tin nhanh** (cột trái trình chỉnh sửa): Wi-Fi (tên, mật khẩu), mã cửa, giờ nhận/trả phòng, số điện thoại, Zalo, ghi chú ngắn.
 - Khách thấy ô này ở đầu Trang chủ và đầu tab Hỏi đáp: nút copy cho Wi-Fi/mã cửa, giờ theo cách viết của khách (14:00 / 2:00 PM). Ghi chú được dịch như chữ khác.
-- Số điện thoại và Zalo nằm trong **nút điện thoại xanh nhấp nháy ở góc dưới bên phải** (Trang chủ và Hỏi đáp; ẩn ở tab Yêu cầu). Bấm vào hiện **Gọi** và **Zalo**. Host không điền số nào thì không có nút.
+- Số điện thoại, Zalo, email nằm ở **đầu tab Liên hệ** (nút Gọi / Zalo lớn), ngay trên các nút yêu cầu và chat. Đây là chỗ duy nhất để liên hệ host. Mã nhà hoặc ngoài ngày ở: tab Liên hệ chỉ có Gọi / Zalo. Host không điền gì và tắt yêu cầu thì không có tab.
 
 ## Khi không có mạng
 - Trang khách (bản build, qua https) có service worker (`host-web/public/sw.js`): lần mở có mạng sẽ lưu trang, và tải sẵn **ảnh nhà + ảnh các phòng** (chỉ làm lại khi ảnh phòng đổi). Trang báo "Đã lưu để dùng khi không có mạng".

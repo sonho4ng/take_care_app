@@ -686,3 +686,27 @@ Mục 1–8 trong danh sách so sánh. Không thêm số khẩn cấp (đã quy�
 5. **Hộp thoại riêng** thay cho `alert` / `confirm` / `prompt` của trình duyệt (khoảng 35 chỗ): cùng kiểu chữ, nút rõ ("Xoá", "Huỷ đặt phòng", "Bỏ"), xoá thì màu đỏ; trên điện thoại hiện từ dưới lên. Esc / bấm ra ngoài = Huỷ.
 6. Thẻ chỗ ở ở trang chủ: tên + mã + cập nhật; trạng thái khách mỗi thứ một dòng (khách đã trả phòng → nút kiểm phòng; khách đang ở; dọn phòng → nút "Phòng đã sẵn sàng"); hàng nút: Khách mới (cả hàng trên điện thoại), Khách, Sửa hướng dẫn, Thống kê.
 7. Chữ Inter như trang khách.
+
+## 24. Trang khách đơn giản hơn (khách phản hồi khó dùng)
+
+### Vấn đề
+Mỗi tính năng thêm vào đều chiếm chỗ: Trang chủ có khoảng 14 khối; 3 ô tìm kiếm; 4 cách liên hệ chủ nhà (nút gọi nổi, tab Yêu cầu, "Hỏi chủ nhà", nút đổi giờ); 3 cách xem phòng (ghim, danh sách, cây ☰); nhiều lời nhắc cùng lúc.
+
+### Nguyên tắc
+Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, phần còn lại xuống dưới.
+
+### Đã làm
+1. **Thanh dưới: Trang chủ · Hỏi đáp · Xung quanh · Liên hệ.** Trang chủ đứng đầu. Tab Yêu cầu đổi thành **Liên hệ**: Gọi / Zalo / email ở trên cùng, rồi nút yêu cầu và chat. Bỏ nút điện thoại nổi. Với mã nhà / ngoài ngày ở, tab Liên hệ chỉ có Gọi / Zalo. (Xung quanh vẫn là tab riêng khi host có địa điểm, vì có bộ lọc riêng.)
+2. **Trang chủ** theo thứ tự: tên, địa chỉ → Thông tin nhanh (Wi-Fi, mã cửa, ngày giờ) → thẻ Kỳ nghỉ → các phòng → "Cách đến đây" → lời chào + chủ nhà → quà → "đã dịch tự động".
+   - "Cách đến đây" và video đường vào gộp thành **một khối gập**. Trước ngày nhận phòng: khối này lên ngay dưới thẻ Kỳ nghỉ và mở sẵn.
+   - Câu hỏi chung của nhà chỉ nằm ở tab Hỏi đáp (không lặp ở Trang chủ).
+   - Quà tách khỏi ô Thông tin nhanh, xuống cuối.
+3. **Một ô tìm mỗi tab**: bỏ ô tìm giữa Trang chủ (còn nút Tìm trên thanh trên cùng).
+4. **☰ trên điện thoại**: bỏ cây mục lục (danh sách phòng đã làm việc đó), chỉ còn Ngôn ngữ, Rời chỗ ở này, ghi chú quyền riêng tư. Màn hình rộng vẫn có cây bên trái.
+5. Dưới ảnh nhà: dòng "Bấm vào chấm trên ảnh để xem chỗ đó có gì", tự ẩn sau lần đầu khách bấm chấm.
+6. Trang host: chữ hướng dẫn đổi theo (nút gọi ở tab Liên hệ; "Hiện nút yêu cầu và chat cho khách (tab Liên hệ)").
+
+### Chưa làm / nên làm tiếp
+- Nhờ 3–5 người chưa dùng bao giờ làm 5 việc (Wi-Fi, mở cửa, máy giặt, xin khăn, trả phòng) để đo lại.
+- Video hướng dẫn trong `media/` quay giao diện cũ (nút gọi nổi, tab Yêu cầu): cần quay lại.
+

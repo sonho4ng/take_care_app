@@ -105,7 +105,7 @@ export const SAMPLE_PROPERTY: Property = {
   code: 'DEMO',
   name: 'Sunset Pool Villa (demo)',
   address: '12 Palm Road',
-  welcome: 'Welcome to Sunset Pool Villa! Tap anything on the photo to see how it works, or search at the top. Need something? Tap Requests and we will take care of it.',
+  welcome: 'Welcome to Sunset Pool Villa! Tap anything on the photo to see how it works, or search at the top. Need something? Tap Contact and we will take care of it.',
   wayInVideo: null,
   info: {
     ...defaultQuickInfo(),

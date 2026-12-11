@@ -33,6 +33,8 @@ interface Options {
   push?: Push | null;
   /** "Early check-in, late check-out…": go to the stay card on Home */
   onStayChange?: () => void;
+  /** shown first (Call / Zalo: the Contact tab is the one place to reach the host) */
+  top?: (p: Property) => string;
 }
 
 const PUSH_DISMISSED = 'take-care-push-dismissed';
@@ -282,7 +284,9 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
       <div class="tcr-body">
         ${opts.notice ? `<p class="tcr-notice">${I.info}<span>${esc(opts.notice)}</span></p>` : ''}
         ${pending.creates.length || pending.messages.length ? `<p class="tcr-notice wait">${I.offline}<span>${esc(t('Will be sent when you are back online.'))}</span></p>` : ''}
-        <h1>${esc(t('Need something?'))}</h1>
+        <h1>${esc(t('Contact your host'))}</h1>
+        ${opts.top?.(property) ?? ''}
+        <h2 class="tcr-first">${esc(t('Need something?'))}</h2>
         <p class="tcr-muted">${esc(t('Tap a request and your host will be notified right away.'))}</p>
         ${pushCard()}
         ${

@@ -254,6 +254,9 @@ const KEYS = [
   "The host does not ask for ID photos.",
   "Too many photos. Please ask your host.",
   "Your feedback",
+  'Contact',
+  'Menu',
+  'Tap a dot on the photo to see what is there',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -497,6 +500,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "Chủ nhà không yêu cầu ảnh giấy tờ.",
     "Quá nhiều ảnh. Vui lòng hỏi chủ nhà.",
     "Góp ý của bạn",
+    'Liên hệ',
+    'Menu',
+    'Bấm vào chấm trên ảnh để xem chỗ đó có gì',
   ],
   zh: [
     '首页',
@@ -737,6 +743,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "房东不需要证件照片。",
     "照片太多，请联系房东。",
     "您的反馈",
+    '联系',
+    '菜单',
+    '点击照片上的圆点，查看那里有什么',
   ],
   ko: [
     '홈',
@@ -977,6 +986,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "호스트가 신분증 사진을 요청하지 않았습니다.",
     "사진이 너무 많습니다. 호스트에게 문의하세요.",
     "내 의견",
+    '연락',
+    '메뉴',
+    '사진의 점을 누르면 그곳에 무엇이 있는지 볼 수 있어요',
   ],
   ja: [
     'ホーム',
@@ -1217,6 +1229,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "ホストは身分証の写真を求めていません。",
     "写真が多すぎます。ホストにお問い合わせください。",
     "あなたのご意見",
+    '連絡',
+    'メニュー',
+    '写真の点をタップすると、そこに何があるか見られます',
   ],
   fr: [
     'Accueil',
@@ -1457,6 +1472,9 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     "L’hôte ne demande pas de photo d’identité.",
     "Trop de photos. Veuillez demander à votre hôte.",
     "Votre avis",
+    'Contact',
+    'Menu',
+    'Touchez un point sur la photo pour voir ce qu’il y a',
   ],
 };
 

@@ -22,7 +22,7 @@ import { mountFaq } from './viewer/faq';
 import { hasNearby, mountNearby } from './viewer/nearby';
 import { pickLanguage } from './viewer/langPicker';
 import { I } from './viewer/icons';
-import { mountContact } from './viewer/quickInfo';
+import { contactHtml } from './viewer/quickInfo';
 
 const LAST_KEY = 'take-care-last-code';
 const LANG_KEY = 'take-care-lang';
@@ -60,7 +60,6 @@ let viewer: ReturnType<typeof mountViewer> | null = null;
 let requests: ReturnType<typeof mountRequests> | null = null;
 let faq: ReturnType<typeof mountFaq> | null = null;
 let nearby: ReturnType<typeof mountNearby> | null = null;
-let contact: ReturnType<typeof mountContact> | null = null;
 let stayCard: ReturnType<typeof mountStayCard> | null = null;
 let shellFor = ''; // code the shell was built for
 /** statistics for the host (real stays only: not the demo, not the host preview) */
@@ -154,43 +153,42 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
   // the house code (QR at the door) opens the guide only: requests need the guest's personal link
   const wantTabs = p.requests.enabled && access === 'open' && orig.codeKind !== 'house';
   const wantNearby = hasNearby(p);
+  // one place to reach the host: Call / Zalo on top, then the request buttons and the chat (when allowed)
+  const wantContact = wantTabs || !!contactHtml(p, t);
   // "Your stay" on Home (countdown, room ready, stay changes): a guest's personal link, or the demo
   const wantCard = (mode === 'cloud' && cloudConfigured && orig.codeKind === 'booking') || mode === 'demo';
-  const key = `${p.code}|${wantTabs}|${wantNearby}|${wantCard}|${mode}`;
+  const key = `${p.code}|${wantTabs}|${wantNearby}|${wantContact}|${wantCard}|${mode}`;
   if (viewer && shellFor === key) {
     viewer.update(p, orig);
     requests?.update(p);
     faq?.update(p, orig);
     nearby?.update(p);
-    contact?.update(p);
+    if (!wantTabs) contactOnly(p);
     return;
   }
   destroyAll();
   shellFor = key;
-  // tabs: FAQ · Home · Nearby · Requests (Nearby when the host added places, Requests when turned on)
+  // tabs: Home · FAQ · Nearby · Contact (Nearby when the host added places; Contact = call / Zalo + requests and chat)
   app.innerHTML = `
     <div class="tcg">
-      <div class="tcg-pane" data-pane="faq" hidden></div>
       <div class="tcg-pane" data-pane="home"></div>
+      <div class="tcg-pane" data-pane="faq" hidden></div>
       ${wantNearby ? '<div class="tcg-pane" data-pane="nearby" hidden></div>' : ''}
-      ${wantTabs ? '<div class="tcg-pane" data-pane="requests" hidden></div>' : ''}
+      ${wantContact ? '<div class="tcg-pane" data-pane="requests" hidden></div>' : ''}
       <div class="tcg-offline" ${navigator.onLine === false ? '' : 'hidden'} role="status">${I.offline}<span>${t('You are offline. You can still read this guide.')}</span></div>
       <nav class="tcg-tabs">
-        <button data-tab="faq">${I.faq}<span>${t('FAQ')}</span></button>
         <button data-tab="home" class="on">${I.home}<span>${t('Home')}</span></button>
+        <button data-tab="faq">${I.faq}<span>${t('FAQ')}</span></button>
         ${wantNearby ? `<button data-tab="nearby">${I.nearby}<span>${t('Nearby')}</span></button>` : ''}
-        ${wantTabs ? `<button data-tab="requests">${I.requests}<span>${t('Requests')}</span><b class="badge" hidden></b></button>` : ''}
+        ${wantContact ? `<button data-tab="requests">${I.chat}<span>${t('Contact')}</span><b class="badge" hidden></b></button>` : ''}
       </nav>
     </div>`;
-  const shell = app.querySelector<HTMLElement>('.tcg')!;
   const home = app.querySelector<HTMLElement>('[data-pane="home"]')!;
-  contact = mountContact(shell, p, t);
   const panes = [...app.querySelectorAll<HTMLElement>('[data-pane]')];
   const selectTab = (tab: string) => {
     app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
     for (const pane of panes) pane.hidden = pane.dataset.pane !== tab;
     requests?.setActive(tab === 'requests');
-    shell.classList.toggle('on-requests', tab === 'requests'); // the Requests tab has its own way to reach the host
     app.querySelector<HTMLElement>('.tcg-hint')?.remove(); // the hint is for the first screen only
   };
   app.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => selectTab(b.dataset.tab!)));
@@ -257,6 +255,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
           : mode === 'preview'
             ? t('Preview: this is what guests see. Nothing is sent from here.')
             : undefined,
+      top: (x) => contactHtml(x, t),
       onStayChange: stayCard
         ? () => {
             selectTab('home');
@@ -269,7 +268,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
         badge.textContent = String(n);
       },
     });
-  }
+  } else if (wantContact) contactOnly(p);
   // opened from a notification: straight to that request
   if (wantTabs && openFromLink) {
     selectTab('requests');
@@ -304,6 +303,13 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
           askCode();
         },
   });
+}
+
+/** The Contact tab when requests are not open (house code, outside the stay's dates, turned off): Call / Zalo only. */
+function contactOnly(p: Property) {
+  const pane = app.querySelector<HTMLElement>('[data-pane="requests"]');
+  if (!pane) return;
+  pane.innerHTML = `<div class="tcr"><div class="tcr-page"><div class="tcr-body"><h1>${t('Contact your host')}</h1>${contactHtml(p, t)}</div></div></div>`;
 }
 
 /** "Showing: English · Change", once, above the tab bar. */
@@ -378,8 +384,6 @@ function destroyAll() {
   faq?.destroy();
   nearby?.destroy();
   nearby = null;
-  contact?.destroy();
-  contact = null;
   stayCard?.destroy();
   stayCard = null;
   viewer = null;
