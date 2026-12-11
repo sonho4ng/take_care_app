@@ -1,6 +1,7 @@
 // Host "Requests" inbox: guest requests and questions from all stays, live.
 // New guest messages: chime + browser notification + red badge. Telegram is set up from here too.
-import { CHANGE_KIND, HOST_STATUS_LABEL, LOST_KIND, QUICK_REPLIES, isOpen } from '../../shared/requests';
+import { CHANGE_KIND, HOST_STATUS_LABEL, LOST_KIND, isOpen } from '../../shared/requests';
+import { editQuickReplies, quickReplies } from './team';
 import {
   TELEGRAM_BOT,
   decideChange,
@@ -390,7 +391,7 @@ function renderThread() {
         .join('')}
       ${r.status === 'cancelled' ? `<p class="muted center">${t('The guest cancelled this request.')}</p>` : ''}
     </div>
-    <div class="req-quick">${QUICK_REPLIES.map((q) => `<button data-quick="${esc(t(q))}">${esc(t(q))}</button>`).join('')}</div>
+    <div class="req-quick">${quickReplies().map((q) => `<button data-quick="${esc(q)}">${esc(q)}</button>`).join('')}<button class="req-quick-edit" data-quick-edit title="${esc(t('Edit quick replies'))}">${H.edit}</button></div>
     <form class="req-reply" id="req-reply">
       <textarea id="req-text" rows="2" maxlength="1000" placeholder="${esc(t(r.guest_lang && r.guest_lang !== (r.properties?.lang ?? 'en') ? 'Reply to the guest… (translated for them automatically)' : 'Reply to the guest…'))}"></textarea>
       <button class="primary">${t('Send')}</button>
@@ -475,6 +476,14 @@ function renderThread() {
       if (at.getTime() < Date.now() - 5 * 60000) at.setDate(at.getDate() + 1);
       void setEta(at, 'at');
     };
+  el.querySelector<HTMLElement>('[data-quick-edit]')!.onclick = async () => {
+    if (await editQuickReplies()) {
+      const keep = ta.value;
+      renderThread();
+      const t2 = document.getElementById('req-text') as HTMLTextAreaElement | null;
+      if (t2) t2.value = keep;
+    }
+  };
   el.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((b) => {
     b.onclick = () => {
       ta.value = b.dataset.quick!;

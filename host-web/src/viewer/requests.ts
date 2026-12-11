@@ -8,6 +8,8 @@ import type { Property } from '../../../shared/types';
 import { unkeep, type Lang, type T } from '../../../shared/i18n';
 import { I, requestIcon } from './icons';
 import { changeLines } from './stayCard';
+import { hostAwayUntil } from '../../../shared/tree';
+import { fmtTime } from './quickInfo';
 
 export interface RequestsApi {
   /** All requests of this phone for this stay. readId: the thread being viewed (clears its unread badge). */
@@ -312,6 +314,14 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     });
   }
 
+  /** Quiet hours: the guest's last message waits for an answer → when the host answers again (and call for something urgent). */
+  function awayNote(r: GuestRequest): string {
+    if (!isOpen(r.status) || r.messages.at(-1)?.sender !== 'guest') return '';
+    const until = hostAwayUntil(property.host, property.timeZone ?? '');
+    if (!until) return '';
+    return `<div class="tcr-away">${I.moon}<span>${esc(t('Your host is resting now and will answer from {time}. For something urgent, please call.', { time: fmtTime(until, locale) }))}</span></div>`;
+  }
+
   function renderThread() {
     const r = items.find((x) => x.id === openId);
     if (!r) {
@@ -353,6 +363,7 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
                 : ''
           }
           ${justSent === r.id ? pushCard() : ''}
+          ${awayNote(r)}
           <div class="tcr-msgs">
             ${r.messages
               .map((m) => {

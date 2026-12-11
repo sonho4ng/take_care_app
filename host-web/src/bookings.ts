@@ -4,7 +4,12 @@ import QRCode from 'qrcode';
 import type { Booking, Property } from '../../shared/types';
 import { LANGS, type Lang } from '../../shared/i18n';
 import { newBookingCode } from '../../shared/tree';
-import { createBooking, deleteBooking, deleteGuestDocs, hostDocCounts, listBookings, listGuestDocs, setRoomChecked, setRoomReady, updateBooking, type BookingInput, type PropertyRow } from './cloud';
+import {
+  addFeed, createBooking, deleteBooking, deleteGuestDocs, forgetGuest, getGuestNote, guestHistory, hostDocCounts, listBookings, listFeeds, listGuestDocs, listProperties,
+  markLinkSent, phoneKey, removeFeed, setBookingNote, setGuestNote, setRoomChecked, setRoomReady, stayCounts, syncFeeds, updateBooking,
+  type BookingInput, type IcalFeed, type PropertyRow,
+} from './cloud';
+import { isStaff } from './team';
 import { guestPageUrl } from './shareLink';
 import { $, busy, esc } from './ui';
 import { fmtWhen, hostLang, hostLocale as hostLocaleOf, t } from './i18n';
@@ -38,7 +43,14 @@ function when(date: string, time: string, locale = hostLocale()) {
   return new Date(y, m - 1, d, h, mi).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 const range = (b: Booking) => `${when(b.check_in_date, b.check_in_time)} → ${when(b.check_out_date, b.check_out_time)}`;
-const guestLabel = (b: Booking) => b.guest_name || t('Guest without a name');
+const guestLabel = (b: Booking) =>
+  b.guest_name || (b.source === 'ical' && b.host_note ? t('{source} guest', { source: b.host_note.split(' · ')[0] }) : t('Guest without a name'));
+/** Errors the calendar sync writes (in English) in the host's language. */
+const syncError = (e: string) => {
+  const n = e.match(/^The calendar answered (\d+)\.$/)?.[1];
+  return n ? t('The calendar answered {n}. Check the link.', { n }) : t(e);
+};
+export const guestName = guestLabel;
 
 // ---------- room status (only the host marks it ready) ----------
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -131,18 +143,16 @@ export function bindRoomButtons(el: HTMLElement, bookings: Booking[], after: () 
 export function houseSummary(bookings: Booking[]): string {
   const now = Date.now();
   // a guest has left and the room is not checked yet: first
-  const left = bookings.find((b) => !b.room_checked_at && checkoutControl(b, now));
-  const leftLine = left ? checkoutControl(left, now, guestLabel(left)) : '';
-  return leftLine + nowLine(bookings, now);
+  return nowLine(bookings, now); // rooms to prepare / check: on Today
 }
 
 function nowLine(bookings: Booking[], now: number): string {
   const staying = bookings.find((b) => bookingState(b, now) === 'staying');
   if (staying)
-    return `<div class="stay-now"><span class="bk-chip s-staying">${esc(t('Guest staying'))}</span><span><b>${esc(guestLabel(staying))}</b> · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))}</span></div>${roomControl(staying)}`;
+    return `<div class="stay-now"><span class="bk-chip s-staying">${esc(t('Guest staying'))}</span><span><b>${esc(guestLabel(staying))}</b> · ${esc(t('until {date}', { date: when(staying.check_out_date, staying.check_out_time) }))}</span></div>`;
   const next = bookings.filter((b) => bookingState(b, now) === 'upcoming').sort((a, b) => a.check_in_at.localeCompare(b.check_in_at))[0];
   if (next)
-    return `<div class="stay-now"><span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span><span><b>${esc(guestLabel(next))}</b> · ${esc(when(next.check_in_date, next.check_in_time))}</span></div>${roomControl(next)}`;
+    return `<div class="stay-now"><span class="bk-chip s-upcoming">${esc(t('Next guest'))}</span><span><b>${esc(guestLabel(next))}</b> · ${esc(when(next.check_in_date, next.check_in_time))}</span></div>`;
   return `<div class="stay-now"><span class="bk-chip s-past">${esc(t('No guest'))}</span></div>`;
 }
 
@@ -185,10 +195,11 @@ let list: Booking[] = [];
 let onChange: (() => void) | undefined;
 let msgLang: Lang = 'en';
 let docCounts: Record<string, number> = {};
+let counts: Record<string, number> = {}; // stays per guest (same phone)
 const card = () => $('bookings-card');
 
 /** Opens the guests of a stay. `start: 'new'` goes straight to the new-guest form. */
-export async function openBookings(row: PropertyRow, opts: { start?: 'new'; onChange?: () => void } = {}) {
+export async function openBookings(row: PropertyRow, opts: { start?: 'new'; send?: Booking; onChange?: () => void } = {}) {
   house = row;
   onChange = opts.onChange;
   msgLang = hostLang();
@@ -196,12 +207,14 @@ export async function openBookings(row: PropertyRow, opts: { start?: 'new'; onCh
   card().innerHTML = `<p class="muted">${t('Loading…')}</p>`;
   try {
     [list, docCounts] = await Promise.all([listBookings(row.id), hostDocCounts(row.id)]);
+    counts = await stayCounts(list.map((b) => b.phone_key ?? ''));
   } catch (e) {
     card().innerHTML = `${closeBtn()}<h2>${t('Guests')}</h2><p class="msg err">${esc((e as Error).message)}</p>`;
     bindClose();
     return;
   }
   if (opts.start === 'new') renderForm(null);
+  else if (opts.send) void renderSend(list.find((b) => b.id === opts.send!.id) ?? opts.send);
   else renderList();
 }
 
@@ -216,11 +229,19 @@ function renderList() {
   const past = list.filter((b) => bookingState(b, now) === 'past').reverse();
   const rowHtml = (b: Booking) => {
     const st = bookingState(b, now);
+    const n = b.phone_key ? counts[b.phone_key] ?? 1 : 1;
+    const src = b.source === 'ical' ? (b.host_note ?? '').split(' · ')[0] || t('Calendar') : '';
+    const note = b.source === 'ical' ? (b.host_note ?? '').split(' · ').slice(1).join(' · ') : b.host_note ?? '';
     return `<div class="bk-row" data-id="${b.id}">
       <div class="bk-main">
-        <div><b>${esc(guestLabel(b))}</b> <span class="bk-chip s-${st}">${esc(t(STATE_LABEL[st]))}</span></div>
+        <div class="bk-name"><button class="bk-who" data-guest>${esc(guestLabel(b))}</button> <span class="bk-chip s-${st}">${esc(t(STATE_LABEL[st]))}</span>${
+          n > 1 ? ` <span class="bk-chip s-return">${H.user}${esc(t('Returning · stay {n}', { n }))}</span>` : ''
+        }${src ? ` <span class="bk-chip s-src">${esc(src)}</span>` : ''}</div>
         <div class="muted small">${esc(range(b))}</div>
-        <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · ${esc(b.guest_phone)}` : ''}</div>
+        <div class="muted small">${t('Code')} <b class="mono">${esc(b.code)}</b>${b.guest_phone ? ` · ${esc(b.guest_phone)}` : ''}${
+          st === 'upcoming' && b.link_sent_at === null ? ` · <span class="bk-nolink">${esc(t('Link not sent yet'))}</span>` : ''
+        }</div>
+        ${note.trim() ? `<div class="bk-note">${H.edit}<span>${linkify(note)}</span></div>` : ''}
         ${roomControl(b) ? `<div class="bk-room">${roomControl(b)}</div>` : ''}
         ${checkoutControl(b) ? `<div class="bk-room">${checkoutControl(b)}</div>` : ''}
         ${
@@ -242,8 +263,17 @@ function renderList() {
     <p class="muted small">${t('Each guest gets a personal link. It shows the door code and Wi-Fi password from 24 h before check-in to 4 h after check-out; requests work in that time too. The house code {code} only opens the guide.', { code: `<b>${esc(house.code)}</b>` })}</p>
     <button class="primary wide" data-new>${H.plus}<span>${t('New guest')}</span></button>
     <div class="bk-list">${current.length ? current.map(rowHtml).join('') : `<div class="empty-state">${t('No upcoming guests.')}</div>`}</div>
-    ${past.length ? `<details class="bk-past"><summary>${t('Ended in the last 30 days ({n})', { n: past.length })}</summary><div class="bk-list">${past.map(rowHtml).join('')}</div></details>` : ''}`;
+    ${past.length ? `<details class="bk-past"><summary>${t('Ended in the last 30 days ({n})', { n: past.length })}</summary><div class="bk-list">${past.map(rowHtml).join('')}</div></details>` : ''}
+    ${isStaff() ? '' : `<details class="bk-cal" id="bk-cal"${calOpen ? ' open' : ''}><summary>${H.calendar}<span>${t('Sync with Airbnb, Booking.com…')}</span></summary><div id="bk-cal-body"><p class="muted small">${t('Loading…')}</p></div></details>`}`;
   bindClose();
+  const cal = document.getElementById('bk-cal') as HTMLDetailsElement | null;
+  if (cal) {
+    cal.ontoggle = () => {
+      calOpen = cal.open;
+      if (cal.open) void renderCalendars();
+    };
+    if (cal.open) void renderCalendars();
+  }
   bindRoomButtons(card(), list, () => {
     onChange?.();
     renderList();
@@ -253,6 +283,7 @@ function renderList() {
     const b = list.find((x) => x.id === el.dataset.id)!;
     el.querySelector<HTMLElement>('[data-send]')?.addEventListener('click', () => void renderSend(b));
     el.querySelector<HTMLElement>('[data-edit]')!.onclick = () => renderForm(b);
+    el.querySelector<HTMLElement>('[data-guest]')!.onclick = () => void renderGuest(b);
     el.querySelector<HTMLElement>('[data-docs]')?.addEventListener('click', () => void renderDocs(b));
     el.querySelector<HTMLElement>('[data-del]')!.onclick = async () => {
       const msg =
@@ -350,6 +381,8 @@ function renderForm(b: Booking | null) {
         <div><label>${t('Check-out')}</label><input name="outDate" type="date" required value="${v.outDate}"><input name="outTime" type="time" required value="${v.outTime}"></div>
       </div>
       <p class="muted small" id="bk-window"></p>
+      <label>${t('Private note (only you and your team see it)')}</label>
+      <textarea name="note" rows="2" maxlength="2000" placeholder="${esc(t('e.g. arrives by night bus, needs a baby cot'))}">${esc(b?.host_note ?? '')}</textarea>
       <p class="msg err" id="bk-err" hidden></p>
       <div class="row">
         <button type="button" data-back>← ${t('All guests')}</button>
@@ -406,11 +439,22 @@ function renderForm(b: Booking | null) {
     try {
       busy(t('Saving…'));
       let saved: Booking;
-      if (b) saved = await updateBooking(b.id, input);
+      const note = (form.elements.namedItem('note') as HTMLTextAreaElement).value.trim();
+      if (b) {
+        saved = await updateBooking(b.id, input);
+        if (note !== (b.host_note ?? '').trim()) {
+          await setBookingNote(b.id, note);
+          saved.host_note = note;
+        }
+      }
       else {
         for (let i = 0; ; i++) {
           try {
             saved = await createBooking(house.id, { ...input, code: newBookingCode() });
+            if (note) {
+              await setBookingNote(saved.id, note).catch(() => undefined);
+              saved.host_note = note;
+            }
             break;
           } catch (e) {
             if ((e as { code?: string }).code !== '23505' || i >= 4) throw e;
@@ -457,7 +501,13 @@ async function renderSend(b: Booking) {
     msgLang = (e.target as HTMLSelectElement).value as Lang;
     fill();
   };
+  const sent = () => {
+    if (b.link_sent_at) return;
+    b.link_sent_at = new Date().toISOString();
+    void markLinkSent(b.id).then(() => onChange?.()).catch(() => undefined);
+  };
   const copy = async () => {
+    sent();
     await navigator.clipboard.writeText(msg.value).catch(() => msg.select());
     $('bk-copy').textContent = t('Copied ✓');
     setTimeout(() => ($('bk-copy').textContent = t('Copy message')), 1500);
@@ -466,10 +516,163 @@ async function renderSend(b: Booking) {
   const z = document.getElementById('bk-zalo');
   if (z) z.onclick = () => void copy(); // the link still opens Zalo; the guest's chat gets the message by paste
   const s = document.getElementById('bk-share');
-  if (s) s.onclick = () => void navigator.share({ text: msg.value }).catch(() => {});
+  if (s)
+    s.onclick = () => {
+      sent();
+      void navigator.share({ text: msg.value }).catch(() => {});
+    };
   card().querySelector<HTMLElement>('[data-back]')!.onclick = () => renderList();
   const img = document.createElement('img');
   img.alt = t('QR code');
   img.src = await QRCode.toDataURL(url, { margin: 1, width: 360 });
   $('bk-qr').replaceChildren(img);
+}
+
+// ---------- one guest: every stay, a private note, "forget this guest" ----------
+/** Links in a private note open in a new tab (e.g. the Airbnb reservation). */
+function linkify(text: string): string {
+  return esc(text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}…</a>`);
+}
+
+async function renderGuest(b: Booking) {
+  const key = b.phone_key ?? phoneKey(b.guest_phone);
+  card().innerHTML = `${closeBtn()}<p class="muted">${t('Loading…')}</p>`;
+  bindClose();
+  let stays: Booking[] = [b];
+  let note = '';
+  let houses: PropertyRow[] = [house];
+  let problem = '';
+  if (key) {
+    try {
+      [stays, note, houses] = await Promise.all([guestHistory(key), getGuestNote(key), listProperties()]);
+    } catch (e) {
+      problem = (e as Error).message;
+    }
+  }
+  const nameOf = (id: string) => houses.find((h) => h.id === id)?.data.name ?? '';
+  const rated = stays.filter((x) => x.review_rating);
+  const avg = rated.length ? rated.reduce((a, x) => a + (x.review_rating ?? 0), 0) / rated.length : 0;
+  const names = [...new Set(stays.map((x) => x.guest_name).filter(Boolean))];
+  card().innerHTML = `${closeBtn()}
+    <button class="small" data-back>← ${t('All guests')}</button>
+    <div class="gp-head"><span class="av">${esc((guestLabel(b)[0] ?? '?').toUpperCase())}</span><div>
+      <h2>${esc(guestLabel(b))}</h2>
+      <p class="muted small">${b.guest_phone ? `<a href="tel:${esc(b.guest_phone.replace(/[^\d+]/g, ''))}">${esc(b.guest_phone)}</a> · ` : ''}${esc(t('{n} stays', { n: stays.length }))}${avg ? ` · ★ ${avg.toFixed(1)}` : ''}${names.length > 1 ? ` · ${esc(t('also as {names}', { names: names.filter((x) => x !== b.guest_name).join(', ') }))}` : ''}</p>
+    </div></div>
+    ${problem ? `<p class="msg err">${esc(problem)}</p>` : ''}
+    ${
+      key
+        ? `<label>${t('About this guest (private: only you and your team)')}</label>
+           <textarea id="gp-note" rows="3" maxlength="2000" placeholder="${esc(t('e.g. allergic to seafood · regular guest, early check-in is fine'))}">${esc(note)}</textarea>
+           <p class="muted small" id="gp-saved">${t('Kept for 24 months after their last stay.')}</p>`
+        : `<p class="muted small">${t('Add the guest’s phone number to recognise them when they come back and keep a note about them.')}</p>`
+    }
+    <h3 class="gp-h">${t('Stays')}</h3>
+    <div class="gp-stays">${stays
+      .map(
+        (x) => `<div class="gp-stay"><b>${esc(nameOf(x.property_id) || house.data.name)}</b><span class="muted small">${esc(range(x))}</span>${
+          x.review_rating ? `<span class="stars">${'★'.repeat(x.review_rating)}${'☆'.repeat(5 - x.review_rating)}</span>` : ''
+        }${x.review_note ? `<span class="muted small">“${esc(x.review_note)}”</span>` : ''}${x.host_note ? `<span class="bk-note">${H.edit}<span>${linkify(x.host_note)}</span></span>` : ''}</div>`,
+      )
+      .join('')}</div>
+    ${key && !isStaff() ? `<button class="small danger" data-forget>${H.trash}<span>${t('Forget this guest')}</span></button>` : ''}`;
+  bindClose();
+  card().querySelector<HTMLElement>('[data-back]')!.onclick = () => renderList();
+  const ta = document.getElementById('gp-note') as HTMLTextAreaElement | null;
+  if (ta && key)
+    ta.onchange = async () => {
+      try {
+        await setGuestNote(key, ta.value);
+        $('gp-saved').textContent = t('Saved ✓');
+      } catch (e) {
+        void alertBox((e as Error).message);
+      }
+    };
+  card().querySelector<HTMLElement>('[data-forget]')?.addEventListener('click', async () => {
+    if (!key) return;
+    if (!(await confirmBox(t('Delete every past stay of this guest, their ID photos and your note? Stays that have not ended are kept.'), { danger: true }))) return;
+    try {
+      busy(t('Saving…'));
+      await forgetGuest(key);
+      list = await listBookings(house.id);
+      onChange?.();
+      renderList();
+    } catch (e) {
+      void alertBox((e as Error).message);
+    } finally {
+      busy(null);
+    }
+  });
+}
+
+// ---------- calendar sync (iCal) ----------
+let calOpen = false;
+async function renderCalendars() {
+  const body = document.getElementById('bk-cal-body');
+  if (!body) return;
+  let feeds: IcalFeed[] = [];
+  try {
+    feeds = await listFeeds(house.id);
+  } catch (e) {
+    body.innerHTML = `<p class="msg err">${esc((e as Error).message)}</p>`;
+    return;
+  }
+  const label = (f: IcalFeed) => {
+    if (f.label) return f.label;
+    const h = (() => {
+      try {
+        return new URL(f.url).hostname;
+      } catch {
+        return '';
+      }
+    })();
+    return /airbnb/i.test(h) ? 'Airbnb' : /booking\.com/i.test(h) ? 'Booking.com' : /vrbo|homeaway/i.test(h) ? 'VRBO' : /agoda/i.test(h) ? 'Agoda' : h.replace(/^www\./, '');
+  };
+  body.innerHTML = `
+    <p class="muted small">${t('Paste the calendar link (iCal / .ics) of this house from Airbnb, Booking.com or your channel manager. New reservations become guests here automatically every 30 minutes, with their own link; add their name and phone when you have them.')}</p>
+    <div class="bk-feeds">${feeds
+      .map(
+        (f) => `<div class="bk-feed"><span class="tx"><b>${esc(label(f))}</b><small class="${f.last_error ? 'err' : 'muted'}">${
+          f.last_error ? esc(syncError(f.last_error)) : f.last_sync_at ? esc(t('Synced {time}', { time: fmtWhen(f.last_sync_at) })) : esc(t('Not synced yet'))
+        }</small></span><button class="small danger icon-btn" data-feed-del="${esc(f.id)}" title="${esc(t('Remove'))}">${H.trash}</button></div>`,
+      )
+      .join('')}</div>
+    <form class="row bk-feed-add" id="bk-feed-form"><input id="bk-feed-url" placeholder="https://www.airbnb.com/calendar/ical/….ics" required><button type="submit">${H.plus}<span>${t('Add')}</span></button></form>
+    ${feeds.length ? `<button class="small" data-sync>${H.undo}<span>${t('Sync now')}</span></button>` : ''}
+    <p class="muted small" id="bk-sync-msg"></p>`;
+  $<HTMLFormElement>('bk-feed-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await addFeed(house.id, $<HTMLInputElement>('bk-feed-url').value);
+      await renderCalendars();
+      await sync();
+    } catch (err) {
+      void alertBox((err as Error).message);
+    }
+  };
+  body.querySelectorAll<HTMLElement>('[data-feed-del]').forEach((x) => {
+    x.onclick = async () => {
+      if (!(await confirmBox(t('Stop syncing this calendar? Guests already added stay.'), { danger: true, ok: t('Remove') }))) return;
+      await removeFeed(x.dataset.feedDel!).catch((err) => void alertBox((err as Error).message));
+      await renderCalendars();
+    };
+  });
+  body.querySelector<HTMLElement>('[data-sync]')?.addEventListener('click', () => void sync());
+  async function sync() {
+    const m = document.getElementById('bk-sync-msg');
+    if (m) m.textContent = t('Syncing…');
+    try {
+      const res = await syncFeeds(house.id);
+      const sum = res.reduce((a, r) => ({ added: a.added + r.added, updated: a.updated + r.updated, removed: a.removed + r.removed }), { added: 0, updated: 0, removed: 0 });
+      list = await listBookings(house.id);
+      counts = await stayCounts(list.map((b) => b.phone_key ?? ''));
+      onChange?.();
+      renderList();
+      const m2 = document.getElementById('bk-sync-msg');
+      if (m2) m2.textContent = t('{added} new, {updated} changed, {removed} cancelled.', sum);
+    } catch (err) {
+      const m2 = document.getElementById('bk-sync-msg');
+      if (m2) m2.textContent = (err as Error).message;
+    }
+  }
 }

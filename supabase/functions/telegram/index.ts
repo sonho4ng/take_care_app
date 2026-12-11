@@ -232,12 +232,13 @@ async function onUpdate(u: any) {
         text: 'Hi! To get guest requests here, open Take Care → 🛎 Requests → Connect Telegram.',
       });
     }
-    const { data: link } = await db.from('telegram_link_codes').select('owner, expires_at').eq('code', code).maybeSingle();
+    const { data: link } = await db.from('telegram_link_codes').select('*').eq('code', code).maybeSingle();
     if (!link || new Date(link.expires_at) < new Date()) {
       return tg('sendMessage', { chat_id: chatId, text: 'This link has expired. Tap Connect Telegram again in Take Care.' });
     }
     const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || msg.chat.title || '';
-    await db.from('telegram_links').upsert({ chat_id: chatId, owner: link.owner, name });
+    // added_by: who linked it (a staff member links their chat to the host's team; 20261219000000_team_crm.sql)
+    await db.from('telegram_links').upsert({ chat_id: chatId, owner: link.owner, name, ...(link.added_by ? { added_by: link.added_by } : {}) });
     await db.from('telegram_link_codes').delete().eq('code', code);
     return tg('sendMessage', {
       chat_id: chatId,

@@ -146,3 +146,8 @@
 .tcr-grid .tcr-preset .nm { font-size: 12.5px; line-height: 1.2; overflow-wrap: normal; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tcr-grid .tcr-preset.urgent .ic { background: #fdecea; color: #b42318; }
 .tcr-ask.alt { margin-top: 16px; }
+/* quiet hours */
+.tcc-who small.away { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: #eef0ff; color: #3b3f99; font-weight: 600; }
+.tcc-who small.away svg.i { font-size: 13px; }
+.tcr-away { display: flex; gap: 9px; align-items: flex-start; margin: 10px 0; padding: 11px 13px; border-radius: 12px; background: #eef0ff; color: #2e3180; font-size: 13.5px; line-height: 1.4; }
+.tcr-away svg.i { flex: 0 0 auto; font-size: 16px; margin-top: 1px; }

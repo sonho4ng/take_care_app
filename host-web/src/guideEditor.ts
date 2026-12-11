@@ -62,7 +62,12 @@ export function guideSections(p: Property): Record<keyof typeof open, string> {
     <label>${t('E-mail (optional)')}</label><input data-host="email" type="email" value="${esc(h.email)}">
     <label>${t('Website (optional)')}</label><input data-host="website" value="${esc(h.website)}" placeholder="https://…">
     <label>Facebook</label><input data-host="facebook" value="${esc(h.facebook)}" placeholder="https://facebook.com/…">
-    <label>Instagram</label><input data-host="instagram" value="${esc(h.instagram)}" placeholder="https://instagram.com/…">`;
+    <label>Instagram</label><input data-host="instagram" value="${esc(h.instagram)}" placeholder="https://instagram.com/…">
+    <label class="gx-inline" style="margin-top:12px"><input type="checkbox" data-away-on ${h.away ? 'checked' : ''}> ${t('Quiet hours')}</label>
+    <p class="muted small">${t('Guests who write in these hours see when you will answer (and your phone for something urgent).')}</p>
+    <div class="row gx-away" ${h.away ? '' : 'hidden'}>
+      <input type="time" data-away="from" value="${esc(h.away?.from ?? '22:00')}"> → <input type="time" data-away="to" value="${esc(h.away?.to ?? '07:00')}">
+    </div>`;
 
   const perkBody = `
     <p class="muted">${t('Gifts guests see on their Home, e.g. welcome fruit, or a free SIM card for stays of 3 nights or more.')}</p>
@@ -154,6 +159,26 @@ export function bindGuide(el: HTMLElement, ctx: GuideCtx, rerender: () => void) 
   el.querySelectorAll<HTMLInputElement>('[data-host]').forEach((input) => {
     input.oninput = () => {
       p.host[input.dataset.host as 'name' | 'brand' | 'email' | 'website' | 'facebook' | 'instagram'] = input.value.trim() ? input.value : '';
+      hostProfileEdited();
+      ctx.save();
+    };
+  });
+  const awayOn = el.querySelector<HTMLInputElement>('[data-away-on]');
+  const awayTimes = () => ({
+    from: el.querySelector<HTMLInputElement>('[data-away="from"]')?.value || '22:00',
+    to: el.querySelector<HTMLInputElement>('[data-away="to"]')?.value || '07:00',
+  });
+  if (awayOn)
+    awayOn.onchange = () => {
+      p.host.away = awayOn.checked ? awayTimes() : null;
+      el.querySelector<HTMLElement>('.gx-away')!.hidden = !awayOn.checked;
+      hostProfileEdited();
+      ctx.save();
+    };
+  el.querySelectorAll<HTMLInputElement>('[data-away]').forEach((input) => {
+    input.onchange = () => {
+      if (!awayOn?.checked) return;
+      p.host.away = awayTimes();
       hostProfileEdited();
       ctx.save();
     };

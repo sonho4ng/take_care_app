@@ -59,6 +59,7 @@
       <div class="brand"><i class="logo" data-ic="home"></i>Take Care <span>Host</span></div>
       <div class="actions">
         <button data-open-requests class="req-btn" data-ic="requests" title="Requests"><span class="lbl">Requests</span><b class="req-badge" hidden></b></button>
+        <button id="btn-team" data-ic="users" title="Team"><span class="lbl">Team</span></button>
         <button id="btn-lang" title="Language"></button>
         <span id="home-email" class="muted desktop-only"></span>
         <button id="btn-signout" data-ic="signOut" title="Sign out"><span class="lbl">Sign out</span></button>
@@ -66,9 +67,10 @@
     </header>
     <div class="home">
       <div class="home-head">
-        <h1>My stays</h1>
+        <div><h1>My stays</h1><p id="home-team-note" class="muted small" hidden></p></div>
         <div class="row"><button id="btn-stats-all" data-ic="stats" title="Statistics"><span class="lbl">Statistics</span></button><button id="btn-new-stay" class="primary" data-ic="plus"><span>New stay</span></button></div>
       </div>
+      <section id="today" hidden></section>
       <div id="stays"></div>
     </div>
   </div>
@@ -166,6 +168,10 @@
       <div id="share-qr" class="qr"></div>
       <p class="muted">Tip: print the QR code and put it at the entrance.</p>
     </div>
+  </div>
+  <!-- team -->
+  <div id="team" class="modal" hidden>
+    <div class="modal-card" id="team-card"></div>
   </div>
   <!-- statistics -->
   <div id="stats" class="modal" hidden>

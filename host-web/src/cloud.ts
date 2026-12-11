@@ -116,14 +116,14 @@ const BOOKING_BASE =
  *  review (20261216000000_guide_extras.sql) and first open (20261217000000_stats_guests.sql);
  *  fewer columns until those files were run */
 const COL_LEVELS = [
-  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at`,
+  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at, host_note, link_sent_at, source, phone_key`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note`,
   `${BOOKING_BASE}, room_ready_at`,
   BOOKING_BASE,
 ];
 let BOOKING_COLS = COL_LEVELS[0];
-const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_/.test(e.message);
+const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_|host_note|link_sent_at|source|phone_key/.test(e.message);
 
 export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
 
@@ -193,6 +193,144 @@ export async function deleteBooking(id: string) {
   await deleteGuestDocs({ bookingId: id }).catch(() => undefined); // passport / ID photos first (files are not deleted with the row)
   const { error } = await sb().from('bookings').delete().eq('id', id);
   if (error) throw bookingError(error);
+}
+
+// ---------------- guests: notes, history, link sent (20261219000000_team_crm.sql) ----------------
+const NOT_UPDATED = 'The database is not updated yet: run supabase/migrations/20261219000000_team_crm.sql (see README).';
+const missing = (e: { code?: string; message: string }) => e.code === '42703' || e.code === '42P01' || e.code === 'PGRST202' || e.code === 'PGRST205' || /does not exist|schema cache/.test(e.message);
+
+/** The guest's phone, as the database matches guests: the last 9 digits (8 digits or more). */
+export function phoneKey(phone: string): string | null {
+  const d = (phone ?? '').replace(/\D/g, '');
+  return d.length >= 8 ? d.slice(-9) : null;
+}
+
+/** The host sent the guest their link (shown on Today until then). */
+export async function markLinkSent(id: string): Promise<void> {
+  await sb().from('bookings').update({ link_sent_at: new Date().toISOString() }).eq('id', id);
+}
+
+export async function setBookingNote(id: string, note: string): Promise<void> {
+  const { error } = await sb().from('bookings').update({ host_note: note.slice(0, 2000) }).eq('id', id);
+  if (error) throw new Error(missing(error) ? NOT_UPDATED : error.message);
+}
+
+/** Every stay of one guest (same phone), newest first, all of the host's houses. */
+export async function guestHistory(key: string): Promise<Booking[]> {
+  const { data, error } = await sb().from('bookings').select(BOOKING_COLS).eq('phone_key', key).order('check_in_at', { ascending: false }).limit(100);
+  if (error) throw new Error(missing(error) ? NOT_UPDATED : error.message);
+  return (data ?? []) as unknown as Booking[];
+}
+
+/** How many stays each of these guests has had ({} until the SQL file was run). */
+export async function stayCounts(keys: string[]): Promise<Record<string, number>> {
+  const uniq = [...new Set(keys.filter(Boolean))];
+  if (!uniq.length) return {};
+  const { data, error } = await sb().from('bookings').select('phone_key').in('phone_key', uniq).limit(5000);
+  if (error) return {};
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { phone_key: string }[]) out[r.phone_key] = (out[r.phone_key] ?? 0) + 1;
+  return out;
+}
+
+export async function getGuestNote(key: string): Promise<string> {
+  const { data, error } = await sb().from('guest_notes').select('note').eq('phone_key', key).maybeSingle();
+  if (error) throw new Error(missing(error) ? NOT_UPDATED : error.message);
+  return (data?.note as string) ?? '';
+}
+
+export async function setGuestNote(key: string, note: string): Promise<void> {
+  const text = note.trim().slice(0, 2000);
+  const { error } = text
+    ? await sb().from('guest_notes').upsert({ phone_key: key, note: text, updated_at: new Date().toISOString() }, { onConflict: 'owner,phone_key' })
+    : await sb().from('guest_notes').delete().eq('phone_key', key);
+  if (error) throw new Error(missing(error) ? NOT_UPDATED : error.message);
+}
+
+/** "Forget this guest": their past stays (with ID photos) and the note. A stay that has not ended yet is kept. */
+export async function forgetGuest(key: string): Promise<number> {
+  const past = (await guestHistory(key)).filter((b) => Date.parse(b.check_out_at) < Date.now());
+  for (const b of past) await deleteGuestDocs({ bookingId: b.id }).catch(() => undefined);
+  if (past.length) {
+    const { error } = await sb().from('bookings').delete().in('id', past.map((b) => b.id));
+    if (error) throw new Error(error.message);
+  }
+  await sb().from('guest_notes').delete().eq('phone_key', key);
+  return past.length;
+}
+
+// ---------------- calendar sync (iCal) ----------------
+export interface IcalFeed {
+  id: string;
+  property_id: string;
+  url: string;
+  label: string;
+  last_sync_at: string | null;
+  last_error: string;
+  last_count: number | null;
+}
+export async function listFeeds(propertyId: string): Promise<IcalFeed[]> {
+  const { data, error } = await sb().from('ical_feeds').select('id, property_id, url, label, last_sync_at, last_error, last_count').eq('property_id', propertyId).order('created_at');
+  if (error) throw new Error(missing(error) ? NOT_UPDATED : error.message);
+  return (data ?? []) as IcalFeed[];
+}
+export async function addFeed(propertyId: string, url: string): Promise<void> {
+  const u = url.trim().replace(/^webcal:\/\//i, 'https://');
+  if (!/^https:\/\/\S+$/i.test(u)) throw new Error('Paste the calendar link (it starts with https:// or webcal://).');
+  const { error } = await sb().from('ical_feeds').insert({ property_id: propertyId, url: u });
+  if (error) throw new Error(error.code === '23505' ? 'This calendar is already added.' : missing(error) ? NOT_UPDATED : error.message);
+}
+export async function removeFeed(id: string): Promise<void> {
+  const { error } = await sb().from('ical_feeds').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+export interface SyncResult {
+  feed: string;
+  added: number;
+  updated: number;
+  removed: number;
+  error?: string;
+}
+/** Sync a stay's calendars now (the `ical` function). */
+export async function syncFeeds(propertyId: string): Promise<SyncResult[]> {
+  const { data, error } = await sb().functions.invoke('ical', { body: { property_id: propertyId } });
+  if (error) throw new Error('Calendar sync is not set up yet: deploy the ical function (see README).');
+  return ((data as { results?: SyncResult[] })?.results ?? []) as SyncResult[];
+}
+
+// ---------------- team (20261219000000_team_crm.sql) ----------------
+export type TeamInfo =
+  | { role: 'owner'; members: { email: string; since: string }[]; invites: string[] }
+  | { role: 'staff'; owner_email: string };
+/** null: the database is not updated yet (everyone is a host). */
+export async function teamInfo(): Promise<TeamInfo | null> {
+  const { data, error } = await sb().rpc('team_info');
+  if (error) return null;
+  return data as TeamInfo;
+}
+/** After sign-in: join a team this e-mail was invited to. */
+export async function teamAccept(): Promise<'joined' | 'none' | 'has_stays'> {
+  const { data, error } = await sb().rpc('team_accept');
+  if (error) return 'none';
+  return data as 'joined' | 'none' | 'has_stays';
+}
+export async function teamInvite(email: string): Promise<void> {
+  const { error } = await sb().rpc('team_invite', { p_email: email });
+  if (error) throw new Error(missing(error) ? NOT_UPDATED : error.message);
+}
+export async function teamRemove(email: string): Promise<void> {
+  const { error } = await sb().rpc('team_remove', { p_email: email });
+  if (error) throw new Error(error.message);
+}
+export async function teamLeave(): Promise<void> {
+  const { error } = await sb().rpc('team_leave');
+  if (error) throw new Error(error.message);
+}
+
+// ---------------- quick replies (kept on the account, the same on every device) ----------------
+export async function saveQuickReplies(list: string[]): Promise<void> {
+  const { error } = await sb().auth.updateUser({ data: { quickReplies: list.map((x) => x.trim().slice(0, 300)).filter(Boolean).slice(0, 12) } });
+  if (error) throw new Error(error.message);
 }
 
 // ---------------- passport / ID photos (20261216000000_guide_extras.sql) ----------------

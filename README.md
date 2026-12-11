@@ -29,6 +29,7 @@ take_care_app/
    - `20261216000000_guide_extras.sql` (bổ sung từ guide book: khách chấm sao sau khi trả phòng (5★ → link Airbnb/Google/Booking, ít hơn → góp ý riêng cho host), ảnh hộ chiếu / CCCD để đăng ký tạm trú (bucket riêng `guest-docs`, chỉ host xem, tự xoá 7 ngày sau trả phòng), thống kê mới). Sau khi chạy, **deploy lại** `telegram` và `translate`
    - `20261217000000_stats_guests.sql` (thống kê đếm theo khách thay vì theo ngày; ghi lúc khách mở link riêng lần đầu, để host thấy "7/9 khách đã mở link, 5 khách mở trước khi đến")
    - `20261218000000_stats_privacy.sql` (thống kê chỉ còn số tổng: bỏ cột `opened_at` trên lượt khách, host không còn biết *khách nào* đã mở link; không lưu từ khóa giống số điện thoại / email, từ khóa chỉ hiện khi có từ 2 khách tìm; host chỉ đọc qua `host_stats`; lưu 6 tháng thay vì 13)
+   - `20261219000000_team_crm.sql` (nhóm: lễ tân / dọn phòng / đồng quản lý mời bằng email; khách quen nhận ra qua số điện thoại, ghi chú riêng về khách và từng lượt ở, tự xoá 24 tháng sau lần ở cuối; đồng bộ lịch iCal từ Airbnb / Booking.com mỗi 30 phút; thông báo đẩy tự động theo mốc: ngày đến, tối trước khi trả phòng, sau khi trả phòng). Sau khi chạy: **deploy `ical`, deploy lại `push` và `telegram`** (mục "Hôm nay, khách quen, đồng bộ lịch, nhóm")
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.
@@ -96,6 +97,24 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Mỗi lần push lê
   ```
   Chưa cài thì mọi thứ khác vẫn chạy, chỉ là khách không nhận thông báo khi đã đóng trang.
 - Telegram function có thay đổi (nút ⏱, 🚨, nhắc host): cần deploy lại `telegram`.
+
+## Hôm nay, khách quen, đồng bộ lịch, nhóm
+- **Hôm nay** (đầu trang Chỗ ở của tôi): mọi nhà trên một màn: số khách đến / đi / đang ở / yêu cầu đang mở; **Cần làm**: yêu cầu đang mở (sự cố trước), phòng cần báo sẵn sàng, phòng cần kiểm tra sau trả phòng, khách sắp đến (≤ 3 ngày) mà chưa gửi link; rồi danh sách khách đến (hôm nay, ngày mai) và đi hôm nay.
+- **Khách quen**: cùng số điện thoại (8 số trở lên, so 9 số cuối) = cùng một khách ở mọi nhà. Danh sách khách hiện "Khách quen · lần 3"; bấm tên khách → hồ sơ: các lần ở, sao, ghi chú riêng về khách, nút "Xóa dữ liệu khách này". Mỗi lượt ở có thêm ghi chú riêng. Lượt ở và ghi chú tự xoá 24 tháng sau lần ở cuối (cron hằng ngày).
+- **Đồng bộ lịch** (Khách → "Đồng bộ với Airbnb, Booking.com…"): dán link iCal (.ics) của nhà. Mỗi 30 phút, đặt phòng mới thành khách có link riêng (giờ nhận/trả = giờ thường của nhà; tên trống nếu lịch không có, ghi chú = nguồn + link đặt phòng + 4 số cuối điện thoại của Airbnb); đổi ngày thì cập nhật; đặt phòng tương lai biến khỏi lịch (huỷ) thì xoá; trùng ngày với khách đã có thì bỏ qua (khi Airbnb và Booking đồng bộ chéo); khách host đã xoá thì không thêm lại. Ngày "Airbnb (Not available)" / "Blocked" không phải khách. Cài một lần:
+  ```
+  npx supabase functions deploy ical --project-ref <project-ref>
+  ```
+  ```sql
+  insert into private.settings values ('ical_function_url', 'https://<project-ref>.supabase.co/functions/v1/ical')
+  on conflict (key) do update set value = excluded.value;
+  ```
+  (`ical` cần JWT khi host bấm "Đồng bộ ngay"; cron gọi bằng `x-internal-secret` giống `push`.)
+- **Tin nhắn tự động** (web push, khách đã bật thông báo): ngày đến từ 9:00 "Chào mừng, nhận phòng từ 14:00…", tối trước ngày trả phòng từ 19:00 "Ngày mai trả phòng lúc 11:00…", 2 giờ sau trả phòng "Cảm ơn… kỳ nghỉ thế nào?" (mở trang chấm sao: 5★ → link đánh giá công khai, ít hơn → góp ý riêng cho host). Link riêng thì host vẫn tự gửi (Zalo / tin nhắn): Hôm nay nhắc khách nào chưa được gửi.
+- **Nhóm** (nút Nhóm): host mời bằng email; người đó tạo tài khoản / đăng nhập bằng email ấy là vào nhóm. Nhân viên thấy chỗ ở, khách, yêu cầu, ảnh giấy tờ; báo phòng sẵn sàng, trả lời khách, kết nối Telegram riêng (nhận mọi thông báo của host). Không sửa hướng dẫn, không xem thống kê, không xoá chỗ ở, không quản lý nhóm, không đồng bộ lịch. Một tài khoản nhân viên chỉ thuộc một nhóm và không có chỗ ở riêng.
+- **Câu trả lời nhanh** trong hộp yêu cầu: bấm ✎ để sửa (mỗi dòng một câu, tối đa 12), lưu theo tài khoản.
+- **Giờ nghỉ** (Hướng dẫn → Chủ nhà): ví dụ 22:00 → 07:00. Trong giờ đó, thẻ chủ nhà ở tab Liên hệ hiện "Trả lời từ 7:00", và khách vừa nhắn thấy "Chủ nhà đang nghỉ, sẽ trả lời từ 7:00. Việc khẩn xin gọi điện."
+- Kiểm tra tự động (bộ đọc iCal): `cd host-web && npm test`.
 
 ## Nhiều ngôn ngữ
 - Host chọn **English / Tiếng Việt** ở lần đăng nhập đầu (nút 🌐 ở My stays để đổi). Trang host theo ngôn ngữ đó; nhà mới được soạn bằng ngôn ngữ đó.

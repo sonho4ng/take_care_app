@@ -2,7 +2,7 @@
 // Shown at the top of Home. Calling the host / Zalo: the Contact tab (contactHtml).
 import type { Property } from '../../../shared/types';
 import { intlPhone, showPhone, unkeep, type T } from '../../../shared/i18n';
-import { hasHost, perksFor, pickSrc, stayAccess } from '../../../shared/tree';
+import { hasHost, hostAwayUntil, perksFor, pickSrc, stayAccess } from '../../../shared/tree';
 import { I } from './icons';
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -119,7 +119,7 @@ const social = (u: string, base: string) => {
 /** "Contact your host": one card with the host (photo, name, brand) and the ways to reach them:
  *  Call · Zalo · Message (Message only on the Contact tab, where requests can be sent: `ask`).
  *  E-mail and links sit under it as small chips. '' when there is nothing to show. */
-export function contactHtml(p: Property, t: T, ask = false): string {
+export function contactHtml(p: Property, t: T, ask = false, locale?: string): string {
   const i = p.info;
   const phone = intlPhone(i?.phone ?? '');
   const zalo = dial(i?.zalo ?? '');
@@ -137,6 +137,7 @@ export function contactHtml(p: Property, t: T, ask = false): string {
     ? `<img class="av" src="${esc(pickSrc(h.photo, 120))}" alt="">`
     : `<span class="av">${name ? esc(name.slice(0, 1).toUpperCase()) : I.chat}</span>`;
   const number = showPhone(i?.phone || i?.zalo || '');
+  const away = hostAwayUntil(h, p.timeZone ?? '');
   const acts = [
     phone ? `<a class="tcc-act call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span>${esc(t('Call'))}</span></a>` : '',
     zalo ? `<a class="tcc-act zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span>Zalo</span></a>` : '',
@@ -147,7 +148,7 @@ export function contactHtml(p: Property, t: T, ask = false): string {
     ...links.map((l) => `<a class="tcc-chip" href="${esc(l.url)}" target="_blank" rel="noopener" data-sc="info||social_host">${l.icon}<span>${esc(l.name)}</span></a>`),
   ].filter(Boolean);
   return `<section class="tcc-host" aria-label="${esc(t('Contact your host'))}">
-      <div class="tcc-who">${av}<div><b>${esc(name || t('Your host'))}</b><small>${esc(name ? [t('Your host'), brand].filter(Boolean).join(' · ') : '')}</small>${number ? `<small class="num">${esc(number)}</small>` : ''}</div></div>
+      <div class="tcc-who">${av}<div><b>${esc(name || t('Your host'))}</b><small>${esc(name ? [t('Your host'), brand].filter(Boolean).join(' · ') : '')}</small>${number ? `<small class="num">${esc(number)}</small>` : ''}${away ? `<small class="away">${I.moon}<span>${esc(t('Answers from {time}', { time: fmtTime(away, locale) }))}</span></small>` : ''}</div></div>
       ${acts.length ? `<div class="tcc-acts n${acts.length}">${acts.join('')}</div>` : ''}
       ${chips.length ? `<div class="tcc-chips">${chips.join('')}</div>` : ''}
     </section>`;

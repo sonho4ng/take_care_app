@@ -127,6 +127,8 @@ export interface HostProfile {
   website: string;
   facebook: string;
   instagram: string;
+  /** quiet hours ("22:00" → "07:00", the house's time): guests see that the host answers later. null: always answering. */
+  away?: { from: string; to: string } | null;
 }
 
 /** "Good to know": a short info block (power sockets, money, Grab…). Same id in several stays = the same block. */
@@ -179,6 +181,8 @@ export interface Property {
   houseRules: string[];
   /** Google Maps link of the house (else the address is searched) */
   mapUrl: string;
+  /** the house's time zone (IANA); default Asia/Ho_Chi_Minh */
+  timeZone?: string;
   /** How to get here (from the airport, by bus…) */
   arrival: string;
   /** the host (copied to all of the host's stays) */
@@ -226,4 +230,12 @@ export interface Booking {
   review_rating?: number | null;
   review_note?: string;
   reviewed_at?: string | null;
+  /** private note of the host (synced bookings: where it came from, the reservation link) */
+  host_note?: string;
+  /** the host sent the guest their link */
+  link_sent_at?: string | null;
+  /** 'manual' (typed by the host) or 'ical' (from a calendar: Airbnb, Booking.com…) */
+  source?: string;
+  /** last 9 digits of the guest's phone: the same guest across stays */
+  phone_key?: string | null;
 }

@@ -262,6 +262,8 @@ const KEYS = [
   'Privacy',
   'I agree to send photos of our passports / IDs to my host for the residence registration.',
   'Message',
+  'Answers from {time}',
+  'Your host is resting now and will answer from {time}. For something urgent, please call.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -513,6 +515,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Quyền riêng tư',
     'Tôi đồng ý gửi ảnh hộ chiếu / CCCD của chúng tôi cho chủ nhà để khai báo tạm trú.',
     'Nhắn tin',
+    'Trả lời từ {time}',
+    'Chủ nhà đang nghỉ và sẽ trả lời từ {time}. Nếu có việc khẩn, vui lòng gọi điện.',
   ],
   zh: [
     '首页',
@@ -761,6 +765,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '隐私',
     '我同意将我们的护照/身份证照片发送给房东，用于办理住宿登记。',
     '发消息',
+    '{time} 起回复',
+    '房东正在休息，将于 {time} 起回复。如有急事，请直接打电话。',
   ],
   ko: [
     '홈',
@@ -1009,6 +1015,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '개인정보',
     '숙박 신고를 위해 여권/신분증 사진을 호스트에게 보내는 것에 동의합니다.',
     '메시지',
+    '{time}부터 답변',
+    '호스트가 지금 쉬고 있으며 {time}부터 답변합니다. 급한 일은 전화해 주세요.',
   ],
   ja: [
     'ホーム',
@@ -1257,6 +1265,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'プライバシー',
     '宿泊登録のため、パスポート／身分証の写真をホストに送ることに同意します。',
     'メッセージ',
+    '{time} から返信',
+    'ホストは現在休んでいて、{time} から返信します。急ぎの場合はお電話ください。',
   ],
   fr: [
     'Accueil',
@@ -1505,6 +1515,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Confidentialité',
     "J'accepte d'envoyer les photos de nos passeports / pièces d'identité à mon hôte pour la déclaration de séjour.",
     'Message',
+    'Répond à partir de {time}',
+    'Votre hôte se repose et répondra à partir de {time}. En cas d’urgence, appelez-le.',
   ],
 };
 

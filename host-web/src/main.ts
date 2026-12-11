@@ -14,6 +14,7 @@ import {
   getSession,
   listBookings,
   listProperties,
+  listRequests,
   onAuthChange,
   sendPasswordReset,
   setNewPassword,
@@ -26,6 +27,8 @@ import { bindInbox, openInbox, startInbox, stopInbox } from './inbox';
 import { bindRoomButtons, houseSummary, openBookings } from './bookings';
 import { addQuestion, bindEditorActions, closeEditor, editingStayId, emptyProperty, flush, hasUnsavedChanges, openEditor, resizeViewer } from './editor';
 import { openStats } from './stats';
+import { isStaff, loadAccount, openTeam } from './team';
+import { renderToday } from './today';
 import { $, busy, esc, inApp, onTab, setTab, showScreen } from './ui';
 import { fmtWhen, hostLang, hostLangChosen, initHostLang, onHostLang, setHostLang, t, tIn } from './i18n';
 import { saveAccountLang } from './cloud';
@@ -159,6 +162,7 @@ function bindLang() {
 async function goHome() {
   const session = await getSession();
   await ensureHostLang(session);
+  await loadAccount(session);
   startInbox();
   setUrlStay(null);
   showScreen('screen-home');
@@ -180,9 +184,15 @@ async function renderStays() {
   const el = $('stays');
   el.innerHTML = `<p class="muted">${t('Loading…')}</p>`;
   try {
-    const [rows, bookings] = await Promise.all([listProperties(), listBookings().catch(() => null)]);
+    const [rows, bookings, requests] = await Promise.all([listProperties(), listBookings().catch(() => null), listRequests().catch(() => [])]);
+    if (bookings)
+      renderToday(rows, bookings, requests, {
+        openRequest: (id) => openInbox(id),
+        sendLink: (row, b) => void openBookings(row, { send: b, onChange: refreshSoon }),
+        refresh: () => void renderStays(),
+      });
     if (!rows.length) {
-      el.innerHTML = `<div class="empty-state">${t('No stays yet. Tap <b>+ New stay</b> to create your first one.')}</div>`;
+      el.innerHTML = `<div class="empty-state">${t(isStaff() ? 'The host has no stays yet.' : 'No stays yet. Tap <b>+ New stay</b> to create your first one.')}</div>`;
       return;
     }
     el.innerHTML = rows
@@ -275,6 +285,7 @@ function setUrlStay(id: string | null) {
 
 function bindHome() {
   $('btn-stats-all').onclick = () => void showStats(null);
+  $('btn-team').onclick = () => void openTeam();
   $('btn-stats').onclick = () => void showStats(editingStayId());
   $('btn-signout').onclick = async () => {
     stopInbox();
@@ -405,10 +416,11 @@ async function init() {
     return showScreen('screen-auth');
   }
   await ensureHostLang(session);
+  await loadAccount(session);
   startInbox();
   if (sessionStorage.getItem(OPEN_REQUEST) !== null) return goHome();
   const stayId = new URLSearchParams(location.search).get('stay');
-  if (stayId) {
+  if (stayId && !isStaff()) {
     try {
       return openStay(await getProperty(stayId));
     } catch {

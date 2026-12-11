@@ -753,3 +753,13 @@ Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, ph
 - Bỏ tiêu đề "Liên hệ chủ nhà" và "Cần gì không?": thẻ chủ nhà đã nói rõ.
 - "Có gì không hoạt động?" / "Yêu cầu": nhãn mục chữ hoa nhỏ; các nút thành ô biểu tượng tròn, 4 cột, chữ dưới biểu tượng (sự cố: nền đỏ nhạt).
 - Khi khách không gửi yêu cầu được (mã nhà, ngoài ngày ở): chỉ thẻ chủ nhà, không có Nhắn tin.
+
+## 30. Vận hành nhiều nhà: Hôm nay, khách quen (CRM), đồng bộ lịch, nhóm
+Đánh giá trước khi làm: chăm khách 7,5/10, quản lý nhiều nhà 5,5/10, CRM 2,5/10. Làm cả 6 mục:
+1. **Hôm nay**: một màn cho mọi nhà (đến / đi / đang ở / yêu cầu mở; cần làm: yêu cầu, phòng cần dọn / kiểm tra, link chưa gửi; khách đến hôm nay–mai, đi hôm nay). Nút báo phòng sẵn sàng / kiểm tra phòng chuyển hết vào đây (thẻ nhà chỉ còn một dòng ai đang ở).
+2. **Đồng bộ lịch iCal** (function `ical`, cron 30 phút): đặt phòng mới → khách có mã riêng; đổi ngày → cập nhật; huỷ → xoá (chỉ tương lai); trùng ngày → bỏ qua; host xoá → không thêm lại. Bộ đọc trong `_shared/ical.ts`, có kiểm tra tự động (`tests/ical.test.ts`).
+3. **Khách quen**: nhận ra qua 9 số cuối của điện thoại (≥ 8 số); hồ sơ khách (các lần ở ở mọi nhà, sao, ghi chú riêng), ghi chú từng lượt ở, "Xóa dữ liệu khách này"; tự xoá 24 tháng sau lần ở cuối; privacy.html ghi rõ.
+4. **Câu trả lời nhanh** tự sửa (theo tài khoản) + **giờ nghỉ** (hồ sơ chủ nhà, chép sang mọi nhà): khách thấy giờ chủ nhà trả lời lại. Không có tin trả lời tự động giả danh chủ nhà.
+5. **Tin nhắn tự động**: web push theo mốc (ngày đến 9:00, tối trước trả phòng 19:00, 2 giờ sau trả phòng). Vòng đánh giá đã có từ §21 (5★ → đánh giá công khai, < 5★ → góp ý riêng + Telegram). Link riêng không gửi tự động được (không có kênh Zalo/SMS): Hôm nay nhắc gửi, gửi xong tự đánh dấu.
+6. **Nhóm**: mời bằng email, `team_owner()` trong mọi quyền truy cập (lượt khách, yêu cầu, tin nhắn, ảnh giấy tờ, Telegram); nhân viên không sửa hướng dẫn / thống kê / xoá nhà / nhóm / đồng bộ lịch.
+Cần làm trên cloud: chạy `20261219000000_team_crm.sql`, deploy `ical`, deploy lại `push` và `telegram`, thêm `ical_function_url`.

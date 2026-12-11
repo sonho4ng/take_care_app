@@ -91,7 +91,7 @@ export function emptyProperty(name = '', code = '', lang: HostLang = 'en'): Prop
 }
 
 export function emptyHost(): HostProfile {
-  return { name: '', photo: null, brand: '', email: '', website: '', facebook: '', instagram: '' };
+  return { name: '', photo: null, brand: '', email: '', website: '', facebook: '', instagram: '', away: null };
 }
 
 const isImg = (x: any) => !!x && Array.isArray(x.src) && x.src.length > 0;
@@ -107,7 +107,29 @@ export function normalizeHost(raw: any): HostProfile {
     website: str(o.website),
     facebook: str(o.facebook),
     instagram: str(o.instagram),
+    away: o.away && /^\d{1,2}:\d{2}$/.test(o.away.from) && /^\d{1,2}:\d{2}$/.test(o.away.to) ? { from: o.away.from, to: o.away.to } : null,
   };
+}
+
+/** Minutes since midnight of "HH:MM" in a time zone, now. */
+function minutesIn(tz: string, now: Date): number {
+  const [h, m] = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz || 'Asia/Ho_Chi_Minh' }).split(':').map(Number);
+  return (h % 24) * 60 + m;
+}
+const mins = (v: string) => {
+  const [h, m] = v.split(':').map(Number);
+  return h * 60 + m;
+};
+/** The host's quiet hours right now (house time): the time they answer again ("07:00"), else null. */
+export function hostAwayUntil(host: HostProfile | undefined, tz: string, now = new Date()): string | null {
+  const a = host?.away;
+  if (!a) return null;
+  const n = minutesIn(tz, now);
+  const f = mins(a.from);
+  const t = mins(a.to);
+  if (f === t) return null;
+  const inside = f < t ? n >= f && n < t : n >= f || n < t; // over midnight: 22:00 → 07:00
+  return inside ? a.to : null;
 }
 
 /** Number of nights between two "YYYY-MM-DD" dates (0 when unknown). */
