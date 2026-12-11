@@ -747,3 +747,9 @@ Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, ph
 - Thống kê: đoạn giải thích dài gấp lại sau một dòng "Chỉ có số tổng… Không bán, không chia sẻ."
 - Nút "+ Khách mới" dùng biểu tượng như mọi nút khác; email trên thanh đầu căn giữa; nút gọi khách có khoảng cách biểu tượng–số.
 - Trang khách màn rộng: bỏ thanh trống trên ảnh nhà, nút tìm/menu nổi trên ảnh như ở điện thoại.
+
+## 29. Tab Liên hệ đẹp hơn
+- Một thẻ chủ nhà ở đầu: ảnh (hoặc chữ cái đầu), tên, "Chủ nhà của bạn · thương hiệu", số điện thoại; ba nút đều nhau Gọi · Zalo · Nhắn tin (Nhắn tin = hỏi chủ nhà, thay cho nút xanh lớn bên dưới). E-mail, web, Facebook, Instagram thành chip nhỏ dưới thẻ.
+- Bỏ tiêu đề "Liên hệ chủ nhà" và "Cần gì không?": thẻ chủ nhà đã nói rõ.
+- "Có gì không hoạt động?" / "Yêu cầu": nhãn mục chữ hoa nhỏ; các nút thành ô biểu tượng tròn, 4 cột, chữ dưới biểu tượng (sự cố: nền đỏ nhạt).
+- Khi khách không gửi yêu cầu được (mã nhà, ngoài ngày ở): chỉ thẻ chủ nhà, không có Nhắn tin.

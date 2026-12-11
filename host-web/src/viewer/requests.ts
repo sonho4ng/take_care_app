@@ -280,13 +280,12 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         <span class="tx"><b>${esc(c.kind === QUESTION_KIND ? t('Question') : unkeep(property.requests.presets.find((x) => x.id === c.kind)?.label || c.title))}</b><small>${esc(c.note || t('Will be sent when you are back online.'))}</small></span>
         <span class="side"><span class="chip s-wait">${esc(t('Waiting for connection'))}</span></span>
       </div>`;
+    const topHtml = opts.top?.(property) ?? '';
     page.innerHTML = `
       <div class="tcr-body">
         ${opts.notice ? `<p class="tcr-notice">${I.info}<span>${esc(opts.notice)}</span></p>` : ''}
         ${pending.creates.length || pending.messages.length ? `<p class="tcr-notice wait">${I.offline}<span>${esc(t('Will be sent when you are back online.'))}</span></p>` : ''}
-        <h1>${esc(t('Contact your host'))}</h1>
-        ${opts.top?.(property) ?? ''}
-        <h2 class="tcr-first">${esc(t('Need something?'))}</h2>
+        ${topHtml || `<h1>${esc(t('Contact your host'))}</h1>`}
         ${pushCard()}
         ${
           problems.length
@@ -294,8 +293,8 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
                ${others.length ? `<h3 class="tcr-sub">${esc(t('Requests'))}</h3>` : ''}`
             : ''
         }
-        <div class="tcr-grid">${others.map(presetBtn).join('')}</div>
-        <button class="tcr-ask" data-ask>${I.chat}<span>${esc(t('Ask the host a question'))}</span></button>
+        ${others.length ? `<div class="tcr-grid">${others.map(presetBtn).join('')}</div>` : ''}
+        ${topHtml.includes('data-ask') ? '' : `<button class="tcr-ask" data-ask>${I.chat}<span>${esc(t('Ask the host a question'))}</span></button>`}
         ${opts.onStayChange ? `<button class="tcr-ask alt" data-stay>${I.clock}<span>${esc(t('Early check-in, late check-out, luggage…'))}</span></button>` : ''}
         ${error ? `<p class="tcr-error">${esc(error)}</p>` : ''}
         ${open.length || pending.creates.length ? `<h2>${esc(t('Your requests'))}</h2><div class="tcr-list">${pending.creates.map(waitCard).join('')}${open.map(card).join('')}</div>` : ''}

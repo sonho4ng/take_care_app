@@ -258,7 +258,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
           : mode === 'preview'
             ? t('Preview: this is what guests see. Nothing is sent from here.')
             : undefined,
-      top: (x) => contactHtml(x, t),
+      top: (x) => contactHtml(x, t, true),
       onStayChange: stayCard
         ? () => {
             selectTab('home');
@@ -313,7 +313,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
 function contactOnly(p: Property) {
   const pane = app.querySelector<HTMLElement>('[data-pane="requests"]');
   if (!pane) return;
-  pane.innerHTML = `<div class="tcr"><div class="tcr-page"><div class="tcr-body"><h1>${t('Contact your host')}</h1>${contactHtml(p, t)}</div></div></div>`;
+  pane.innerHTML = `<div class="tcr"><div class="tcr-page"><div class="tcr-body">${contactHtml(p, t)}</div></div></div>`;
 }
 
 /** "Showing: English · Change", once, above the tab bar. */

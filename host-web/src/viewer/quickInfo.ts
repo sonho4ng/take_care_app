@@ -116,8 +116,10 @@ const social = (u: string, base: string) => {
   return web(x) || base + x.replace(/^@/, '');
 };
 
-/** "Contact your host": Call / Zalo / e-mail / links, at the top of the Contact tab ('' when the host gave nothing). */
-export function contactHtml(p: Property, t: T): string {
+/** "Contact your host": one card with the host (photo, name, brand) and the ways to reach them:
+ *  Call · Zalo · Message (Message only on the Contact tab, where requests can be sent: `ask`).
+ *  E-mail and links sit under it as small chips. '' when there is nothing to show. */
+export function contactHtml(p: Property, t: T, ask = false): string {
   const i = p.info;
   const phone = intlPhone(i?.phone ?? '');
   const zalo = dial(i?.zalo ?? '');
@@ -128,12 +130,26 @@ export function contactHtml(p: Property, t: T): string {
     { url: social(h?.facebook ?? '', 'https://facebook.com/'), name: 'Facebook', icon: I.social },
     { url: social(h?.instagram ?? '', 'https://instagram.com/'), name: 'Instagram', icon: I.social },
   ].filter((x) => x.url);
-  if (!phone && !zalo && !email && !links.length) return '';
-  return `<section class="tcc-card" aria-label="${esc(t('Contact your host'))}">
-      ${phone ? `<a class="tcc-opt call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span class="tx"><b>${esc(t('Call'))}</b><span>${esc(showPhone(i.phone))}</span></span></a>` : ''}
-      ${zalo ? `<a class="tcc-opt zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span class="tx"><b>Zalo</b><span>${esc(showPhone(i.zalo))}</span></span></a>` : ''}
-      ${email ? `<a class="tcc-opt mail" href="mailto:${esc(email)}" data-sc="info||email_host"><span class="ic" aria-hidden="true">${I.mail}</span><span class="tx"><b>${esc(t('E-mail'))}</b><span>${esc(email)}</span></span></a>` : ''}
-      ${links.map((l) => `<a class="tcc-opt web" href="${esc(l.url)}" target="_blank" rel="noopener" data-sc="info||social_host"><span class="ic" aria-hidden="true">${l.icon}</span><span class="tx"><b>${esc(l.name)}</b><span>${esc(l.url.replace(/^https?:\/\/(www\.)?/i, ''))}</span></span></a>`).join('')}
+  if (!phone && !zalo && !email && !links.length && !ask) return '';
+  const name = h?.name?.trim() || h?.brand?.trim() || '';
+  const brand = h?.name?.trim() && h?.brand?.trim() ? h.brand.trim() : '';
+  const av = h?.photo
+    ? `<img class="av" src="${esc(pickSrc(h.photo, 120))}" alt="">`
+    : `<span class="av">${name ? esc(name.slice(0, 1).toUpperCase()) : I.chat}</span>`;
+  const number = showPhone(i?.phone || i?.zalo || '');
+  const acts = [
+    phone ? `<a class="tcc-act call" href="tel:${esc(phone)}" data-sc="info||call_host"><span class="ic" aria-hidden="true">${I.call}</span><span>${esc(t('Call'))}</span></a>` : '',
+    zalo ? `<a class="tcc-act zalo" href="https://zalo.me/${esc(zalo)}" target="_blank" rel="noopener" data-sc="info||zalo_host"><span class="ic" aria-hidden="true"><b>Zalo</b></span><span>Zalo</span></a>` : '',
+    ask ? `<button type="button" class="tcc-act msg" data-ask><span class="ic" aria-hidden="true">${I.chat}</span><span>${esc(t('Message'))}</span></button>` : '',
+  ].filter(Boolean);
+  const chips = [
+    email ? `<a class="tcc-chip" href="mailto:${esc(email)}" data-sc="info||email_host">${I.mail}<span>${esc(email)}</span></a>` : '',
+    ...links.map((l) => `<a class="tcc-chip" href="${esc(l.url)}" target="_blank" rel="noopener" data-sc="info||social_host">${l.icon}<span>${esc(l.name)}</span></a>`),
+  ].filter(Boolean);
+  return `<section class="tcc-host" aria-label="${esc(t('Contact your host'))}">
+      <div class="tcc-who">${av}<div><b>${esc(name || t('Your host'))}</b><small>${esc(name ? [t('Your host'), brand].filter(Boolean).join(' · ') : '')}</small>${number ? `<small class="num">${esc(number)}</small>` : ''}</div></div>
+      ${acts.length ? `<div class="tcc-acts n${acts.length}">${acts.join('')}</div>` : ''}
+      ${chips.length ? `<div class="tcc-chips">${chips.join('')}</div>` : ''}
     </section>`;
 }
 

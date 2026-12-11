@@ -196,21 +196,6 @@
 
 /* floating "call the host" button, bottom right, above the tab bar */
 /* Contact tab: Call / Zalo / e-mail first */
-.tcc-card { --tcc-green: #12a150; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 6px; }
-.tcc-card .tcc-opt { background: #fff; border: 1px solid var(--tc-line); }
-.tcc-card .tcc-opt.web, .tcc-card .tcc-opt.mail { grid-column: 1 / -1; }
-.tcc-card .tcc-opt { min-width: 0; padding: 10px; gap: 10px; }
-.tcc-card .tcc-opt .tx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; letter-spacing: 0; }
-.tcr-body h2.tcr-first { margin-top: 24px; margin-bottom: 4px; }
-.tcc-opt { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 12px; text-decoration: none; color: var(--tc-ink) !important; }
-.tcc-opt:hover, .tcc-opt:active { background: var(--tc-bg); }
-.tcc-opt .ic { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 19px; }
-.tcc-opt.call .ic { background: var(--tcc-green); }
-.tcc-opt.zalo .ic { background: #0068ff; border-radius: 12px; }
-.tcc-opt.zalo .ic b { font-size: 11.5px; font-weight: 800; letter-spacing: -.01em; }
-.tcc-opt .tx { display: flex; flex-direction: column; min-width: 0; }
-.tcc-opt .tx b { font-size: 15px; font-weight: 650; }
-.tcc-opt .tx span { font-size: 13.5px; color: var(--tc-ink-3); letter-spacing: .02em; }
 
 /* ---------- problems, expected time, "is everything OK?", notifications ---------- */
 .tcr-sub { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 15px; font-weight: 650; color: var(--tc-ink-2); }
@@ -232,9 +217,6 @@
 .tcr-scroll .tcr-push { margin-top: 14px; }
 /* stay changes: a quieter button under "Ask the host" */
 .tcr-ask.alt { background: var(--tc-card) !important; color: var(--tc-accent-ink) !important; border: 1px solid var(--tc-accent-line); box-shadow: none; margin-top: 10px; font-weight: 600; }
-.tcc-opt.mail .ic { background: #6b7280; }
-.tcc-opt.web .ic { background: var(--tc-accent); }
-.tcc-opt .tx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tcf-tips h2 .tcv-chip { background: #fef9c3; color: #a16207; }
 
 
