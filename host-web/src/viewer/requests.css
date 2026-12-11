@@ -19,7 +19,7 @@
 .tcr button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; padding: 0; }
 .tcr-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tcr-body { flex: 1; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 24px) 16px 28px; max-width: 760px; width: 100%; margin: 0 auto; }
-.tcr-body h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.tcr-body h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 .tcr-body h2 { margin: 28px 0 12px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
 .tcr-muted { color: var(--tc-ink-3); font-size: 14.5px; margin: 0 0 18px; }
 .tcr-notice { display: flex; gap: 8px; align-items: flex-start; background: #fff; border: 1px solid var(--tc-line); color: var(--tc-ink-2); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin: 0 0 18px; }
@@ -247,3 +247,37 @@
 /* request buttons: more room for the label (two-word labels on one line on a 360–390 px phone) */
 .tcr-preset { padding: 10px !important; gap: 9px; }
 .tcr-preset .ic { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; font-size: 17px; }
+
+/* ---------- compact, picture-first (plan §25) ---------- */
+/* FAQ: folded groups in one card each, questions as rows */
+.tcf-head h1 { font-size: 22px; margin-bottom: 10px; }
+details.tcf-group { margin-top: 10px; background: var(--tc-card); border: 1px solid var(--tc-line); border-radius: 14px; overflow: hidden; }
+.tcf-group > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-weight: 650; font-size: 15px; }
+.tcf-group > summary::-webkit-details-marker { display: none; }
+.tcf-group > summary .tcv-chip { width: 30px; height: 30px; flex-basis: 30px; border-radius: 9px; font-size: 16px; }
+.tcf-group > summary .nm { flex: 1; min-width: 0; }
+.tcf-group > summary small { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--tc-bg); color: var(--tc-ink-3); font-size: 12px; font-weight: 600; text-align: center; }
+.tcf-group > summary > svg.i { color: var(--tc-ink-3); font-size: 17px; transition: transform .2s; }
+.tcf-group[open] > summary > svg.i { transform: rotate(180deg); }
+.tcf-pinned > summary .tcv-chip { background: #fff4dc; color: #b26a00; }
+.tcf-rules > summary .tcv-chip { background: #fdecec; color: #c0392b; }
+.tcf-tips > summary .tcv-chip { background: #fef9c3; color: #a16207; }
+.tcf-list { border-top: 1px solid var(--tc-line); }
+.tcf-list .tcf-q { border: 0; border-radius: 0; margin: 0; box-shadow: none; }
+.tcf-list .tcf-q + .tcf-q { border-top: 1px solid var(--tc-line); }
+.tcf-list .tcf-q summary { padding: 11px 12px 11px 14px; font-size: 14.5px; }
+.tcf-list .tcf-q summary .tx { font-weight: 550; }
+.tcf-rules .tcf-list ul { border: 0; box-shadow: none; border-radius: 0; padding: 2px 14px; }
+.tcf-rules .tcf-list li { font-size: 14.5px; font-weight: 550; padding: 9px 0; }
+.tcf-ask { margin-top: 18px; padding: 14px; display: flex; align-items: center; gap: 12px; text-align: left; box-shadow: none; }
+.tcf-ask p { flex: 1; margin: 0; font-size: 14px; }
+.tcf-ask button { padding: 10px 14px; font-size: 14px; }
+
+/* Nearby: icons instead of labelled buttons, 2 lines of text (tap for more) */
+.tcn-card { padding: 10px; }
+.tcn-icons { display: flex; gap: 6px; flex: 0 0 auto; align-self: center; }
+.tcn-icons a { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--tc-line); background: #fff; color: var(--tc-accent-ink); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.tcn-icons a:active { background: var(--tc-accent-soft); }
+.tcn-desc { margin: 8px 0 0 !important; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.tcn-desc.open { display: block; -webkit-line-clamp: unset; }
+.tcn-acts { margin-top: 10px; }

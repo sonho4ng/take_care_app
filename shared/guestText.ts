@@ -257,6 +257,8 @@ const KEYS = [
   'Contact',
   'Menu',
   'Tap a dot on the photo to see what is there',
+  'Tap a dot to explore',
+  'From your host',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -503,6 +505,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Liên hệ',
     'Menu',
     'Bấm vào chấm trên ảnh để xem chỗ đó có gì',
+    'Bấm vào chấm để xem',
+    'Lời nhắn của chủ nhà',
   ],
   zh: [
     '首页',
@@ -746,6 +750,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '联系',
     '菜单',
     '点击照片上的圆点，查看那里有什么',
+    '点击圆点查看',
+    '房东留言',
   ],
   ko: [
     '홈',
@@ -989,6 +995,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '연락',
     '메뉴',
     '사진의 점을 누르면 그곳에 무엇이 있는지 볼 수 있어요',
+    '점을 눌러 둘러보기',
+    '호스트의 메시지',
   ],
   ja: [
     'ホーム',
@@ -1232,6 +1240,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '連絡',
     'メニュー',
     '写真の点をタップすると、そこに何があるか見られます',
+    '点をタップして見る',
+    'ホストからのメッセージ',
   ],
   fr: [
     'Accueil',
@@ -1475,6 +1485,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Contact',
     'Menu',
     'Touchez un point sur la photo pour voir ce qu’il y a',
+    'Touchez un point pour explorer',
+    'Le mot de votre hôte',
   ],
 };
 

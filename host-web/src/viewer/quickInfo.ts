@@ -45,33 +45,33 @@ export function quickInfoHtml(p: Property, t: T, locale?: string): string {
         : t('Your stay has ended, so the door code and Wi-Fi password are no longer shown. You can still call your host.');
     items.push(`<div class="tcq-item tcq-lock"><span class="tcq-ic">${I.key}</span><p>${esc(msg)}</p></div>`);
   }
+  // Wi-Fi and door code: two tiles side by side (tap the copy button); dates on one line under them
+  const tiles: string[] = [];
   if (i.wifiName || i.wifiPassword) {
-    items.push(`<div class="tcq-item">
-      <span class="tcq-ic">${I.wifi}</span>
-      <div class="tcq-tx"><small>${esc(t('Wi-Fi'))}</small><div class="tcq-grid">
-        ${i.wifiName ? `<div class="tcq-row"><span class="k">${esc(t('Network'))}</span><b>${esc(i.wifiName)}</b>${copyBtn(i.wifiName, t, 'copy_wifi')}</div>` : ''}
-        ${i.wifiPassword ? `<div class="tcq-row"><span class="k">${esc(t('Password'))}</span><b class="mono">${esc(i.wifiPassword)}</b>${copyBtn(i.wifiPassword, t, 'copy_wifi')}</div>` : ''}
-      </div></div></div>`);
+    const v = i.wifiPassword || i.wifiName;
+    tiles.push(`<div class="tcq-tile">
+      <span class="tcq-tl">${I.wifi}<small>${esc(t('Wi-Fi'))}</small>${copyBtn(v, t, 'copy_wifi')}</span>
+      <b class="${i.wifiPassword ? 'mono' : ''}">${esc(v)}</b>
+      ${i.wifiPassword && i.wifiName ? `<span class="tcq-sub">${esc(i.wifiName)}</span>` : ''}
+    </div>`);
   }
-  if (i.doorCode) {
-    items.push(`<div class="tcq-item">
-      <span class="tcq-ic">${I.key}</span>
-      <div class="tcq-tx"><small>${esc(t('Door code'))}</small><div class="tcq-row"><b class="mono big">${esc(i.doorCode)}</b>${copyBtn(i.doorCode, t, 'copy_door')}</div></div></div>`);
-  }
+  if (i.doorCode)
+    tiles.push(`<div class="tcq-tile">
+      <span class="tcq-tl">${I.key}<small>${esc(t('Door code'))}</small>${copyBtn(i.doorCode, t, 'copy_door')}</span>
+      <b class="mono big">${esc(i.doorCode)}</b>
+    </div>`);
+  if (tiles.length) items.push(`<div class="tcq-tiles${tiles.length === 1 ? ' one' : ''}">${tiles.join('')}</div>`);
   if (i.checkIn || i.checkOut || i.checkInDate || i.checkOutDate) {
-    const cell = (label: string, d: string, tm: string) =>
-      d || tm
-        ? `<div><small>${esc(t(label))}</small>${d ? `<b>${esc(day(d, locale))}</b>${tm ? `<span class="tcq-hm">${esc(time(tm, locale))}</span>` : ''}` : `<b>${esc(time(tm, locale))}</b>`}</div>`
-        : '';
-    items.push(`<div class="tcq-item">
-      <span class="tcq-ic">${I.clock}</span>
-      <div class="tcq-tx tcq-times">
-        ${cell('Check-in', i.checkInDate, i.checkIn)}
-        ${cell('Check-out', i.checkOutDate, i.checkOut)}
-      </div></div>`);
+    const when = (d: string, tm: string) =>
+      [d ? esc(day(d, locale)) : '', tm ? `<em>${esc(time(tm, locale))}</em>` : ''].filter(Boolean).join(' ');
+    items.push(`<div class="tcq-dates">${I.calendar}
+      <span><small>${esc(t('Check-in'))}</small>${when(i.checkInDate, i.checkIn)}</span>
+      ${I.next}
+      <span><small>${esc(t('Check-out'))}</small>${when(i.checkOutDate, i.checkOut)}</span>
+    </div>`);
   }
   if (i.note.trim()) items.push(`<div class="tcq-item tcq-note"><span class="tcq-ic">${I.info}</span><p>${esc(unkeep(i.note))}</p></div>`);
-  return items.length ? `<section class="tcq">${items.join('')}</section>` : '';
+  return items.length ? `<section class="tcq tcq2">${items.join('')}</section>` : '';
 }
 
 /** Gifts for the guest (some only for longer stays): a quiet card near the bottom of Home. */
@@ -80,15 +80,13 @@ export function perksHtml(p: Property, t: T): string {
   if (!perks.length) return '';
   // with a booking code: only the gifts for this guest's nights; else each gift says from how many nights
   const showMin = p.codeKind !== 'booking';
-  return `<section class="tcq tcq-flat"><div class="tcq-item tcq-perks">
-      <span class="tcq-ic gift">${I.gift}</span>
-      <div class="tcq-tx"><small>${esc(t('Gifts for you'))}</small><ul>${perks
-        .map((x) => {
-          const url = /^https?:\/\//i.test(x.url.trim()) ? x.url.trim() : '';
-          const txt = esc(unkeep(x.text));
-          return `<li>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${txt}</a>` : txt}${showMin && x.minNights > 1 ? ` <em>${esc(t('stays of {n}+ nights', { n: x.minNights }))}</em>` : ''}</li>`;
-        })
-        .join('')}</ul></div></div></section>`;
+  return `<div class="tcv-gifts">${perks
+    .map((x) => {
+      const url = /^https?:\/\//i.test(x.url.trim()) ? x.url.trim() : '';
+      const txt = `${I.gift}<span>${esc(unkeep(x.text))}${showMin && x.minNights > 1 ? ` <em>${esc(t('stays of {n}+ nights', { n: x.minNights }))}</em>` : ''}</span>`;
+      return url ? `<a class="tcv-gift" href="${esc(url)}" target="_blank" rel="noopener">${txt}</a>` : `<span class="tcv-gift">${txt}</span>`;
+    })
+    .join('')}</div>`;
 }
 
 /** The host under the welcome: photo (or initial), name, brand. */

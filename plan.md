@@ -710,3 +710,16 @@ Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, ph
 - Nhờ 3–5 người chưa dùng bao giờ làm 5 việc (Wi-Fi, mở cửa, máy giặt, xin khăn, trả phòng) để đo lại.
 - Video hướng dẫn trong `media/` quay giao diện cũ (nút gọi nổi, tab Yêu cầu): cần quay lại.
 
+## 25. Trang khách gọn hơn: ít chữ, nhiều hình (sau §24, vẫn thấy nhiều thông tin)
+
+### Đã làm
+1. **Phòng / đồ vật = ô vuông** (3 cột trên điện thoại, 4 cột màn hình rộng): có ảnh thì ảnh phủ kín ô, tên in trên ảnh; không ảnh thì icon + tên. Bỏ dòng "5 inside · 2 Q&A".
+2. **Thông tin nhanh**: 2 ô cạnh nhau (Wi-Fi: mật khẩu to, tên mạng nhỏ; Mã cửa) có nút copy, và 1 dòng ngày giờ "Nhận → Trả".
+3. **Lời chào + mô tả nhà + chủ nhà** gộp thành một dòng gập (ảnh + tên chủ nhà); bấm mới hiện chữ.
+4. **Quà**: chip nhỏ thay cho khung.
+5. **"Bấm vào chấm"**: chip nhỏ nằm trên ảnh, ẩn sau lần bấm đầu.
+6. **Trang đồ vật**: "Xem vị trí trong …" thành nút ghim nhỏ cạnh tên.
+7. **Hỏi đáp**: mỗi khu vực (và Nội quy, Good to know) là một nhóm gập có số đếm; "Câu hỏi thường gặp" mở sẵn; khi tìm thì mở hết. Câu hỏi là các dòng trong một thẻ, bỏ dòng phụ (tên đồ vật) trừ khi đang tìm.
+8. **Xung quanh**: Chỉ đường / Gọi / Website thành nút icon tròn cạnh tên; mô tả 2 dòng (bấm để xem hết); bỏ địa chỉ (đã có nút chỉ đường) và dòng "Chủ nhà giới thiệu".
+9. **Liên hệ**: bỏ câu giải thích dưới "Cần gì không?". Tiêu đề các tab cùng cỡ (22 px).
+

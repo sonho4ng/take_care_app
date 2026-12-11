@@ -287,7 +287,6 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
         <h1>${esc(t('Contact your host'))}</h1>
         ${opts.top?.(property) ?? ''}
         <h2 class="tcr-first">${esc(t('Need something?'))}</h2>
-        <p class="tcr-muted">${esc(t('Tap a request and your host will be notified right away.'))}</p>
         ${pushCard()}
         ${
           problems.length

@@ -79,7 +79,7 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
     };
     const item = (e: Entity, f: Entity['faqs'][number], caption: string) => `
       <details class="tcf-q" data-sv="faq|${f.id}|view" data-so="faq|${f.id}|open">
-        <summary><span class="tx">${esc(unkeep(f.question))}${caption ? `<small>${esc(caption)}</small>` : ''}</span>${I.down}</summary>
+        <summary><span class="tx">${esc(unkeep(f.question))}${caption && tokens.length ? `<small>${esc(caption)}</small>` : ''}</span>${I.down}</summary>
         <div class="tcf-a">${rich(f.answer, t)}</div>
         ${e.id !== p.root.id ? `<button class="tcf-show" data-show="${e.id}" data-faq="${f.id}" data-sc="faq|${f.id}|show">${I.pin}${esc(t('Show on the photo'))}</button>` : ''}
       </details>`;
@@ -92,10 +92,11 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       .filter(({ r }) => r.trim())
       .filter(({ r, o }) => !tokens.length || tokens.every((x) => norm(`${r} ${o}`).includes(x)));
     let count = rules.length;
+    /** One folded group: icon, name, count; open while searching (or when asked). */
+    const group = (cls: string, icon: string, name: string, n: number, inner: string, open = false) =>
+      `<details class="tcf-group ${cls}"${open || tokens.length ? ' open' : ''}><summary><span class="tcv-chip">${icon}</span><span class="nm">${esc(name)}</span><small>${n}</small>${I.down}</summary><div class="tcf-list">${inner}</div></details>`;
     if (rules.length)
-      html += `<section class="tcf-group tcf-rules"><h2><span class="tcv-chip">${I.rules}</span>${esc(t('House rules'))}</h2><ul>${rules
-        .map(({ r }) => `<li>${I.ban}<span>${rich(r, t)}</span></li>`)
-        .join('')}</ul></section>`;
+      html += group('tcf-rules', I.rules, t('House rules'), rules.length, `<ul>${rules.map(({ r }) => `<li>${I.ban}<span>${rich(r, t)}</span></li>`).join('')}</ul>`);
     // good to know (power sockets, money, Grab…): after the house rules
     const tips = (p.tips ?? [])
       .map((x, i) => ({ x, o: orig.tips?.[i] }))
@@ -103,14 +104,20 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       .filter(({ x, o }) => !tokens.length || tokens.every((k) => norm(`${x.title} ${x.text} ${o?.title ?? ''} ${o?.text ?? ''}`).includes(k)));
     count += tips.length;
     if (tips.length)
-      html += `<section class="tcf-group tcf-tips"><h2><span class="tcv-chip">${I.tip}</span>${esc(t('Good to know'))}</h2>${tips
-        .map(
-          ({ x }) => `<details class="tcf-q"${tokens.length ? ' open' : ''}>
+      html += group(
+        'tcf-tips',
+        I.tip,
+        t('Good to know'),
+        tips.length,
+        tips
+          .map(
+            ({ x }) => `<details class="tcf-q"${tokens.length ? ' open' : ''}>
             <summary><span class="tx">${esc(unkeep(x.title || x.text.slice(0, 60)))}</span>${I.down}</summary>
             <div class="tcf-a">${rich(x.text, t)}</div>
           </details>`,
-        )
-        .join('')}</section>`;
+          )
+          .join(''),
+      );
     const pinned: string[] = [];
     // one group per area: the house itself ("General"), then each room / place right under the house
     const groups = new Map<string, { area: Entity; items: string[] }>();
@@ -127,10 +134,11 @@ export function mountFaq(host: HTMLElement, initial: Property, opts: Options) {
       groups.set(area.id, g);
       for (const f of rest) g.items.push(item(e, f, sub(e, area.id)));
     });
-    if (pinned.length) html += `<section class="tcf-group tcf-pinned"><h2><span class="tcv-chip">${I.star}</span>${esc(t('Common questions'))}</h2>${pinned.join('')}</section>`;
+    // the host's starred questions first and open; every area folded with its count
+    if (pinned.length) html += group('tcf-pinned', I.star, t('Common questions'), pinned.length, pinned.join(''), true);
     for (const { area, items } of groups.values()) {
       const isHouse = area.id === p.root.id;
-      html += `<section class="tcf-group"><h2><span class="tcv-chip">${isHouse ? I.home : typeIcon(area.type)}</span>${esc(isHouse ? t('General') : unkeep(area.name))}</h2>${items.join('')}</section>`;
+      html += group('', isHouse ? I.home : typeIcon(area.type), isHouse ? t('General') : unkeep(area.name), items.length, items.join(''));
     }
     if (tokens.length) opts.onSearch?.(query, count > 0);
     if (!count) html += `<p class="tcf-none">${esc(t(tokens.length ? 'Nothing found.' : 'No questions yet.'))}</p>`;

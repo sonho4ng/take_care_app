@@ -56,7 +56,6 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T; 
   host.innerHTML = `<div class="tcf tcn">
       <header class="tcf-head">
         <h1>${esc(t('Nearby'))}</h1>
-        <p class="tcn-sub">${esc(t('Recommended by your host'))}</p>
         <div class="tcn-chips" role="tablist"></div>
       </header>
       <div class="tcf-body"></div>
@@ -79,21 +78,20 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T; 
           <div class="tcn-tx">
             <b>${esc(unkeep(n.name))}</b>
             ${meta.length ? `<small class="tcn-meta">${meta.join('<i aria-hidden="true">·</i>')}</small>` : ''}
-            ${n.address ? `<small class="tcn-addr">${esc(n.address)}</small>` : ''}
           </div>
+          ${
+            map || phone || web
+              ? `<div class="tcn-icons">
+            ${map ? `<a href="${esc(map)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|directions" aria-label="${esc(t('Directions'))}" title="${esc(t('Directions'))}">${I.directions}</a>` : ''}
+            ${phone ? `<a href="tel:${esc(phone)}" data-sc="nearby|${n.id}|call" aria-label="${esc(t('Call'))}" title="${esc(t('Call'))}">${I.call}</a>` : ''}
+            ${web ? `<a href="${esc(web)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|website" aria-label="${esc(t('Website'))}" title="${esc(t('Website'))}">${I.external}</a>` : ''}
+          </div>`
+              : ''
+          }
         </div>
         ${tags.length ? `<div class="tcn-tags">${tags.map((x) => `<span>${esc(unkeep(x))}</span>`).join('')}</div>` : ''}
-        ${n.description ? `<p>${rich(n.description, t)}</p>` : ''}
-        ${
-          map || phone || web || book
-            ? `<div class="tcn-acts">
-          ${map ? `<a href="${esc(map)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|directions">${I.directions}<span>${esc(t('Directions'))}</span></a>` : ''}
-          ${phone ? `<a href="tel:${esc(phone)}" data-sc="nearby|${n.id}|call">${I.call}<span>${esc(t('Call'))}</span></a>` : ''}
-          ${web ? `<a href="${esc(web)}" target="_blank" rel="noopener" data-sc="nearby|${n.id}|website">${I.external}<span>${esc(t('Website'))}</span></a>` : ''}
-          ${book ? `<button class="tcn-book" data-book="${esc(n.id)}" data-sc="nearby|${n.id}|book">${I.book}<span>${esc(t('Ask host to book'))}</span></button>` : ''}
-        </div>`
-            : ''
-        }
+        ${n.description ? `<p class="tcn-desc" data-more>${rich(n.description, t)}</p>` : ''}
+        ${book ? `<div class="tcn-acts"><button class="tcn-book" data-book="${esc(n.id)}" data-sc="nearby|${n.id}|book">${I.book}<span>${esc(t('Ask host to book'))}</span></button></div>` : ''}
       </article>`;
   };
 
@@ -128,6 +126,9 @@ export function mountNearby(host: HTMLElement, initial: Property, opts: { t: T; 
       showCopied(copy, t);
       return;
     }
+    // descriptions show 2 lines; a tap shows the rest
+    const more = el.closest<HTMLElement>('[data-more]');
+    if (more && !el.closest('a, button')) return void more.classList.toggle('open');
     const book = el.closest<HTMLElement>('[data-book]');
     if (book) {
       const n = p.nearby.find((x) => x.id === book.dataset.book);
