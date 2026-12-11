@@ -28,6 +28,7 @@ take_care_app/
    - `20261215000000_checkout.sql` (trả phòng: danh sách việc trước khi đi, nút "Tôi đã trả phòng", host kiểm tra phòng, đồ bỏ quên trong 7 ngày). Sau khi chạy, **deploy lại** `telegram` và `push`
    - `20261216000000_guide_extras.sql` (bổ sung từ guide book: khách chấm sao sau khi trả phòng (5★ → link Airbnb/Google/Booking, ít hơn → góp ý riêng cho host), ảnh hộ chiếu / CCCD để đăng ký tạm trú (bucket riêng `guest-docs`, chỉ host xem, tự xoá 7 ngày sau trả phòng), thống kê mới). Sau khi chạy, **deploy lại** `telegram` và `translate`
    - `20261217000000_stats_guests.sql` (thống kê đếm theo khách thay vì theo ngày; ghi lúc khách mở link riêng lần đầu, để host thấy "7/9 khách đã mở link, 5 khách mở trước khi đến")
+   - `20261218000000_stats_privacy.sql` (thống kê chỉ còn số tổng: bỏ cột `opened_at` trên lượt khách, host không còn biết *khách nào* đã mở link; không lưu từ khóa giống số điện thoại / email, từ khóa chỉ hiện khi có từ 2 khách tìm; host chỉ đọc qua `host_stats`; lưu 6 tháng thay vì 13)
 3. **Authentication → URL Configuration**: Site URL = địa chỉ web host; Redirect URLs thêm địa chỉ đó và `http://localhost:5173/`.
 4. Thử nghiệm chưa có SMTP riêng: **Authentication → Sign In / Providers → Email** → tắt **Confirm email**.
 5. Điền Project URL + publishable key vào `host-web/.env.production` và `guest-app/.env`. Hai giá trị này được phép công khai.

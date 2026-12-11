@@ -2,6 +2,7 @@
 // Numbers are totals only: each phone counts once per item per code, i.e. per guest (see 20261217000000_stats_guests.sql);
 // the per-day chart counts guests who opened the guide that day. Key numbers come from the bookings:
 // how many guests opened their link (and before arriving), their stars, and how often they had to call.
+// Nothing here shows what one guest did: link openings are totals per check-in day (20261218000000_stats_privacy.sql).
 import type { Booking, Entity, NearbyKind } from '../../shared/types';
 import { LANGS } from '../../shared/i18n';
 import { walk } from '../../shared/tree';
@@ -33,6 +34,8 @@ interface Data {
   stats: StatsResult;
   /** the same totals for the period before (e.g. the 30 days before the last 30) */
   prev: StatsResult['totals'];
+  /** personal links opened, per check-in day, for both periods (undefined: database not updated yet) */
+  links: StatsResult['links'];
   requests: RequestStat[];
   /** bookings of both periods; null: no bookings table */
   bookings: Booking[] | null;
@@ -83,7 +86,7 @@ async function load() {
       listBookings(propertyId ?? undefined, new Date(startMs(period * 2))).catch(() => null),
     ]);
     if (seq !== loadSeq) return;
-    data = { stats, prev: minus(both.totals, stats.totals), requests, bookings };
+    data = { stats, prev: minus(both.totals, stats.totals), links: both.links, requests, bookings };
   } catch (e) {
     if (seq !== loadSeq) return;
     error = (e as Error).message;
@@ -128,7 +131,14 @@ function label(views: number, clicks: number): string {
 const rate = (views: number, clicks: number) => (views ? pct(Math.min(1, clicks / views)) : '—');
 
 /** The key numbers of one period: [from, to) in ms. */
-function keyNumbers(totals: StatsResult['totals'], bookings: Booking[] | null, ids: Set<string>, from: number, to: number) {
+function keyNumbers(
+  totals: StatsResult['totals'],
+  links: StatsResult['links'],
+  bookings: Booking[] | null,
+  ids: Set<string>,
+  from: number,
+  to: number,
+) {
   let guests = 0;
   let viaBooking = 0;
   let called = 0;
@@ -142,14 +152,22 @@ function keyNumbers(totals: StatsResult['totals'], bookings: Booking[] | null, i
   const inRange = (iso: string | null | undefined) => !!iso && Date.parse(iso) >= from && Date.parse(iso) < to;
   const mine = (bookings ?? []).filter((b) => ids.has(b.property_id));
   const arrived = mine.filter((b) => inRange(b.check_in_at));
-  const opened = arrived.filter((b) => b.opened_at);
+  // totals per check-in day: the same days as the arrivals above, so "opened / arrived" compares like with like
+  let opened = 0;
+  let openedBefore = 0;
+  for (const x of links ?? []) {
+    const day = new Date(`${x.d}T00:00`).getTime();
+    if (!ids.has(x.p) || day < from || day >= to) continue;
+    if (x.e === 'opened') opened += x.n;
+    else openedBefore += x.n;
+  }
   return {
     guests,
     viaBooking,
     called,
     arrivals: arrived.length,
-    opened: opened.length,
-    openedBefore: opened.filter((b) => Date.parse(b.opened_at!) < Date.parse(b.check_in_at)).length,
+    opened: Math.min(opened, arrived.length),
+    openedBefore: Math.min(openedBefore, arrived.length),
     reviews: mine.filter((b) => b.review_rating && inRange(b.reviewed_at)),
   };
 }
@@ -161,7 +179,7 @@ function render() {
   const head = `
     <button type="button" class="modal-x" data-st-close title="${esc(t('Close'))}">${H.close}</button>
     <h2>${t('Statistics')}</h2>
-    <p class="muted small">${esc(t('Numbers are guests: each guest counts once per item, however many days they stay. Your own preview, your own visits to a guest link and the demo are not counted.'))}</p>
+    <p class="muted small">${esc(t('Numbers are guests: each guest counts once per item, however many days they stay. Your own preview, your own visits to a guest link and the demo are not counted. Only totals, never what one guest did; searches show once 2 guests made them; kept 6 months. Use them to improve your guide, not to sell or share.'))}</p>
     <div class="row wrap st-filters">
       <select id="st-stay"><option value="">${esc(t('All stays'))}</option>${rows
         .map((r) => `<option value="${r.id}" ${r.id === propertyId ? 'selected' : ''}>${esc(r.data.name || r.code)}</option>`)
@@ -206,11 +224,11 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
   // 1. overview: the numbers a host acts on first, compared with the period before
   const ids = new Set(shown.map((r) => r.id));
   const now = Date.now();
-  const cur = keyNumbers(d.stats.totals, d.bookings, ids, startMs(period), now);
-  const prev = keyNumbers(d.prev, d.bookings, ids, startMs(period * 2), startMs(period));
+  const cur = keyNumbers(d.stats.totals, d.links, d.bookings, ids, startMs(period), now);
+  const prev = keyNumbers(d.prev, d.links, d.bookings, ids, startMs(period * 2), startMs(period));
   // before 20261217000000_stats_guests.sql guests were counted per day: no comparison with that
   const comparable = prev.guests > 0;
-  const hasOpened = !d.bookings || d.bookings.every((b) => b.opened_at !== undefined);
+  const hasOpened = d.links !== undefined;
   const vs = esc(t('vs the {n} days before', { n: period }));
   const delta = (a: number | null, b: number | null, unit: '' | 'pp' | 'star' = '') => {
     if (a == null || b == null) return '';
@@ -226,7 +244,7 @@ function sections(shown: PropertyRow[], d: NonNullable<typeof data>): string {
   const linkTile = !d.bookings
     ? ''
     : !hasOpened
-      ? key('—', t('Guests who opened their link'), esc(t('Run supabase/migrations/20261217000000_stats_guests.sql to see this.')), '')
+      ? key('—', t('Guests who opened their link'), esc(t('Run supabase/migrations/20261218000000_stats_privacy.sql to see this.')), '')
       : key(
           cur.arrivals ? `${cur.opened}/${cur.arrivals}` : '—',
           t('Guests who opened their link'),
@@ -463,7 +481,7 @@ function exportCsv(shown: PropertyRow[], d: NonNullable<typeof data>) {
     lines.push([stayOf.get(x.p), x.k, item, x.e, x.n].map(cell).join(','));
   }
   const ids = new Set(shown.map((r) => r.id));
-  const k = keyNumbers(d.stats.totals, d.bookings, ids, startMs(period), Date.now());
+  const k = keyNumbers(d.stats.totals, d.links, d.bookings, ids, startMs(period), Date.now());
   const ratings = k.reviews.map((b) => b.review_rating!);
   for (const [item, n] of [
     ['guests who opened the guide', k.guests],

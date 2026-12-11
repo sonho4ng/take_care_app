@@ -501,12 +501,19 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
   4. **Hỏi đáp**: câu được mở nhiều nhất (gợi ý: ghim lên đầu hoặc đưa vào Thông tin nhanh).
   5. **Khách tìm mà không thấy**: danh sách từ khóa và số lần, nút **+ Thêm câu hỏi** điền sẵn từ khóa.
   6. **Yêu cầu**: loại yêu cầu nhiều nhất (từ bảng `requests`).
-- Nút **Xuất CSV** để gửi số liệu cho đối tác hoặc làm báo cáo.
+- Nút **Xuất CSV** để host tự xem / làm báo cáo (không gửi cho đối tác, xem mục Quyền riêng tư).
 
 ### Quyền riêng tư
 - Không lưu tên, số điện thoại hay vị trí của khách. Không gắn số liệu với từng lượt khách, host chỉ thấy số tổng.
 - Mỗi điện thoại có một mã ngẫu nhiên (đã có cho Yêu cầu), chỉ dùng để chặn đếm trùng và chặn spam; máy chủ không lưu mã này cùng số liệu.
 - Ghi một dòng ngắn trong ☰ của khách: "Chủ nhà thấy số lượt xem chung (không có thông tin cá nhân)."
+- **Không bán, không chia sẻ** số liệu cho ai khác (kể cả đối tác trong tab Xung quanh), và không làm thành gói trả phí riêng. Số liệu chỉ dùng để làm hướng dẫn tốt hơn cho chính khách: host bổ sung câu trả lời cho từ khóa tìm không thấy, viết rõ hơn chỗ khách hay mở; app gộp số mọi nhà để sửa câu hỏi mẫu.
+- Sửa thêm (`20261218000000_stats_privacy.sql`):
+  - bỏ `bookings.opened_at`: host không biết khách nào đã mở link; máy chủ chỉ nhớ "lượt này đã mở" trong `private.booking_opened` (host không đọc được, xoá cùng lượt khách) để đếm 1 lần, rồi cộng vào số tổng theo ngày nhận phòng;
+  - từ khóa giống số điện thoại (≥ 6 chữ số) hoặc email không được gửi / lưu; host chỉ thấy từ khóa có từ 2 khách tìm;
+  - host không đọc thẳng bảng `stat_daily`, chỉ qua `host_stats` (áp các luật trên);
+  - lưu 6 tháng thay vì 13;
+  - khách tắt được trong ☰: "Gửi số liệu ẩn danh cho chủ nhà" (tắt thì không thu thập, xoá cả phần chưa gửi); dòng ghi chú nói rõ không bán, không chia sẻ, lưu tối đa 6 tháng.
 
 ### Kỹ thuật
 - Trang khách gom sự kiện, gửi **theo lô** (mỗi 20 giây, khi chuyển tab, khi đóng trang). Mất mạng thì giữ lại và gửi sau (giống Yêu cầu khi mất mạng).
@@ -515,7 +522,7 @@ Host biết khách **quan tâm gì** và **bỏ qua gì** để:
   - tối đa 50 sự kiện mỗi lần, giới hạn số lần gửi mỗi giờ của mỗi điện thoại;
   - **cộng dồn vào bảng đếm theo ngày** `stat_daily (property_id, day, item_kind, item_id, event, count)` thay vì lưu từng lượt bấm. Bảng nhỏ, hợp gói Free của Supabase.
 - Từ khóa không có kết quả: bảng `stat_search (property_id, day, term, count)`.
-- Host chỉ đọc số liệu của nhà mình (RLS như `properties`). Tự xóa số liệu cũ hơn 13 tháng.
+- Host chỉ đọc số liệu của nhà mình (RLS như `properties`). Tự xóa số liệu cũ hơn 13 tháng (nay là 6 tháng, xem Quyền riêng tư).
 - Cần chạy 1 file SQL mới.
 
 ### Đã chốt

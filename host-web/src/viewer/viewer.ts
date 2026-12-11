@@ -32,6 +32,8 @@ export interface ViewerOptions {
   onSearch?: (text: string, found: boolean) => void;
   /** line at the bottom of the side menu, e.g. what the host can see */
   footNote?: string;
+  /** switch under the foot note: the guest can stop sending statistics */
+  statsToggle?: { label: string; on: boolean; onChange: (on: boolean) => void };
   /** a card kept by the page (e.g. "Your stay": countdown, room ready), shown on Home above the quick info */
   topCard?: HTMLElement | null;
 }
@@ -114,6 +116,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           ${opts.onLanguage ? `<button data-act="lang">${I.globe}<span>${esc(t('Language'))}</span>${opts.langName ? `<em>${esc(opts.langName)}</em>` : ''}</button>` : ''}
           ${opts.closeButton ? `<button data-act="close">${I.leave}<span>${esc(t('Leave this stay'))}</span></button>` : ''}
           ${opts.footNote ? `<p class="tcv-foot-note">${esc(opts.footNote)}</p>` : ''}
+          ${opts.statsToggle ? `<label class="tcv-foot-toggle"><input type="checkbox" data-stats-toggle ${opts.statsToggle.on ? 'checked' : ''}><span>${esc(opts.statsToggle.label)}</span></label>` : ''}
         </div>`
             : ''
         }
@@ -625,6 +628,10 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   }
 
   // ---------------- events (delegated) ----------------
+  host.addEventListener('change', (ev) => {
+    const box = ev.target as HTMLInputElement;
+    if (box.matches?.('[data-stats-toggle]')) opts.statsToggle?.onChange(box.checked);
+  });
   host.addEventListener('click', (ev) => {
     const copy = (ev.target as HTMLElement).closest<HTMLElement>('[data-copy]');
     if (copy && host.contains(copy)) {

@@ -15,7 +15,7 @@ import { applyTranslations } from '../../supabase/functions/_shared/stayText';
 import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, getSession, trackStats } from './cloud';
 import { makePush } from './viewer/push';
 import { demoStayApi, mountStayCard } from './viewer/stayCard';
-import { startTracker, type Tracker } from './viewer/tracker';
+import { setStatsEnabled, startTracker, statsEnabled, type Tracker } from './viewer/tracker';
 import { demoRequestsApi, mountRequests, type RequestsApi } from './viewer/requests';
 import { mountViewer } from './viewer/viewer';
 import { mountFaq } from './viewer/faq';
@@ -286,7 +286,11 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     note: translated ? t('Translated automatically') : undefined,
     onOpen: (id) => tracker?.track('entity', id, 'open'),
     onSearch,
-    footNote: mode === 'cloud' ? t('Your host sees only overall view counts, never who you are.') : undefined,
+    footNote: mode === 'cloud' ? t('Your host sees only totals, never what you did. Nothing is sold or shared with anyone else. Kept 6 months at most.') : undefined,
+    statsToggle:
+      mode === 'cloud'
+        ? { label: t('Send anonymous totals to your host'), on: statsEnabled(), onChange: (on) => setStatsEnabled(on) }
+        : undefined,
     topCard: stayCard?.el ?? null,
     onLanguage: mode === 'preview' ? undefined : () => void changeLanguage(),
     langName: LANGS.find((l) => l.code === lang)?.name,

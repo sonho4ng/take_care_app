@@ -2,6 +2,8 @@
 // and 20261217000000_stats_guests.sql). Each item counts once per phone per code, however many days the guest stays,
 // so the numbers are guests; only 'open' counts once per phone per day (the "guests per day" chart).
 // Events are sent in small batches and kept on the phone when offline.
+// Guests can turn this off in the side menu (statsEnabled / setStatsEnabled): nothing is collected or sent after that.
+// The numbers are only used to improve the guide; they are never sold or shared with anyone else.
 //
 // Markup (no code needed in the pages):
 //   data-sv="kind|id|view"   counted when at least half of it has been on screen for 1 second
@@ -33,6 +35,33 @@ function store(key: string, v: unknown) {
   }
 }
 
+const OFF = 'take-care-stats-off';
+/** The guest has not turned the statistics off. */
+export function statsEnabled(): boolean {
+  try {
+    return localStorage.getItem(OFF) !== '1';
+  } catch {
+    return true;
+  }
+}
+/** Turn the statistics on / off for every stay on this phone; off also drops what was waiting to be sent. */
+export function setStatsEnabled(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(OFF);
+    else {
+      localStorage.setItem(OFF, '1');
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k?.startsWith('take-care-statq:')) localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // no storage: nothing is kept anyway
+  }
+}
+/** Search words that look like personal data (a phone number, an e-mail) are never sent. */
+const personal = (s: string) => s.includes('@') || s.replace(/\D/g, '').length >= 6;
+
 export function startTracker(code: string, root: HTMLElement, send: (events: StatEvent[]) => Promise<void>) {
   const SEEN = `take-care-seen:${code}`; // 'open', once a day
   const EVER = `take-care-seen-ever:${code}`; // everything else, once for this code
@@ -43,6 +72,7 @@ export function startTracker(code: string, root: HTMLElement, send: (events: Sta
   let sending = false;
 
   function track(k: string, i: string, e: string) {
+    if (!statsEnabled()) return;
     const key = `${k}|${i}|${e}`;
     if (k === 'open') {
       const day = today();
@@ -66,7 +96,7 @@ export function startTracker(code: string, root: HTMLElement, send: (events: Sta
 
   async function flush() {
     clearTimeout(timer);
-    if (sending || navigator.onLine === false) return;
+    if (sending || navigator.onLine === false || !statsEnabled()) return;
     const q = load<StatEvent[]>(QUEUE, []);
     if (!q.length) return;
     const batch = q.slice(0, 50);
@@ -154,7 +184,7 @@ export function startTracker(code: string, root: HTMLElement, send: (events: Sta
   function searchMiss(term: string) {
     clearTimeout(missTimer);
     const s = searchNorm(term).replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (s.length < 2) return;
+    if (s.length < 2 || personal(s)) return;
     missTimer = window.setTimeout(() => track('search', s, 'miss'), 2000);
   }
   const cancelMiss = () => clearTimeout(missTimer);

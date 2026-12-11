@@ -117,14 +117,14 @@ const BOOKING_BASE =
  *  review (20261216000000_guide_extras.sql) and first open (20261217000000_stats_guests.sql);
  *  fewer columns until those files were run */
 const COL_LEVELS = [
-  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at, opened_at`,
+  `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note, review_rating, review_note, reviewed_at`,
   `${BOOKING_BASE}, room_ready_at, checked_out_at, room_checked_at, room_check_ok, room_check_note`,
   `${BOOKING_BASE}, room_ready_at`,
   BOOKING_BASE,
 ];
 let BOOKING_COLS = COL_LEVELS[0];
-const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_|opened_at/.test(e.message);
+const noReadyColumn = (e: { code?: string; message: string }) => e.code === '42703' || /room_ready_at|checked_out_at|room_check|review_/.test(e.message);
 
 export type BookingInput = Pick<Booking, 'code' | 'guest_name' | 'guest_phone' | 'check_in_date' | 'check_in_time' | 'check_out_date' | 'check_out_time'>;
 
@@ -394,6 +394,8 @@ export async function trackStats(code: string, events: { k: string; i: string; e
 export interface StatsResult {
   totals: { p: string; k: string; i: string; e: string; n: number }[];
   daily: { d: string; n: number }[];
+  /** personal links opened, per check-in day (undefined: database not updated yet, see 20261218000000_stats_privacy.sql) */
+  links?: { p: string; d: string; e: 'opened' | 'opened_before'; n: number }[];
 }
 /** Hosts: totals since a day for one stay (or all of them with null). */
 export async function hostStats(propertyId: string | null, since: string): Promise<StatsResult> {
