@@ -740,3 +740,10 @@ Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, ph
 - Tìm kiếm: Wi-Fi/mã cửa/giờ nhận-trả phòng hiện trên cùng, có nút chép; dòng phụ không lặp lại tên.
 - Báo sự cố khẩn: chạm một lần là gửi ngay; chỉ mở bảng soạn khi lỗi hoặc đang xem thử.
 - Màn rộng (≥ 900px): thanh tab chuyển lên trên, ảnh giới hạn chiều cao, ô 4 cột, nội dung cột đọc 720px.
+
+## 28. Trang host: soi kỹ như trang khách
+- Phím Esc đóng hộp thoại trên cùng (qua nút đóng của nó, để phần dọn dẹp vẫn chạy).
+- Điện thoại: nút trên thẻ nhà không còn xuống dòng; "Thống kê" ở đầu trang chỉ còn biểu tượng; trạng thái lưu chỉ còn dấu ✓.
+- Thống kê: đoạn giải thích dài gấp lại sau một dòng "Chỉ có số tổng… Không bán, không chia sẻ."
+- Nút "+ Khách mới" dùng biểu tượng như mọi nút khác; email trên thanh đầu căn giữa; nút gọi khách có khoảng cách biểu tượng–số.
+- Trang khách màn rộng: bỏ thanh trống trên ảnh nhà, nút tìm/menu nổi trên ảnh như ở điện thoại.

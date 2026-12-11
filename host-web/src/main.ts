@@ -354,6 +354,12 @@ async function init() {
   document.querySelectorAll<HTMLButtonElement>('#tabbar [data-tab]').forEach((b) => {
     b.onclick = () => setTab(b.dataset.tab as 'left' | 'view' | 'right');
   });
+  // Escape closes the dialog on top (its own close button, so its clean-up runs)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dlg:not([hidden])')) return;
+    const open = [...document.querySelectorAll<HTMLElement>('.modal')].filter((m) => !m.hidden && m.getClientRects().length > 0);
+    open.at(-1)?.querySelector<HTMLButtonElement>('.modal-x')?.click();
+  });
   onTab((t) => {
     if (t === 'view') requestAnimationFrame(resizeViewer);
   });

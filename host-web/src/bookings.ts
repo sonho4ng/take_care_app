@@ -240,7 +240,7 @@ function renderList() {
   card().innerHTML = `${closeBtn()}
     <h2>${t('Guests')} · ${esc(house.data.name || house.code)}</h2>
     <p class="muted small">${t('Each guest gets a personal link. It shows the door code and Wi-Fi password from 24 h before check-in to 4 h after check-out; requests work in that time too. The house code {code} only opens the guide.', { code: `<b>${esc(house.code)}</b>` })}</p>
-    <button class="primary wide" data-new>+ ${t('New guest')}</button>
+    <button class="primary wide" data-new>${H.plus}<span>${t('New guest')}</span></button>
     <div class="bk-list">${current.length ? current.map(rowHtml).join('') : `<div class="empty-state">${t('No upcoming guests.')}</div>`}</div>
     ${past.length ? `<details class="bk-past"><summary>${t('Ended in the last 30 days ({n})', { n: past.length })}</summary><div class="bk-list">${past.map(rowHtml).join('')}</div></details>` : ''}`;
   bindClose();

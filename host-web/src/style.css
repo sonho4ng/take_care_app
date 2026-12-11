@@ -545,6 +545,12 @@ button.danger-fill:hover { background: #b42318; }
   .stay-card { padding: 14px; }
   .stay-actions { display: grid; grid-template-columns: 1fr 1fr auto; }
   .stay-actions [data-new-guest] { grid-column: 1 / -1; }
+  .stay-actions button { white-space: nowrap; justify-content: center; padding-left: 8px; padding-right: 8px; gap: 6px; }
+  .home-head h1 { white-space: nowrap; }
+  .home-head .lbl { display: none; }
+  .home-head .row > button { min-width: 40px; min-height: 40px; }
+  .save-status.ok { font-size: 0; }
+  .save-status.ok::before { content: '✓'; font-size: 15px; font-weight: 700; }
   .dlg { align-items: flex-end; padding: 0; }
   .dlg-card { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .dlg-btns button { flex: 1; padding: 12px; }
@@ -554,3 +560,14 @@ button.danger-fill:hover { background: #b42318; }
 .dlg button:focus { outline: none; }
 .dlg button:focus-visible, .dlg .dlg-in:focus { outline: none; box-shadow: 0 0 0 3px rgba(47,91,255,.25); }
 .req-eta-l { display: inline-flex; align-items: center; }
+
+/* review fixes */
+#home-email { align-self: center; line-height: 1; }
+.st-about { margin: 4px 0 10px; }
+.st-about summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.st-about summary::-webkit-details-marker { display: none; }
+.st-about summary::after { content: 'ⓘ'; font-size: 13px; opacity: .7; }
+.st-about p { margin: 6px 0 0; }
+.primary.wide { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.stage-hint { padding: 0 14px; text-align: center; }
+a.btn-link { display: inline-flex; align-items: center; gap: 6px; }

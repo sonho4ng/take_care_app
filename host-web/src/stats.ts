@@ -179,7 +179,7 @@ function render() {
   const head = `
     <button type="button" class="modal-x" data-st-close title="${esc(t('Close'))}">${H.close}</button>
     <h2>${t('Statistics')}</h2>
-    <p class="muted small">${esc(t('Numbers are guests: each guest counts once per item, however many days they stay. Your own preview, your own visits to a guest link and the demo are not counted. Only totals, never what one guest did; searches show once 2 guests made them; kept 6 months. Use them to improve your guide, not to sell or share.'))}</p>
+    <details class="st-about muted small"><summary>${esc(t('Totals only, to improve your guide. Never sold or shared.'))}</summary><p>${esc(t('Numbers are guests: each guest counts once per item, however many days they stay. Your own preview, your own visits to a guest link and the demo are not counted. Only totals, never what one guest did; searches show once 2 guests made them; kept 6 months. Use them to improve your guide, not to sell or share.'))}</p></details>
     <div class="row wrap st-filters">
       <select id="st-stay"><option value="">${esc(t('All stays'))}</option>${rows
         .map((r) => `<option value="${r.id}" ${r.id === propertyId ? 'selected' : ''}>${esc(r.data.name || r.code)}</option>`)

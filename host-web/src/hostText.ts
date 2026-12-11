@@ -420,6 +420,7 @@ export const HOST_VI: Record<string, string> = {
   // ---------- Statistics ----------
   "📊 Statistics": "📊 Thống kê",
   "Statistics": "Thống kê",
+  'Totals only, to improve your guide. Never sold or shared.': 'Chỉ có số tổng, để làm hướng dẫn tốt hơn. Không bán, không chia sẻ.',
   "Numbers are guests: each guest counts once per item, however many days they stay. Your own preview, your own visits to a guest link and the demo are not counted. Only totals, never what one guest did; searches show once 2 guests made them; kept 6 months. Use them to improve your guide, not to sell or share.": "Các con số là số khách: mỗi khách chỉ được tính 1 lần cho mỗi mục, dù ở bao nhiêu ngày. Bản xem thử, việc bạn tự mở link của khách và bản demo không được tính. Chỉ có số tổng, không bao giờ thấy riêng một khách đã làm gì; từ khóa chỉ hiện khi có từ 2 khách tìm; lưu 6 tháng. Hãy dùng để làm hướng dẫn tốt hơn, không bán hay chia sẻ cho người khác.",
   "vs the {n} days before": "so với {n} ngày trước đó",
   "points": "điểm %",
