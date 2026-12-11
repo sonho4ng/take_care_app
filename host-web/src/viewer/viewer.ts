@@ -3,7 +3,7 @@
 import './viewer.css';
 import type { Entity, Img, Property } from '../../../shared/types';
 import { I, typeIcon } from './icons';
-import { hostSignHtml, perksHtml, quickInfoHtml, showCopied } from './quickInfo';
+import { fmtDay, fmtTime, hostSignHtml, perksHtml, quickInfoHtml, showCopied } from './quickInfo';
 import { mapsUrl } from './nearby';
 import { fullUrl, indexTree, pathTo, pickSrc, pinnedViewIndex, srcset, stayAccess, thumbUrl } from '../../../shared/tree';
 import { KEEP_RE, searchNorm, unkeep, type T } from '../../../shared/i18n';
@@ -163,6 +163,10 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
 
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => host.querySelector(sel) as T;
   const page = $('.tcv-page');
+  // photos fade in over their small, blurred preview instead of popping in (load does not bubble: capture)
+  const shown = (img: Element) => img.classList.add('in');
+  page.addEventListener('load', (ev) => (ev.target as Element).tagName === 'IMG' && shown(ev.target as Element), true);
+  page.addEventListener('error', (ev) => (ev.target as Element).tagName === 'IMG' && shown(ev.target as Element), true);
 
   // ---------------- navigation ----------------
   function go(r: Route, replace = false) {
@@ -301,7 +305,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     if (view?.image) {
       const im = view.image;
       const ratio = im.w / im.h;
-      html += `<div class="tcv-photo-wrap"><div class="tcv-photo" style="aspect-ratio:${im.w}/${im.h};width:min(100%, calc(62vh * ${ratio.toFixed(4)}))">
+      html += `<div class="tcv-photo-wrap" style="--ph:url('${esc(thumbUrl(im))}')"><div class="tcv-photo" style="aspect-ratio:${im.w}/${im.h};width:min(100%, calc(62vh * ${ratio.toFixed(4)}))">
         <img alt="${plain(view.label)}" src="${esc(pickSrc(im, 1280))}" srcset="${esc(srcset(im))}" sizes="(max-width: 900px) 100vw, 900px" decoding="async" crossorigin="anonymous" draggable="false">
         ${view.pins
           .map((pin) => {
@@ -328,6 +332,16 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     html += `<section class="tcv-body">`;
     if (isRoot) {
       html += `<h1>${plain(p.name)}</h1>`;
+      // the host's brand right under the name: the guide is theirs, not the app's
+      const h = p.host;
+      const brand = h?.brand?.trim() || '';
+      const hostName = h?.name?.trim() || '';
+      if (brand || hostName) {
+        const av = h.photo
+          ? `<img class="av" src="${esc(pickSrc(h.photo, 120))}" alt="" crossorigin="anonymous">`
+          : `<span class="av">${esc((brand || hostName).slice(0, 1).toUpperCase())}</span>`;
+        html += `<p class="tcv-brand">${av}<b>${esc(brand || hostName)}</b>${brand && hostName ? `<span>· ${esc(t('Your host'))} ${esc(hostName)}</span>` : ''}</p>`;
+      }
       const houseMap = mapsUrl({ mapUrl: p.mapUrl ?? '', name: p.name, address: p.address });
       if (p.address || houseMap)
         html += `<p class="tcv-muted tcv-with-ic tcv-addr">${I.pin}<span>${esc(p.address)}</span>${houseMap ? `<a class="tcv-map" href="${esc(houseMap)}" target="_blank" rel="noopener" data-sc="info||map_house">${I.map}<span>${esc(t('Map'))}</span></a>` : ''}</p>`;
@@ -354,16 +368,23 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
         .join('')}`;
     }
     if (e.children.length) {
-      // one grid of tiles: the photo with the name on it; no photo → the object's icon. No counts, no extra text.
-      const kids = [...e.children].sort((a, b) => Number(b.views.some((x) => x.image)) - Number(a.views.some((x) => x.image)));
-      html += `<h2>${esc(t(isRoot ? 'Places' : 'Inside'))}</h2><div class="tcv-tiles">${kids
-        .map((c) => {
-          const v = c.views.find((x) => x.image);
-          return v
-            ? `<button class="tcv-tile pic" data-go="${c.id}" data-sv="entity|${c.id}|view"><img src="${esc(thumbUrl(v.image!))}" alt="" loading="lazy" crossorigin="anonymous"><span class="nm">${plain(c.name)}</span></button>`
-            : `<button class="tcv-tile" data-go="${c.id}" data-sv="entity|${c.id}|view"><span class="ph">${typeIcon(c.type)}</span><span class="nm">${plain(c.name)}</span></button>`;
-        })
-        .join('')}</div>`;
+      // photos as tiles (the name on the photo); places without a photo as small chips under them.
+      // When nothing has a photo, every place is an icon tile (one even grid).
+      const pic = (c: Entity) => c.views.find((x) => x.image);
+      const withPic = e.children.filter(pic);
+      const noPic = e.children.filter((c) => !pic(c));
+      const iconTile = (c: Entity) =>
+        `<button class="tcv-tile" data-go="${c.id}" data-sv="entity|${c.id}|view"><span class="ph">${typeIcon(c.type)}</span><span class="nm">${plain(c.name)}</span></button>`;
+      html += `<h2>${esc(t(isRoot ? 'Places' : 'Inside'))}</h2>`;
+      if (withPic.length) {
+        html += `<div class="tcv-tiles">${withPic
+          .map((c) => `<button class="tcv-tile pic" data-go="${c.id}" data-sv="entity|${c.id}|view"><img src="${esc(thumbUrl(pic(c)!.image!))}" alt="" loading="lazy" crossorigin="anonymous"><span class="nm">${plain(c.name)}</span></button>`)
+          .join('')}</div>`;
+        if (noPic.length)
+          html += `<div class="tcv-chipsrow">${noPic
+            .map((c) => `<button class="tcv-chipbtn" data-go="${c.id}" data-sv="entity|${c.id}|view">${typeIcon(c.type)}<span>${plain(c.name)}</span></button>`)
+            .join('')}</div>`;
+      } else html += `<div class="tcv-tiles">${noPic.map(iconTile).join('')}</div>`;
     }
     if (!isRoot && !e.description && !e.faqs.length && !e.children.length) html += `<p class="tcv-muted">${esc(t('No details yet.'))}</p>`;
     if (isRoot) {
@@ -613,16 +634,36 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       }
     });
   }
-  function where(e: Entity) {
-    return pathTo(p.root, e.id)
-      .slice(1)
-      .map((id) => unkeep(index.get(id)!.e.name))
-      .join(' › ');
+  /** Searching "wifi", "door", "check-out"…: the answer itself first (with a copy button), before any place. */
+  function answers(tokens: string[]): string[] {
+    const i = p.info;
+    if (!i || !tokens.length) return [];
+    const has = (words: string) => {
+      const kw = norm(words);
+      return tokens.every((x) => kw.includes(x));
+    };
+    const copy = (v: string, stat: string) => `<button class="tcq-copy" data-copy="${esc(v)}" data-sc="info||${stat}" aria-label="${esc(t('Copy'))}">${I.copy}</button>`;
+    const row = (icon: string, label: string, value: string, sub: string, extra = '') =>
+      `<li class="tcv-ans"><span class="tcv-chip">${icon}</span><span><small>${esc(label)}</small><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${extra}</li>`;
+    const out: string[] = [];
+    if ((i.wifiName || i.wifiPassword) && has(`wifi wi-fi internet password network wlan mat khau mang ${t('Wi-Fi')} ${t('Password')} ${t('Network')}`)) {
+      const v = i.wifiPassword || i.wifiName;
+      out.push(row(I.wifi, t('Wi-Fi'), `<span class="mono">${esc(v)}</span>`, i.wifiPassword ? i.wifiName : '', copy(v, 'copy_wifi')));
+    }
+    if (i.doorCode && has(`door code key lock lockbox pin ma cua khoa chia ${t('Door code')}`))
+      out.push(row(I.key, t('Door code'), `<span class="mono">${esc(i.doorCode)}</span>`, '', copy(i.doorCode, 'copy_door')));
+    const when = (d: string, tm: string) => [d ? fmtDay(d, opts.locale) : '', tm ? fmtTime(tm, opts.locale) : ''].filter(Boolean).join(' · ');
+    if ((i.checkIn || i.checkInDate) && has(`check in checkin arrive arrival time nhan phong gio den ${t('Check-in')}`))
+      out.push(row(I.calendar, t('Check-in'), esc(when(i.checkInDate, i.checkIn)), ''));
+    if ((i.checkOut || i.checkOutDate) && has(`check out checkout leave departure time tra phong gio di ${t('Check-out')}`))
+      out.push(row(I.calendar, t('Check-out'), esc(when(i.checkOutDate, i.checkOut)), ''));
+    return out;
   }
   function renderResults() {
     const input = $<HTMLInputElement>('[data-ov="search"] input');
     const tokens = norm(input.value).split(/\s+/).filter(Boolean);
     const list = $('.tcv-results');
+    const ans = answers(tokens);
     // best first: the title matches, then questions, then matches only in descriptions/answers
     const score = (h: Hit) => {
       const title = norm(h.title);
@@ -636,17 +677,24 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           .map((x) => x.h)
           .slice(0, 50)
       : hits.filter((h) => h.q).slice(0, 50);
-    if (tokens.length) opts.onSearch?.(input.value, found.length > 0);
-    if (!found.length) {
+    if (tokens.length) opts.onSearch?.(input.value, found.length + ans.length > 0);
+    if (!found.length && !ans.length) {
       list.innerHTML = `<li class="none">${esc(t('Nothing found. Please message your host.'))}</li>`;
       return;
     }
-    list.innerHTML = found
-      .map(
-        (h, i) =>
-          `<li><button data-hit="${i}"><span class="tcv-chip">${h.q ? I.faq : typeIcon(h.e.type)}</span><span><b>${esc(h.title)}</b><small>${esc(where(h.e))}</small></span></button></li>`,
-      )
-      .join('');
+    // under each result: where it is (a place: its parents only, its own name is already the title)
+    const sub = (h: Hit) => {
+      const ids = pathTo(p.root, h.e.id).slice(1, h.q ? undefined : -1);
+      return ids.map((id) => unkeep(index.get(id)!.e.name)).join(' › ');
+    };
+    list.innerHTML =
+      ans.join('') +
+      found
+        .map((h, i) => {
+          const s = sub(h);
+          return `<li><button data-hit="${i}"><span class="tcv-chip">${h.q ? I.faq : typeIcon(h.e.type)}</span><span><b>${esc(h.title)}</b>${s ? `<small>${esc(s)}</small>` : ''}</span></button></li>`;
+        })
+        .join('');
     list.querySelectorAll<HTMLElement>('[data-hit]').forEach((b) => {
       b.onclick = () => {
         const h = found[Number(b.dataset.hit)];

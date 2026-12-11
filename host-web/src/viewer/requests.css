@@ -45,7 +45,7 @@
 .tcr-card .tx small { color: var(--tc-ink-3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tcr-card.unread .tx small { color: var(--tc-ink); font-weight: 600; }
 .tcr-card .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 0 auto; }
-.tcr-card .side em { font-style: normal; font-size: 11.5px; color: var(--tc-ink-3); }
+.tcr-card .side em { font-style: normal; font-size: 12px; color: var(--tc-ink-3); }
 .chip { font-size: 11px; font-weight: 650; padding: 3px 8px; border-radius: 999px; background: #eef0f4; color: #5b6478; white-space: nowrap; }
 .chip.s-new { background: #fff1e6; color: #b54700; }
 .chip.s-seen { background: var(--tc-accent-soft); color: var(--tc-accent-ink); }

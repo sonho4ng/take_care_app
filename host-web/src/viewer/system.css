@@ -1,0 +1,108 @@
+/* Guest pages: one design system, loaded last (plan §27).
+   One card (white, 1 px line, 14 px corners, no shadow), one accent, three title sizes,
+   section labels in small capitals, touch targets of at least 40–44 px, text of at least 12 px.
+   Colour is kept for meaning only: the accent, red for problems, the stay status icon. */
+
+:root {
+  --tc-radius: 14px;
+  --tc-shadow: none;
+  --tc-float: 0 8px 28px rgba(16, 24, 40, .16); /* only things that float: sheets, menus */
+}
+
+/* ---------- one card ---------- */
+.tcq-tile, .tcq-dates, .tcq2 > .tcq-item, .tcs, .tcv-arrival, .tcv-hello, details.tcf-group, .tcn-card,
+.tcc-card .tcc-opt, .tcr-preset, .tcr-card, .tcf-ask, .tcv-body details, .tcv-tile, .tcr-notice {
+  background: var(--tc-card) !important;
+  border: 1px solid var(--tc-line) !important;
+  border-radius: var(--tc-radius) !important;
+  box-shadow: none !important;
+}
+.tcv-tile.pic { border: 0 !important; }
+.tcr-preset.urgent { border-color: #f3c7c2 !important; }
+/* the stay card: white like the others; the status shows in its icon */
+.tcs-head.clean, .tcs-head.ok { background: none; }
+
+/* ---------- titles: 22 / 17 / section label ---------- */
+.tcv-body h1, .tcf-head h1, .tcr-body h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.tcv-body h2, .tcr-body h2:not(.tcr-first) {
+  margin: 26px 0 10px; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--tc-ink-3);
+}
+.tcr-body h2.tcr-first { font-size: 17px; }
+.tcs-head b { font-size: 16px; }
+
+/* ---------- touch targets (the visible size stays; the tappable area grows) ---------- */
+.tcv-pin::before, .tcq-copy::before, .tcv-map::before, .tcv-where::before, .tcn-icons a::before {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%;
+}
+.tcq-copy, .tcv-map, .tcv-where, .tcn-icons a { position: relative; }
+.tcq-tl .tcq-copy { width: 32px; height: 32px; flex-basis: 32px; }
+.tcv-map { padding: 6px 12px; }
+.tcv-zoom-btn { width: 40px; height: 40px; }
+.tcn-icons a { width: 40px; height: 40px; }
+.tcv-chipbtn { min-height: 40px; }
+
+/* ---------- text never under 12 px ---------- */
+.tcv-pin .lb { font-size: 12px; }
+.tcq-tl small, .tcq-dates small, .tcq-sub, .tcv-gift em, .tcf-group > summary small { font-size: 12px; }
+
+/* ---------- names on photos: dark glass, calmer on busy pictures ---------- */
+.tcv-pin .lb {
+  background: rgba(17, 20, 28, .66); color: #fff; box-shadow: none; padding: 3px 9px; font-weight: 600;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.tcv-pin .ic { box-shadow: 0 1px 6px rgba(0, 0, 0, .3); }
+
+/* ---------- photos: small blurred preview first, the sharp photo fades in ---------- */
+.tcv-photo-wrap { position: relative; background: #12161f; }
+.tcv-photo-wrap::before {
+  content: ''; position: absolute; inset: -30px; background: var(--ph) center / cover no-repeat; filter: blur(28px) brightness(.75); transform: scale(1.1);
+}
+.tcv-photo { position: relative; background: var(--ph) center / cover no-repeat; }
+.tcv-page img { transition: opacity .35s ease; }
+.tcv-page .tcv-photo > img:not(.in), .tcv-page .tcv-tile img:not(.in) { opacity: 0; }
+
+/* ---------- places without a photo: chips under the photo tiles ---------- */
+.tcv-chipsrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tcv-chipbtn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px !important; border-radius: 999px;
+  background: var(--tc-card) !important; border: 1px solid var(--tc-line) !important; color: var(--tc-ink) !important;
+  font-size: 13.5px; font-weight: 600;
+}
+.tcv-chipbtn svg.i { font-size: 16px; color: var(--tc-accent-ink); }
+.tcv-chipbtn:active { background: var(--tc-accent-soft) !important; }
+
+/* ---------- quick info: no accent frame (the icons carry the colour) ---------- */
+.tcq-tile { border-color: var(--tc-line) !important; }
+
+/* ---------- sheets and menus float ---------- */
+.tcr-sheet-card, .tcv-side { box-shadow: var(--tc-float); }
+
+/* ---------- search: the answer itself (Wi-Fi, door code, times) above the places ---------- */
+.tcv-results li.tcv-ans { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px; background: var(--tc-accent-soft); border: 1px solid var(--tc-accent-line); border-radius: var(--tc-radius); }
+.tcv-ans > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tcv-ans small { font-size: 12px; color: var(--tc-ink-3); }
+.tcv-ans b { font-size: 18px; font-weight: 650; }
+.tcv-ans .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.tcv-ans .tcq-copy { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; border: 1px solid var(--tc-accent-line) !important; background: #fff !important; color: var(--tc-accent-ink) !important; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+
+/* ---------- the host's brand under the stay's name ---------- */
+.tcv-brand { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; font-size: 13.5px; color: var(--tc-ink-2); }
+.tcv-brand .av { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%; object-fit: cover; background: var(--tc-accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.tcv-brand b { font-weight: 650; color: var(--tc-ink); }
+.tcv-brand span { color: var(--tc-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- wide screens: a web page, not a stretched phone ---------- */
+@media (min-width: 900px) {
+  /* the tabs become a slim bar at the top, centred */
+  .tcg-tabs { order: -1; justify-content: center; gap: 4px; border-top: 0; border-bottom: 1px solid var(--tc-line); padding: 0 16px; background: #fff; }
+  .tcg-tabs button { flex: 0 0 auto; flex-direction: row; gap: 8px; padding: 14px 18px; font-size: 14px; border-bottom: 2px solid transparent; }
+  .tcg-tabs button .i { font-size: 18px; }
+  .tcg-tabs button.on { border-bottom-color: var(--tc-accent); }
+  .tcg-tabs .badge { top: 8px; left: auto; right: 4px; }
+  /* the house photo: wide and calm, the blurred copy fills the sides */
+  .tcv-photo-wrap { max-height: 56vh; }
+  /* tiles: four across */
+  .tcv-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* FAQ, Nearby, Contact: a readable column */
+  .tcf-body, .tcr-body { max-width: 720px; }
+}

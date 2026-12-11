@@ -252,7 +252,7 @@ function friendly(error: { code?: string; message: string }): Error {
 // ---------------- photos & video ----------------
 const BUCKET = 'media';
 const YEAR = '31536000'; // file names never change, so browsers/CDN may keep them for a year
-const SIZES = [320, 1280, 2560]; // thumb, medium (phones), full (zoom)
+const SIZES = [320, 640, 1280, 2560]; // thumb, small phones, medium (most phones), full (zoom)
 
 async function userId(): Promise<string> {
   const user = (await sb().auth.getUser()).data.user;

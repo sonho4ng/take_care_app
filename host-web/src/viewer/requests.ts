@@ -454,7 +454,9 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
   function compose(preset: RequestPreset | null, custom?: { kind: string; title: string; icon: string; placeholder: string }) {
     if (custom) preset = { id: custom.kind, label: custom.title, icon: custom.icon, enabled: true } as RequestPreset;
     const isQuestion = !preset;
-    sheet.hidden = false;
+    // a problem (no power, no water…): one tap sends it; the guest adds details in the chat that opens
+    const oneTap = !!preset && !custom && isUrgentPreset(preset);
+    sheet.hidden = oneTap;
     sheet.innerHTML = `
       <div class="tcr-sheet-bg" data-x></div>
       <form class="tcr-sheet-card">
@@ -470,12 +472,13 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
     const ta = form.querySelector('textarea')!;
     const err = form.querySelector<HTMLElement>('.tcr-error')!;
     sheet.querySelectorAll<HTMLElement>('[data-x]').forEach((b) => (b.onclick = closeSheet));
-    setTimeout(() => ta.focus(), 50);
+    if (!oneTap) setTimeout(() => ta.focus(), 50);
     form.onsubmit = async (e) => {
       e.preventDefault();
       const note = ta.value.trim();
       if (isQuestion && !note) return;
       if (!opts.api) {
+        sheet.hidden = false;
         err.hidden = false;
         err.textContent = t('This is a preview. Requests are not sent.');
         return;
@@ -512,12 +515,14 @@ export function mountRequests(host: HTMLElement, initial: Property, opts: Option
           render();
           return;
         }
+        sheet.hidden = false; // a one-tap problem that could not be sent: show why, with the Send button
         err.hidden = false;
         err.textContent = errText(ex);
         btn.disabled = false;
         btn.textContent = t('Send');
       }
     };
+    if (oneTap) form.requestSubmit();
   }
 
   function closeSheet() {

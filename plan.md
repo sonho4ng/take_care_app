@@ -731,3 +731,12 @@ Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, ph
 3. **Trang chủ trên điện thoại**: thanh trên cùng nằm trong suốt trên ảnh nhà (nút tròn mờ), trở lại nền trắng khi cuộn qua tên nhà. Chip "Bấm vào chấm" chuyển xuống góc dưới bên trái ảnh.
 4. **Thẻ Kỳ nghỉ** ngắn hơn: một dòng phụ ngắn ("Phòng đang được dọn"); bỏ nút "Cần đổi giờ?" khỏi Trang chủ, khách xin đổi giờ từ tab Liên hệ (nút đó mở các lựa chọn ngay trên thẻ).
 
+
+## 27. Trang khách: một hệ thiết kế, chuyên nghiệp hơn (đánh giá khắt khe)
+- `viewer/system.css` (nạp cuối): một kiểu thẻ duy nhất (nền trắng, viền 1px, bo 14, không đổ bóng), cỡ chữ tiêu đề cố định, nhãn mục chữ hoa nhỏ, chữ tối thiểu 12px, vùng chạm ≥ 40px (dùng ::before để nới), nhãn chấm trên ảnh nền kính tối.
+- Ảnh: ảnh mờ hiện trước rồi rõ dần (`--ph` = ảnh nhỏ, thêm lớp `in` khi tải xong); thêm cỡ 640 (320/640/1280/2560).
+- Màn chờ dạng khung xương trong guest.html thay cho chữ "Loading".
+- Trang chủ: ô có ảnh cho chỗ có ảnh, hàng chip cho chỗ không có ảnh; dòng thương hiệu host dưới tên nhà.
+- Tìm kiếm: Wi-Fi/mã cửa/giờ nhận-trả phòng hiện trên cùng, có nút chép; dòng phụ không lặp lại tên.
+- Báo sự cố khẩn: chạm một lần là gửi ngay; chỉ mở bảng soạn khi lỗi hoặc đang xem thử.
+- Màn rộng (≥ 900px): thanh tab chuyển lên trên, ảnh giới hạn chiều cao, ô 4 cột, nội dung cột đọc 720px.

@@ -24,6 +24,10 @@ function day(v: string, locale?: string) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/** For other screens (search answers): dates and times written the guest's way. */
+export const fmtDay = (v: string, locale?: string) => day(v, locale);
+export const fmtTime = (v: string, locale?: string) => time(v, locale);
+
 const copyBtn = (v: string, t: T, stat = '') =>
   `<button class="tcq-copy" data-copy="${esc(v)}"${stat ? ` data-sc="info||${stat}"` : ''} aria-label="${esc(t('Copy'))}">${I.copy}</button>`;
 

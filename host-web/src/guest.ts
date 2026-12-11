@@ -22,6 +22,7 @@ import { hasNearby, mountNearby } from './viewer/nearby';
 import { pickLanguage } from './viewer/langPicker';
 import { I } from './viewer/icons';
 import { contactHtml } from './viewer/quickInfo';
+import './viewer/system.css'; // last: the one design system for guest pages (overrides the modules' own styles)
 
 const LAST_KEY = 'take-care-last-code';
 /** the demo stay's code (its data is loaded only when someone opens the demo) */
@@ -465,7 +466,9 @@ async function openStay(code: string) {
   // 1) instant: the copy saved on this phone (per language)
   const cached = readCache(code);
   if (cached) show(cached.p, cached.tr, true);
-  else app.innerHTML = `<div class="loading" role="status"><span class="spin"></span>${t('Loading…')}</div>`;
+  // the shape of the page while it loads (photo, name, info tiles, rooms) instead of a spinner
+  else
+    app.innerHTML = `<div class="sk" role="status" aria-label="${t('Loading…')}"><div class="sk-hero"></div><div class="sk-body"><i class="w70"></i><i class="w40"></i><div class="sk-row"><b></b><b></b></div><i class="w30"></i><div class="sk-row three"><b></b><b></b><b></b></div></div></div>`;
 
   // 2) fresh copy from the server; re-render only if the host changed something
   if (!cloudConfigured) return cached ? undefined : askCode(t('This site is not connected to a server yet.'));
