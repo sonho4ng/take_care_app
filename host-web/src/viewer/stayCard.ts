@@ -79,6 +79,8 @@ interface Options {
   reviewLinks?: { name: string; url: string }[];
   /** the host asks for passport / ID photos (note: the host's words, translated) */
   idDocs?: { enabled: boolean; note: string } | null;
+  /** the privacy page (linked from the ID photos consent) */
+  privacyUrl?: string;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -196,6 +198,7 @@ export function mountStayCard(opts: Options) {
   let stars = 0;
   let idBusy = false;
   let idSent = 0; // photos sent from this phone since the last refresh
+  let idConsent = false; // the guest ticked "I agree" (asked before every first photo on this page)
   let askOpen = false; // the stay change buttons: shown when the guest comes from the Contact tab
   let timer = 0;
   let destroyed = false;
@@ -397,8 +400,13 @@ export function mountStayCard(opts: Options) {
     return `<div class="tcs-ids">
       <div class="tcs-ids-h"><span class="ic">${I.idCard}</span><div><b>${esc(t('Passport / ID for registration'))}</b><small>${esc(note)}</small></div></div>
       ${n ? `<p class="tcs-ok">${I.check}<span>${esc(n === 1 ? t('1 photo sent') : t('{n} photos sent', { n }))}</span></p>` : ''}
-      <label class="tcs-btn wide ${idBusy ? 'busy' : ''}">${I.camera}<span>${esc(idBusy ? t('Sending…') : n ? t('Add another photo') : t('Send a photo'))}</span>
-        <input type="file" accept="image/*" multiple hidden data-tcs-id ${idBusy ? 'disabled' : ''}></label>
+      ${
+        n
+          ? ''
+          : `<label class="tcs-consent"><input type="checkbox" data-tcs-consent ${idConsent ? 'checked' : ''}><span>${esc(t('I agree to send photos of our passports / IDs to my host for the residence registration.'))}${opts.privacyUrl ? ` <a href="${esc(opts.privacyUrl)}" target="_blank" rel="noopener">${esc(t('Privacy'))}</a>` : ''}</span></label>`
+      }
+      <label class="tcs-btn wide ${idBusy ? 'busy' : ''} ${n || idConsent ? '' : 'off'}">${I.camera}<span>${esc(idBusy ? t('Sending…') : n ? t('Add another photo') : t('Send a photo'))}</span>
+        <input type="file" accept="image/*" multiple hidden data-tcs-id ${idBusy || !(n || idConsent) ? 'disabled' : ''}></label>
       <p class="tcs-muted">${esc(t('Only your host can see these photos. They are deleted after your stay.'))}</p>
     </div>`;
   }
@@ -514,6 +522,10 @@ export function mountStayCard(opts: Options) {
         e.preventDefault();
         void sendReview(stars, (rf.elements.namedItem('note') as HTMLTextAreaElement).value.trim());
       };
+    el.querySelector<HTMLInputElement>('[data-tcs-consent]')?.addEventListener('change', (e) => {
+      idConsent = (e.target as HTMLInputElement).checked;
+      render();
+    });
     el.querySelector<HTMLInputElement>('[data-tcs-id]')?.addEventListener('change', async (e) => {
       const input = e.target as HTMLInputElement;
       const files = [...(input.files ?? [])].slice(0, 10);

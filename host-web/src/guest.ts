@@ -206,6 +206,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
       checklist: p.checkoutItems ?? [],
       reviewLinks: p.reviewLinks,
       idDocs: p.idDocs,
+      privacyUrl: `privacy.html?lang=${lang}`,
       push,
       cacheKey: `take-care-staystatus:${p.code}`,
       // a stay change was accepted: the times (and when the door code shows) moved
@@ -287,6 +288,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     onOpen: (id) => tracker?.track('entity', id, 'open'),
     onSearch,
     footNote: mode === 'cloud' ? t('Your host sees only totals, never what you did. Nothing is sold or shared with anyone else. Kept 6 months at most.') : undefined,
+    privacyUrl: mode === 'preview' ? undefined : `privacy.html?lang=${lang}`,
     statsToggle:
       mode === 'cloud'
         ? { label: t('Send anonymous totals to your host'), on: statsEnabled(), onChange: (on) => setStatsEnabled(on) }

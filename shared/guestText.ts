@@ -259,6 +259,8 @@ const KEYS = [
   'Tap a dot on the photo to see what is there',
   'Tap a dot to explore',
   'From your host',
+  'Privacy',
+  'I agree to send photos of our passports / IDs to my host for the residence registration.',
 ] as const;
 
 // One line per key, same order as KEYS.
@@ -507,6 +509,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Bấm vào chấm trên ảnh để xem chỗ đó có gì',
     'Bấm vào chấm để xem',
     'Lời nhắn của chủ nhà',
+    'Quyền riêng tư',
+    'Tôi đồng ý gửi ảnh hộ chiếu / CCCD của chúng tôi cho chủ nhà để khai báo tạm trú.',
   ],
   zh: [
     '首页',
@@ -752,6 +756,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '点击照片上的圆点，查看那里有什么',
     '点击圆点查看',
     '房东留言',
+    '隐私',
+    '我同意将我们的护照/身份证照片发送给房东，用于办理住宿登记。',
   ],
   ko: [
     '홈',
@@ -997,6 +1003,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '사진의 점을 누르면 그곳에 무엇이 있는지 볼 수 있어요',
     '점을 눌러 둘러보기',
     '호스트의 메시지',
+    '개인정보',
+    '숙박 신고를 위해 여권/신분증 사진을 호스트에게 보내는 것에 동의합니다.',
   ],
   ja: [
     'ホーム',
@@ -1242,6 +1250,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     '写真の点をタップすると、そこに何があるか見られます',
     '点をタップして見る',
     'ホストからのメッセージ',
+    'プライバシー',
+    '宿泊登録のため、パスポート／身分証の写真をホストに送ることに同意します。',
   ],
   fr: [
     'Accueil',
@@ -1487,6 +1497,8 @@ const T: Record<Exclude<Lang, 'en'>, string[]> = {
     'Touchez un point sur la photo pour voir ce qu’il y a',
     'Touchez un point pour explorer',
     'Le mot de votre hôte',
+    'Confidentialité',
+    "J'accepte d'envoyer les photos de nos passeports / pièces d'identité à mon hôte pour la déclaration de séjour.",
   ],
 };
 

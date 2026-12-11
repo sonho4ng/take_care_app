@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Take Care</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f5f6f8; color: #1b2230; font: 15px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 720px; margin: 0 auto; padding: 28px 20px 56px; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; letter-spacing: -.02em; }
+  h2 { font-size: 16px; margin: 26px 0 8px; }
+  p, li { color: #3b4455; }
+  ul { padding-left: 20px; }
+  .meta { color: #697386; font-size: 13px; margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid #e4e7ec; border-radius: 14px; padding: 4px 18px 14px; }
+  .todo { background: #fff4dc; padding: 0 4px; border-radius: 4px; }
+  nav { display: flex; gap: 8px; margin-bottom: 18px; }
+  nav a { font-size: 13px; font-weight: 600; color: #2f5bea; text-decoration: none; padding: 4px 10px; border: 1px solid #e4e7ec; border-radius: 999px; background: #fff; }
+  nav a.on { background: #2f5bea; color: #fff; border-color: #2f5bea; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="?lang=en" data-l="en">English</a><a href="?lang=vi" data-l="vi">Tiếng Việt</a></nav>
+
+  <!-- ======================= English ======================= -->
+  <article data-lang="en">
+    <h1>Privacy</h1>
+    <p class="meta">Guest guide pages made with Take Care · last updated 11 December 2026</p>
+    <div class="card">
+      <h2>Who is responsible</h2>
+      <p>Your host (the owner or manager of the place you stay) decides what is collected about your stay and is responsible for it. Take Care runs the guide for your host and only processes data on their behalf.
+        Operator: <span class="todo">[operator name]</span> · <span class="todo">[contact e-mail]</span>.</p>
+
+      <h2>What is collected, and why</h2>
+      <ul>
+        <li><b>Your booking</b> (name and phone number, if your host entered them; dates): to give you your door code, Wi-Fi and stay times.</li>
+        <li><b>Requests and messages</b> you send to your host: to answer them. Deleted 90 days after they are closed.</li>
+        <li><b>Passport / ID photos</b>, only if you choose to send them and agree first: for the residence registration your host must make with the local police. Only your host can open them; they are deleted 7 days after check-out.</li>
+        <li><b>Notifications</b>, only if you turn them on: the address your browser gives us to notify you. Removed when it stops working.</li>
+        <li><b>Usage totals</b> (how many guests opened a room or a question, searches that found nothing): to improve the guide. Only totals, never what one guest did; kept 6 months. You can turn this off in the menu (☰).</li>
+        <li>A random id stored on your phone, so you only see your own requests. No name, no account, no advertising, no tracking across other sites.</li>
+      </ul>
+
+      <h2>What is never done</h2>
+      <p>Your data is never sold, and never shared with anyone else (including the places recommended in the guide). It is not used for advertising.</p>
+
+      <h2>Where it is stored</h2>
+      <p>On Supabase servers (database and file storage), and on your own phone (a copy of the guide, so it works offline). Messages may be shown to your host in Telegram, and automatically translated with Google Cloud Translation.</p>
+
+      <h2>Your rights</h2>
+      <p>You can ask your host to see, correct or delete your data, or withdraw your consent (for example for ID photos) at any time; you can also contact the operator above. "Leave this stay" in the menu removes the guide from your phone.</p>
+    </div>
+  </article>
+
+  <!-- ======================= Tiếng Việt ======================= -->
+  <article data-lang="vi" hidden>
+    <h1>Quyền riêng tư</h1>
+    <p class="meta">Trang hướng dẫn chỗ ở làm bằng Take Care · cập nhật ngày 11/12/2026</p>
+    <div class="card">
+      <h2>Ai chịu trách nhiệm</h2>
+      <p>Chủ nhà (người sở hữu hoặc quản lý chỗ bạn ở) quyết định những gì được thu thập về kỳ ở của bạn và chịu trách nhiệm về dữ liệu đó. Take Care vận hành trang hướng dẫn cho chủ nhà và chỉ xử lý dữ liệu thay cho chủ nhà.
+        Đơn vị vận hành: <span class="todo">[tên đơn vị vận hành]</span> · <span class="todo">[email liên hệ]</span>.</p>
+
+      <h2>Thu thập gì và để làm gì</h2>
+      <ul>
+        <li><b>Lượt đặt phòng của bạn</b> (tên và số điện thoại nếu chủ nhà nhập; ngày ở): để bạn nhận mã cửa, Wi-Fi và giờ nhận/trả phòng.</li>
+        <li><b>Yêu cầu và tin nhắn</b> bạn gửi chủ nhà: để chủ nhà trả lời. Xoá 90 ngày sau khi xong.</li>
+        <li><b>Ảnh hộ chiếu / CCCD</b>, chỉ khi bạn chọn gửi và đồng ý trước: để chủ nhà khai báo tạm trú với công an địa phương. Chỉ chủ nhà mở được; tự xoá 7 ngày sau khi trả phòng.</li>
+        <li><b>Thông báo</b>, chỉ khi bạn bật: địa chỉ trình duyệt cấp để gửi thông báo cho bạn. Xoá khi không còn dùng được.</li>
+        <li><b>Số liệu tổng</b> (bao nhiêu khách mở một phòng, một câu hỏi; từ khóa tìm không thấy): để làm hướng dẫn tốt hơn. Chỉ số tổng, không bao giờ biết riêng một khách đã làm gì; lưu 6 tháng. Bạn tắt được trong menu (☰).</li>
+        <li>Một mã ngẫu nhiên lưu trên điện thoại để bạn chỉ thấy yêu cầu của mình. Không tên, không tài khoản, không quảng cáo, không theo dõi bạn trên trang khác.</li>
+      </ul>
+
+      <h2>Không bao giờ làm</h2>
+      <p>Dữ liệu của bạn không bao giờ được bán, không chia sẻ cho ai khác (kể cả các địa điểm được giới thiệu trong hướng dẫn), không dùng để quảng cáo.</p>
+
+      <h2>Lưu ở đâu</h2>
+      <p>Trên máy chủ Supabase (cơ sở dữ liệu và lưu trữ tệp) và trên điện thoại của bạn (bản sao hướng dẫn để dùng khi không có mạng). Tin nhắn có thể hiện cho chủ nhà trong Telegram và được dịch tự động bằng Google Cloud Translation.</p>
+
+      <h2>Quyền của bạn</h2>
+      <p>Bạn có thể yêu cầu chủ nhà cho xem, sửa hoặc xoá dữ liệu của mình, hoặc rút lại sự đồng ý (ví dụ với ảnh giấy tờ) bất cứ lúc nào; bạn cũng có thể liên hệ đơn vị vận hành ở trên. "Rời chỗ ở này" trong menu xoá hướng dẫn khỏi điện thoại của bạn.</p>
+    </div>
+  </article>
+</main>
+<script>
+  // ?lang=vi shows Vietnamese; every other language reads the English text
+  const want = new URLSearchParams(location.search).get('lang') === 'vi' ? 'vi' : 'en';
+  document.documentElement.lang = want;
+  document.title = want === 'vi' ? 'Quyền riêng tư · Take Care' : 'Privacy · Take Care';
+  document.querySelectorAll('[data-lang]').forEach((a) => (a.hidden = a.dataset.lang !== want));
+  document.querySelectorAll('[data-l]').forEach((a) => a.classList.toggle('on', a.dataset.l === want));
+</script>
+</body>
+</html>

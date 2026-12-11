@@ -86,3 +86,8 @@
 .tcs .tcs-more { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-top: 1px solid var(--tc-line); background: none; padding: 12px 14px; font: inherit; font-size: 14px; font-weight: 600; color: var(--tc-accent-ink); cursor: pointer; text-align: left; }
 .tcs .tcs-more span { flex: 1; }
 .tcs .tcs-more svg.i:last-child { color: var(--tc-ink-3); }
+/* ID photos: "I agree" before the first photo */
+.tcs-consent { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0 8px; font-size: 13.5px; line-height: 1.45; color: var(--tc-ink-2); cursor: pointer; }
+.tcs-consent input { width: 18px; height: 18px; flex: 0 0 18px; margin: 1px 0 0; accent-color: var(--tc-accent); }
+.tcs-consent a { color: var(--tc-accent-ink); font-weight: 600; }
+.tcs-btn.off { opacity: .45; pointer-events: none; }

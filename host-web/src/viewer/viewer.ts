@@ -34,6 +34,8 @@ export interface ViewerOptions {
   footNote?: string;
   /** switch under the foot note: the guest can stop sending statistics */
   statsToggle?: { label: string; on: boolean; onChange: (on: boolean) => void };
+  /** link to the privacy page, at the bottom of the side menu */
+  privacyUrl?: string;
   /** a card kept by the page (e.g. "Your stay": countdown, room ready), shown on Home above the quick info */
   topCard?: HTMLElement | null;
 }
@@ -137,6 +139,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
           ${opts.onLanguage ? `<button data-act="lang">${I.globe}<span>${esc(t('Language'))}</span>${opts.langName ? `<em>${esc(opts.langName)}</em>` : ''}</button>` : ''}
           ${opts.closeButton ? `<button data-act="close">${I.leave}<span>${esc(t('Leave this stay'))}</span></button>` : ''}
           ${opts.footNote ? `<p class="tcv-foot-note">${esc(opts.footNote)}</p>` : ''}
+          ${opts.privacyUrl ? `<a class="tcv-foot-link" href="${esc(opts.privacyUrl)}" target="_blank" rel="noopener">${I.info}<span>${esc(t('Privacy'))}</span></a>` : ''}
           ${opts.statsToggle ? `<label class="tcv-foot-toggle"><input type="checkbox" data-stats-toggle ${opts.statsToggle.on ? 'checked' : ''}><span>${esc(opts.statsToggle.label)}</span></label>` : ''}
         </div>`
             : ''
