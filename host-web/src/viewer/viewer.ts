@@ -380,6 +380,8 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
     page.innerHTML = html;
     if (opts.topCard) page.querySelector('.tcv-topcard')?.replaceWith(opts.topCard);
     page.scrollTop = 0;
+    // Home with a house photo: on phones the top bar floats over the photo (transparent) until the guest scrolls
+    host.classList.toggle('has-hero', isRoot && !!view?.image);
     // the name is already big on the page: the top bar shows it only once the page's own title has scrolled away
     titleObserver?.disconnect();
     host.classList.remove('title-shown');
@@ -396,7 +398,15 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       if (entering) {
         entering.style.transformOrigin = enterOrigin;
         entering.classList.add('tcv-enter');
-        entering.addEventListener('animationend', () => entering.classList.remove('tcv-enter'), { once: true });
+        entering.addEventListener(
+          'animationend',
+          () => {
+            entering.classList.remove('tcv-enter');
+            // the names were measured on the small, growing photo: place them again at full size
+            if (entering.isConnected) layoutLabels(entering, highlight);
+          },
+          { once: true },
+        );
       }
       page.querySelector('.tcv-body')?.classList.add('tcv-fade');
       enterOrigin = null;
@@ -446,6 +456,7 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
   // Pin names: keep them inside the photo and off each other (flip above, else hide the name).
   let labelObserver: ResizeObserver | null = null;
   function layoutLabels(photo: HTMLElement, first?: string) {
+    if (photo.classList.contains('tcv-enter')) return; // still growing: measured again when the animation ends
     const box = photo.getBoundingClientRect();
     if (!box.width) return;
     const pins = [...photo.querySelectorAll<HTMLElement>('.tcv-pin')];
@@ -466,6 +477,8 @@ export function mountViewer(host: HTMLElement, initial: Property, opts: ViewerOp
       pin.classList.remove('above', 'nolb');
       lb.style.setProperty('--dx', '0px');
       const place = () => {
+        // measure unshifted (a shift left from the previous try would hide that this side needs one too)
+        lb.style.setProperty('--dx', '0px');
         let r = lb.getBoundingClientRect();
         const dx = r.left < box.left + 4 ? box.left + 4 - r.left : r.right > box.right - 4 ? box.right - 4 - r.right : 0;
         lb.style.setProperty('--dx', `${dx}px`);

@@ -196,7 +196,7 @@ export function mountStayCard(opts: Options) {
   let stars = 0;
   let idBusy = false;
   let idSent = 0; // photos sent from this phone since the last refresh
-  let askOpen = false; // "Need a different time?" opened (folded by default: less noise on Home)
+  let askOpen = false; // the stay change buttons: shown when the guest comes from the Contact tab
   let timer = 0;
   let destroyed = false;
   let pushState: PushState = 'unsupported';
@@ -257,12 +257,12 @@ export function mountStayCard(opts: Options) {
     if (now < inAt)
       return ready
         ? { tone: 'ok', icon: I.sparkles, title: t('Your room is ready'), sub: t('You can go in from {time}.', { time: w.time(st.checkIn) }) }
-        : { tone: 'clean', icon: I.broom, title: t('Check-in today from {time}', { time: w.time(st.checkIn) }), sub: t('Your room is being cleaned. You will see here when it is ready.') };
+        : { tone: 'clean', icon: I.broom, title: t('Check-in today from {time}', { time: w.time(st.checkIn) }), sub: t('Your room is being cleaned') };
     // arrived: ready / still being cleaned (for the first hours)
     if (now < Math.min(outAt, inAt + 6 * 3600_000))
       return ready
         ? { tone: 'ok', icon: I.sparkles, title: t('Your room is ready'), sub: t('You can go in. Welcome!') }
-        : { tone: 'clean', icon: I.broom, title: t('Your room is being cleaned'), sub: t('Your host will mark it ready here as soon as it is done.') };
+        : { tone: 'clean', icon: I.broom, title: t('Your room is being cleaned'), sub: '' };
     if (now < outAt) return { tone: 'plain', icon: I.checkOut, title: t('Check-out {date} at {time}', { date: w.day(st.checkOutDate), time: w.time(st.checkOut) }), sub: '' };
     return null;
   }
@@ -354,7 +354,7 @@ export function mountStayCard(opts: Options) {
             ? `<div class="tcs-ask"><small>${esc(t('Need a different time?'))}</small><div class="tcs-chips">${can
                 .map((x) => `<button data-tcs-type="${x}">${CHANGE_ICONS[x]}<span>${esc(label[x])}</span></button>`)
                 .join('')}</div></div>`
-            : `<button class="tcs-more" data-tcs-more>${I.clock}<span>${esc(t('Need a different time?'))}</span>${I.down}</button>`
+            : '' // Home stays short: the guest asks from the Contact tab ("Early check-in, late check-out…"), which opens this
           : ''
       }
       ${form ? (form.type === 'lost' ? lostFormHtml() : formHtml(st, form.type, label[form.type])) : ''}

@@ -6,13 +6,12 @@
 // The first visit asks for a language; 🌐 changes it. Texts come translated from the server (never translated here).
 import '@fontsource-variable/inter';
 import type { Property } from '../../shared/types';
-import { SAMPLE_PROPERTY } from '../../shared/sampleProperty';
 import { lockedStay, normalizeProperty, pickSrc, stayAccess, thumbUrl } from '../../shared/tree';
 import { DEFAULT_PRESETS } from '../../shared/requests';
 import { HTML_LANG, LANGS, guessLang, isLang, makeT, unkeep, type Lang, type T } from '../../shared/i18n';
 import { GUEST_TEXT } from '../../shared/guestText';
 import { applyTranslations } from '../../supabase/functions/_shared/stayText';
-import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, getSession, trackStats } from './cloud';
+import { VAPID_PUBLIC_KEY, cloudConfigured, cloudRequestsApi, cloudStayApi, fetchStayLang, hostSignedIn, trackStats } from './guestApi';
 import { makePush } from './viewer/push';
 import { demoStayApi, mountStayCard } from './viewer/stayCard';
 import { setStatsEnabled, startTracker, statsEnabled, type Tracker } from './viewer/tracker';
@@ -25,6 +24,8 @@ import { I } from './viewer/icons';
 import { contactHtml } from './viewer/quickInfo';
 
 const LAST_KEY = 'take-care-last-code';
+/** the demo stay's code (its data is loaded only when someone opens the demo) */
+const DEMO_CODE = 'DEMO';
 const LANG_KEY = 'take-care-lang';
 const cacheKey = (code: string, lang: Lang) => `take-care-stay:${code}:${lang}`;
 const params = new URLSearchParams(location.search);
@@ -136,7 +137,7 @@ function show(full: Property, tr: Record<string, string>, closeable: boolean, mo
     trackerFor = full.code;
     // a signed-in host opening a guest's link (to check it) is not a guest: nothing is sent
     tracker = startTracker(full.code, app, async (events) => {
-      if (await getSession()) return;
+      if (hostSignedIn()) return;
       await trackStats(full.code, events);
     });
   }
@@ -448,7 +449,8 @@ function readCache(code: string): { p: Property; tr: Record<string, string> } | 
 }
 
 async function openStay(code: string) {
-  if (code === SAMPLE_PROPERTY.code) {
+  if (code === DEMO_CODE) {
+    const { SAMPLE_PROPERTY } = await import('../../shared/sampleProperty');
     localStorage.setItem(LAST_KEY, code);
     // the demo stay: arrival today, 2 nights (as the demo "Your stay" card)
     const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -543,7 +545,7 @@ async function start() {
   setLang(l);
   portraitOnly();
 
-  const code = (params.has('demo') ? SAMPLE_PROPERTY.code : params.get('code')?.trim().toUpperCase()) || localStorage.getItem(LAST_KEY) || '';
+  const code = (params.has('demo') ? DEMO_CODE : params.get('code')?.trim().toUpperCase()) || localStorage.getItem(LAST_KEY) || '';
   if (!code) askCode();
   else void openStay(code);
 }

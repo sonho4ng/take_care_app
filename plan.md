@@ -723,3 +723,11 @@ Mỗi việc một chỗ; Trang chủ chỉ hiện thứ cần cho lúc này, ph
 8. **Xung quanh**: Chỉ đường / Gọi / Website thành nút icon tròn cạnh tên; mô tả 2 dòng (bấm để xem hết); bỏ địa chỉ (đã có nút chỉ đường) và dòng "Chủ nhà giới thiệu".
 9. **Liên hệ**: bỏ câu giải thích dưới "Cần gì không?". Tiêu đề các tab cùng cỡ (22 px).
 
+## 26. Tối ưu thêm cho trang khách
+
+### Đã làm
+1. **Tải nhanh hơn**: trang khách không còn dùng thư viện Supabase (`host-web/src/guestApi.ts`: gọi thẳng các hàm RPC và tải ảnh giấy tờ bằng `fetch`); nhà mẫu chỉ tải khi mở demo. JS phải tải: 459 KB → 205 KB (sau nén khoảng 130 KB → 62 KB). Trang host vẫn dùng `cloud.ts`.
+2. **Tên trên ảnh không còn tràn ra mép**: khi tên phải lật lên trên chấm, độ dịch vào trong bị tính lại thành 0. Giờ đo lại từ đầu mỗi lần; tên cũng được đặt lại sau hiệu ứng phóng to.
+3. **Trang chủ trên điện thoại**: thanh trên cùng nằm trong suốt trên ảnh nhà (nút tròn mờ), trở lại nền trắng khi cuộn qua tên nhà. Chip "Bấm vào chấm" chuyển xuống góc dưới bên trái ảnh.
+4. **Thẻ Kỳ nghỉ** ngắn hơn: một dòng phụ ngắn ("Phòng đang được dọn"); bỏ nút "Cần đổi giờ?" khỏi Trang chủ, khách xin đổi giờ từ tab Liên hệ (nút đó mở các lựa chọn ngay trên thẻ).
+
